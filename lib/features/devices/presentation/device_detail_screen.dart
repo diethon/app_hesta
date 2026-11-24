@@ -601,13 +601,14 @@ class _StatusBlock extends StatelessWidget {
           device.gateState == 'OPEN' ||
           (device.gateState == null && !device.isOn);
 
+      final noun = device.gateNoun;
       final gateLabel = isOpening
-          ? 'Đang mở cổng...'
+          ? 'Đang mở $noun...'
           : (isClosing
-                ? 'Đang đóng cổng...'
+                ? 'Đang đóng $noun...'
                 : (isStopped
                       ? 'Đang tạm dừng'
-                      : (isClosed ? 'Cổng đã đóng' : 'Cổng đang mở')));
+                      : (isClosed ? 'Đã đóng $noun' : 'Đã mở $noun')));
 
       final gateColor = (isOpening || isClosing)
           ? AppColors.auroraWarning
@@ -949,6 +950,8 @@ class _GateControls extends ConsumerWidget {
         device.gateState == 'OPEN' ||
         (device.gateState == null && !device.isOn);
 
+    final noun = device.gateNoun;
+
     void sendGate(String action) {
       HapticFeedback.mediumImpact();
       controller.updateDevice(device.id, DeviceCommand(gateAction: action));
@@ -983,14 +986,14 @@ class _GateControls extends ConsumerWidget {
                           offline
                               ? 'Thiết bị ngoại tuyến'
                               : (isOpening
-                                    ? 'Đang mở cổng...'
+                                    ? 'Đang mở $noun...'
                                     : (isClosing
-                                          ? 'Đang đóng cổng...'
+                                          ? 'Đang đóng $noun...'
                                           : (isStopped
-                                                ? 'Cổng đang dừng'
+                                                ? 'Đã dừng'
                                                 : (isClosed
-                                                      ? 'Cổng đã đóng hoàn toàn'
-                                                      : 'Cổng đang mở')))),
+                                                      ? 'Đã đóng hoàn toàn'
+                                                      : 'Đã mở')))),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: offline
                                 ? AppColors.auroraError
@@ -1037,7 +1040,7 @@ class _GateControls extends ConsumerWidget {
                   Expanded(
                     child: _GateActionButton(
                       icon: Icons.arrow_upward_rounded,
-                      label: 'Mở cổng',
+                      label: 'Mở $noun',
                       active: isOpening || isOpen,
                       accent: AppColors.orbTeal,
                       enabled: !offline && !isOpening,
@@ -1059,7 +1062,7 @@ class _GateControls extends ConsumerWidget {
                   Expanded(
                     child: _GateActionButton(
                       icon: Icons.arrow_downward_rounded,
-                      label: 'Đóng cổng',
+                      label: 'Đóng $noun',
                       active: isClosing || isClosed,
                       accent: AppColors.auroraMint,
                       enabled: !offline && !isClosing,
@@ -1075,8 +1078,8 @@ class _GateControls extends ConsumerWidget {
         // Thanh trượt xác nhận thao tác mở / đóng an toàn
         SlideToConfirm(
           label: isClosed
-              ? 'Kéo để MỞ cổng'
-              : (isOpen ? 'Kéo để ĐÓNG cổng' : 'Kéo để DỪNG cổng'),
+              ? 'Kéo để MỞ $noun'
+              : (isOpen ? 'Kéo để ĐÓNG $noun' : 'Kéo để DỪNG $noun'),
           icon: isClosed
               ? Icons.lock_open_rounded
               : (isOpen ? Icons.lock_rounded : Icons.stop_circle_outlined),
@@ -1176,22 +1179,27 @@ class _GateActionButton extends StatelessWidget {
   }
 }
 
-class _FanControls extends ConsumerStatefulWidget {
+class _FanControls extends ConsumerWidget {
   const _FanControls({required this.device, required this.accent});
 
   final Device device;
   final Color accent;
 
-  @override
-  ConsumerState<_FanControls> createState() => _FanControlsState();
-}
+  /// Mức hiện tại 0..3 từ currentState.fan (OFF/LOW/MED/HIGH).
+  int get _speed {
+    if (!device.isOn) return 0;
+    return switch ((device.acFan ?? '').toUpperCase()) {
+      'LOW' || '1' => 1,
+      'MED' || 'MEDIUM' || '2' => 2,
+      'HIGH' || '3' => 3,
+      _ => 0,
+    };
+  }
 
-class _FanControlsState extends ConsumerState<_FanControls> {
-  int _speed = 0;
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final offline = device.status == DeviceStatus.offline;
     return GlassContainer(
       radius: AppRadius.hero,
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -1200,17 +1208,29 @@ class _FanControlsState extends ConsumerState<_FanControls> {
         children: [
           GlassSegmentedControl(
             segments: [
-              GlassSegment(label: l10n.fanAuto),
+              GlassSegment(label: l10n.deviceOff),
               GlassSegment(label: l10n.fanLow),
               GlassSegment(label: l10n.fanMedium),
               GlassSegment(label: l10n.fanHigh),
             ],
             selectedIndex: _speed,
-            onChanged: (index) => setState(() => _speed = index),
+            onChanged: (index) {
+              if (offline) return;
+              HapticFeedback.selectionClick();
+              ref
+                  .read(devicesControllerProvider.notifier)
+                  .updateDevice(
+                    device.id,
+                    DeviceCommand(
+                      customAction: 'SET_SPEED',
+                      customParams: {'speed': index},
+                    ),
+                  );
+            },
           ),
           const SizedBox(height: AppSpacing.md),
           Center(
-            child: _PowerButton(device: widget.device, accent: widget.accent),
+            child: _PowerButton(device: device, accent: accent),
           ),
         ],
       ),
@@ -1731,29 +1751,36 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppColors.ink.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AppColors.ink.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: const Icon(
+                        Icons.lock_clock_rounded,
+                        color: AppColors.ink,
+                        size: 18,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.lock_clock_rounded,
-                      color: AppColors.ink,
-                      size: 18,
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: Text(
+                        'Khóa Ưu Tiên Thủ Công',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    'Khóa Ưu Tiên Thủ Công',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: AppSpacing.sm),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,

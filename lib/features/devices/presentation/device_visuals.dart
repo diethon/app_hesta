@@ -223,8 +223,8 @@ abstract final class DeviceVisuals {
     }
 
     // Nhận diện điều hoà
-    if (idLower.contains('ac') ||
-        nameLower.contains('ac') ||
+    // Không so 'ac' trong id: id là UUID hex nên hầu như thiết bị nào cũng khớp.
+    if (device.type == DeviceType.thermostat ||
         nameLower.contains('conditioner') ||
         nameLower.contains('điều hòa') ||
         nameLower.contains('dieu hoa')) {
@@ -238,6 +238,11 @@ abstract final class DeviceVisuals {
       return 'assets/images/room_devices/bedroom_devices/led rgb.png';
     }
 
+    // Ảnh cổng trượt chỉ hợp với cổng; cửa / cửa cuốn / rèm dùng icon.
+    if (device.type == DeviceType.lock &&
+        !(device.rawType ?? '').toUpperCase().contains('GATE')) {
+      return null;
+    }
     return _typeProductImage(device.type);
   }
 

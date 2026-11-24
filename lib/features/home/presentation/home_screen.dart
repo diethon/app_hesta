@@ -190,7 +190,12 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          l10n.goodMorning(name),
+          // Same 12h / 18h split as the web dashboard.
+          switch (DateTime.now().hour) {
+            < 12 => l10n.goodMorning(name),
+            < 18 => l10n.goodAfternoon(name),
+            _ => l10n.goodEvening(name),
+          },
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.displaySmall,
@@ -571,7 +576,7 @@ class _QuickAccessGrid extends StatelessWidget {
       ),
       GlassIconTile(
         icon: Icons.layers_rounded,
-        label: 'Ngữ cảnh',
+        label: 'Kịch bản',
         subtitle: 'Kịch bản thiết bị',
         color: AppColors.orbAzure,
         onTap: () => context.push('/scenes'),
@@ -922,7 +927,7 @@ class _QuickScenesState extends ConsumerState<_QuickScenes> {
           children: [
             _AddSceneButton(
               onTap: () => context.push('/scenes'),
-              label: 'Mở Ngữ cảnh',
+              label: 'Mở Kịch bản',
             ),
           ],
         ),

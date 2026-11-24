@@ -62,7 +62,8 @@ class DeviceDto {
       final upperType = rawType.toUpperCase();
       if (upperType.contains('GATE') ||
           upperType.contains('LOCK') ||
-          upperType.contains('DOOR')) {
+          upperType.contains('DOOR') ||
+          upperType.contains('CURTAIN')) {
         // Với Lock/Gate trong app SYNA: isOn = true là "khoá/đóng", isOn = false là "mở khoá/mở"
         isOn = st != 'OPEN' && st != 'OPENING' && st != 'UNLOCKED';
       } else {
@@ -286,7 +287,9 @@ class DeviceDto {
 
   static DeviceType _parseDeviceType(String raw) {
     final upper = raw.trim().toUpperCase();
-    if (upper.contains('GATE') || upper.contains('ROLLING_DOOR')) {
+    if (upper.contains('GATE') ||
+        upper.contains('DOOR') ||
+        upper.contains('CURTAIN')) {
       return DeviceType.lock;
     }
     if (upper.contains('WATER_PUMP') ||
