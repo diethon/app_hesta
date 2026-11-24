@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_colors.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../app/theme/app_radius.dart';
@@ -91,7 +92,7 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                     Text(
                       'DẢI MÀU RGB',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: AppColors.ink.withValues(alpha: 0.7),
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.2,
                       ),
@@ -104,17 +105,17 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
+                    color: AppColors.ink.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.15),
+                      color: AppColors.ink.withValues(alpha: 0.15),
                       width: 1,
                     ),
                   ),
                   child: Text(
                     'Hue: ${_hue.round()}°',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.85),
+                      color: AppColors.ink.withValues(alpha: 0.85),
                       fontWeight: FontWeight.w600,
                       fontSize: 11,
                     ),
@@ -162,7 +163,7 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                           ],
                         ),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.25),
+                          color: AppColors.ink.withValues(alpha: 0.25),
                           width: 1.5,
                         ),
                         boxShadow: [

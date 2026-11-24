@@ -60,7 +60,9 @@ class DeviceDto {
     } else if (currentState.containsKey('state')) {
       final st = currentState['state']?.toString().toUpperCase();
       final upperType = rawType.toUpperCase();
-      if (upperType.contains('GATE') || upperType.contains('LOCK') || upperType.contains('DOOR')) {
+      if (upperType.contains('GATE') ||
+          upperType.contains('LOCK') ||
+          upperType.contains('DOOR')) {
         // Với Lock/Gate trong app SYNA: isOn = true là "khoá/đóng", isOn = false là "mở khoá/mở"
         isOn = st != 'OPEN' && st != 'OPENING' && st != 'UNLOCKED';
       } else {
@@ -304,9 +306,21 @@ class DeviceDto {
       'TEMP_SENSOR' ||
       'MOTION_SENSOR' ||
       'TEMP_HUMID_SENSOR' ||
-      'SMOKE_SENSOR' => DeviceType.sensor,
+      'SMOKE_SENSOR' ||
+      'GAS_SENSOR' ||
+      'DOOR_SENSOR' ||
+      'CONTACT_SENSOR' ||
+      'RADAR_SENSOR' ||
+      'PRESENCE_SENSOR' ||
+      'LIGHT_SENSOR' ||
+      'LUX_SENSOR' ||
+      'FLAME_SENSOR' ||
+      'FIRE_SENSOR' ||
+      'ENERGY_METER' ||
+      'POWER_METER' => DeviceType.sensor,
       'CAMERA' || 'CAMERA_AI' => DeviceType.camera,
       'SPEAKER' || 'SOCKET' || 'SMART_PLUG' => DeviceType.speaker,
+      'TV' || 'SMART_TV' || 'TELEVISION' || 'IR_TV' => DeviceType.tv,
       _ =>
         DeviceType.values.asNameMap()[raw.toLowerCase()] ?? DeviceType.sensor,
     };

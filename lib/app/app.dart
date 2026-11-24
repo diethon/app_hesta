@@ -23,7 +23,8 @@ class SynaApp extends ConsumerWidget {
       scaffoldMessengerKey: ref.watch(scaffoldMessengerKeyProvider),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
+      // Giao diện "Soft Studio" được thiết kế cho nền sáng.
+      themeMode: ThemeMode.light,
       routerConfig: router,
       locale: const Locale('vi'),
       supportedLocales: AppLocalizations.supportedLocales,

@@ -52,17 +52,14 @@ class RoomsScreen extends ConsumerWidget {
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screen,
+              AppSpacing.xl,
               AppSpacing.lg,
-              AppSpacing.screen,
+              AppSpacing.xl,
               AppSpacing.navClearance,
             ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                Text(
-                  l10n.yourRooms,
-                  style: theme.textTheme.headlineSmall?.copyWith(fontSize: 26),
-                ),
+                Text(l10n.yourRooms, style: theme.textTheme.displaySmall),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   l10n.totalDevicesConnected(totalDevices),
@@ -76,11 +73,26 @@ class RoomsScreen extends ConsumerWidget {
                 _SecurityCameraCard(onTap: () => context.push('/camera')),
                 const SizedBox(height: AppSpacing.md),
 
-                ...rooms.map(
-                  (room) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                    child: _RoomCard(room: room),
-                  ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = constraints.maxWidth >= 1000
+                        ? 3
+                        : (constraints.maxWidth >= 600 ? 2 : 1);
+                    final width =
+                        (constraints.maxWidth - AppSpacing.md * (cols - 1)) /
+                        cols;
+                    return Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.md,
+                      children: [
+                        for (final room in rooms)
+                          SizedBox(
+                            width: width,
+                            child: _RoomCard(room: room),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ]),
             ),
@@ -204,7 +216,7 @@ class _RoomCard extends StatelessWidget {
       shadows: hasActive ? GlassTokens.glow(tint, intensity: 0.25) : null,
       semanticLabel: room.name,
       child: SizedBox(
-        height: 188,
+        height: 220,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.card),
           child: Stack(

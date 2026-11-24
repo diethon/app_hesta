@@ -518,6 +518,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Prefer the LAN edge device, cloud when needed';
 
   @override
+  String get gestureControlTitle => 'Gesture control';
+
+  @override
+  String get gestureControlSubtitle =>
+      'Default gestures and your own gestures for devices and scenes (Gesture AI)';
+
+  @override
   String get privacyAndData => 'Privacy and data';
 
   @override

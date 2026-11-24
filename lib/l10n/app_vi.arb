@@ -170,6 +170,8 @@
   "notifGoodNight": "Đã hoàn tất ngữ cảnh Ngủ ngon",
   "edgeFirstTitle": "Ưu tiên backend Edge nội bộ",
   "edgeFirstSubtitle": "Dùng thiết bị Edge trong mạng LAN trước, cloud khi cần",
+  "gestureControlTitle": "Cử chỉ điều khiển",
+  "gestureControlSubtitle": "Cử chỉ mặc định và cử chỉ riêng cho thiết bị, kịch bản (Gesture AI)",
   "privacyAndData": "Quyền riêng tư và dữ liệu",
   "privacyAndDataSubtitle": "Hỗ trợ xoá tài khoản và xoá dữ liệu cục bộ",
   "splashTagline": "Atmospheric Intelligence",

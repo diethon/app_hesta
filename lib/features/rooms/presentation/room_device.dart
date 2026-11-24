@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:syna/l10n/app_localizations.dart';
 
 import '../../../app/localization/l10n_extensions.dart';
 import '../../../app/theme/app_colors.dart';
@@ -13,6 +12,7 @@ import '../../../core/widgets/state_views.dart';
 import '../../devices/data/device_providers.dart';
 import '../../devices/domain/device.dart';
 import '../../devices/presentation/device_visuals.dart';
+import '../../devices/presentation/widgets/device_tile_card.dart';
 import '../data/room_providers.dart';
 
 /// Nhóm filter map theo [DeviceType].
@@ -27,7 +27,8 @@ extension _DeviceFilterX on _DeviceFilter {
       type == DeviceType.thermostat ||
           type == DeviceType.fan ||
           type == DeviceType.speaker ||
-          type == DeviceType.waterPump,
+          type == DeviceType.waterPump ||
+          type == DeviceType.tv,
     _DeviceFilter.sensors =>
       type == DeviceType.sensor || type == DeviceType.camera,
     _DeviceFilter.other => type == DeviceType.lock,
@@ -46,16 +47,7 @@ class RoomDeviceScreen extends ConsumerStatefulWidget {
 class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
   _DeviceFilter _filter = _DeviceFilter.all;
   final _scrollController = ScrollController();
-  double _parallax = 0;
   bool _precached = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(() {
-      setState(() => _parallax = _scrollController.offset * 0.25);
-    });
-  }
 
   @override
   void didChangeDependencies() {
@@ -65,7 +57,7 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
       final rooms = ref.read(roomsProvider);
       final matched = rooms.where((r) => r.id == widget.roomId).firstOrNull;
       final key = matched?.name ?? matched?.slug ?? widget.roomId;
-      final background = DeviceVisuals.roomBackground(key);
+      final background = DeviceVisuals.roomCardImage(key);
       if (background != null) {
         precacheImage(AssetImage(background), context);
       }
@@ -99,8 +91,8 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
     final roomName = matchedRooms.isEmpty
         ? widget.roomId
         : matchedRooms.first.name;
-    // Ảnh nền tra theo tên / slug phòng (id backend là UUID).
-    final background = DeviceVisuals.roomBackground(
+    // Ảnh phòng tra theo tên / slug phòng (id backend là UUID).
+    final background = DeviceVisuals.roomCardImage(
       matchedRooms.isEmpty
           ? widget.roomId
           : (matchedRooms.first.name.isNotEmpty
@@ -116,159 +108,196 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
     final activeCount = roomDevices.where((d) => d.isOn).length;
 
     return Scaffold(
-      backgroundColor: AppColors.auroraCanvasTop,
-      extendBodyBehindAppBar: true,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Ảnh nền phòng full-bleed + parallax nhẹ khi scroll.
-          if (background != null)
-            Positioned.fill(
-              child: Transform.translate(
-                offset: Offset(0, -_parallax),
-                child: Image.asset(
-                  background,
-                  fit: BoxFit.cover,
-                  alignment: Alignment.center,
+      backgroundColor: Colors.transparent,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final hPad = constraints.maxWidth >= AppSpacing.tabletBreakpoint
+              ? 32.0
+              : 20.0;
+          final bannerHeight = constraints.maxWidth >= 900 ? 240.0 : 190.0;
+
+          return CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+              SliverSafeArea(
+                bottom: false,
+                sliver: SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    AppSpacing.md,
+                    hPad,
+                    AppSpacing.navClearance,
+                  ),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate([
+                      Row(
+                        children: [
+                          GlassIconButton(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).backButtonTooltip,
+                            onTap: () => context.pop(),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  roomName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.headlineLarge,
+                                ),
+                                Text(
+                                  l10n.roomDevicesSummary(
+                                    roomDevices.length,
+                                    activeCount,
+                                  ),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.55),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          GlassIconButton(
+                            icon: Icons.add_rounded,
+                            tooltip: 'Thêm thiết bị',
+                            onTap: () => context.push('/add-device'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      if (background != null) ...[
+                        _RoomBanner(
+                          image: background,
+                          height: bannerHeight,
+                          activeCount: activeCount,
+                          total: roomDevices.length,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                      SizedBox(
+                        height: 46,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          clipBehavior: Clip.none,
+                          itemCount: _DeviceFilter.values.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: AppSpacing.sm),
+                          itemBuilder: (context, index) {
+                            final filter = _DeviceFilter.values[index];
+                            return GlassFilterChip(
+                              label: _filterLabel(filter),
+                              selected: _filter == filter,
+                              onTap: () => setState(() => _filter = filter),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      if (devicesAsync.isLoading && roomDevices.isEmpty)
+                        const SizedBox(height: 320, child: LoadingView())
+                      else if (filtered.isEmpty)
+                        SizedBox(
+                          height: 320,
+                          child: EmptyView(
+                            message: l10n.emptyTitle,
+                            icon: Icons.devices_other_rounded,
+                          ),
+                        )
+                      else
+                        DeviceMasonryGrid(
+                          devices: filtered,
+                          onOpen: (device) => context.push(
+                            '/rooms/${widget.roomId}/devices/${device.id}',
+                          ),
+                        ),
+                    ]),
+                  ),
                 ),
               ),
-            ),
-          // Scrim tối dần để chữ trắng đạt contrast ≥ 4.5:1.
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Banner ảnh phòng bo góc lớn — giữ chất "ảnh nội thất" của thiết kế cũ
+/// nhưng đặt trong thẻ sáng thay vì phủ toàn màn tối.
+class _RoomBanner extends StatelessWidget {
+  const _RoomBanner({
+    required this.image,
+    required this.height,
+    required this.activeCount,
+    required this.total,
+  });
+
+  final String image;
+  final double height;
+  final int activeCount;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.hero),
+        boxShadow: GlassTokens.shadowSoft,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(image, fit: BoxFit.cover),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
+                stops: const [0.4, 1],
                 colors: [
+                  Colors.transparent,
                   Colors.black.withValues(alpha: 0.45),
-                  Colors.black.withValues(alpha: 0.55),
-                  Colors.black.withValues(alpha: 0.88),
                 ],
               ),
             ),
           ),
-          // Ép dark theme cho nội dung đặt trên ảnh tối.
-          Theme(
-            data: Theme.of(context).brightness == Brightness.dark
-                ? theme
-                : ThemeData(
-                    useMaterial3: true,
-                    brightness: Brightness.dark,
-                    colorScheme: ColorScheme.fromSeed(
-                      seedColor: AppColors.auroraAccent,
-                      brightness: Brightness.dark,
-                      primary: AppColors.auroraAccent,
-                    ),
-                    textTheme: theme.textTheme.apply(
-                      bodyColor: AppColors.onDark,
-                      displayColor: AppColors.onDark,
-                    ),
-                    splashFactory: NoSplash.splashFactory,
-                  ),
-            child: SafeArea(
-              child: Column(
+          Positioned(
+            left: AppSpacing.lg,
+            bottom: AppSpacing.lg,
+            child: GlassContainer(
+              radius: AppRadius.pill,
+              blur: GlassTokens.blurMd,
+              fill: Colors.white.withValues(alpha: 0.85),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  GlassAppBar(
-                    transparent: true,
-                    onBack: () => context.pop(),
-                    actions: [
-                      GlassIconButton(
-                        icon: Icons.more_horiz_rounded,
-                        onTap: () {},
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.screen,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            roomName,
-                            style: Theme.of(context).textTheme.headlineLarge
-                                ?.copyWith(color: Colors.white),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          l10n.roomDevicesSummary(
-                            roomDevices.length,
-                            activeCount,
-                          ),
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.7),
-                              ),
-                        ),
-                      ],
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: activeCount > 0
+                          ? AppColors.primary
+                          : AppColors.ink38,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  SizedBox(
-                    height: 44,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.screen,
-                        vertical: AppSpacing.xs,
-                      ),
-                      itemCount: _DeviceFilter.values.length,
-                      separatorBuilder: (_, __) =>
-                          const SizedBox(width: AppSpacing.sm),
-                      itemBuilder: (context, index) {
-                        final filter = _DeviceFilter.values[index];
-                        return GlassFilterChip(
-                          label: _filterLabel(filter),
-                          selected: _filter == filter,
-                          onTap: () => setState(() => _filter = filter),
-                        );
-                      },
+                  const SizedBox(width: 8),
+                  Text(
+                    '$activeCount/$total đang bật',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: AppColors.ink,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ),
-                  Expanded(
-                    child: devicesAsync.isLoading && roomDevices.isEmpty
-                        ? const LoadingView()
-                        : filtered.isEmpty
-                        ? EmptyView(
-                            message: l10n.emptyTitle,
-                            icon: Icons.devices_other_rounded,
-                          )
-                        : LayoutBuilder(
-                            builder: (context, constraints) {
-                              final cols = constraints.maxWidth > 700 ? 4 : 2;
-                              return GridView.builder(
-                                controller: _scrollController,
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.screen,
-                                  AppSpacing.md,
-                                  AppSpacing.screen,
-                                  AppSpacing.navClearance,
-                                ),
-                                gridDelegate:
-                                    SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: cols,
-                                      mainAxisSpacing: AppSpacing.md,
-                                      crossAxisSpacing: AppSpacing.md,
-                                      childAspectRatio: 3 / 4,
-                                    ),
-                                itemCount: filtered.length,
-                                itemBuilder: (context, index) {
-                                  final device = filtered[index];
-                                  return _RoomDeviceCard(
-                                    device: device,
-                                    onOpen: () => context.push(
-                                      '/rooms/${widget.roomId}'
-                                      '/devices/${device.id}',
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
                   ),
                 ],
               ),
@@ -277,263 +306,5 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
         ],
       ),
     );
-  }
-}
-
-/// Card kính của một thiết bị trong phòng: ảnh sản phẩm phía trên,
-/// tên + loại, control ở đáy đổi theo [DeviceType].
-class _RoomDeviceCard extends ConsumerWidget {
-  const _RoomDeviceCard({required this.device, required this.onOpen});
-
-  final Device device;
-  final VoidCallback onOpen;
-
-  // Ma trận desaturate cho ảnh khi thiết bị OFF.
-  static const _greyscale = ColorFilter.matrix(<double>[
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0.2126,
-    0.7152,
-    0.0722,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-  ]);
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final accent = DeviceVisuals.accent(device.type, Brightness.dark);
-    final image = DeviceVisuals.productImage(device);
-    final isOn = device.isOn;
-
-    return GlassCard(
-      onTap: onOpen,
-      active: isOn,
-      radius: AppRadius.hero - 4,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      borderGradient: isOn
-          ? LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                accent.withValues(alpha: 0.6),
-                accent.withValues(alpha: 0.08),
-              ],
-            )
-          : null,
-      shadows: isOn ? GlassTokens.glow(accent, intensity: 0.3) : null,
-      semanticLabel: device.name,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Align(
-            alignment: Alignment.topRight,
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: device.status == DeviceStatus.offline
-                    ? Colors.white.withValues(alpha: 0.3)
-                    : (isOn
-                          ? AppColors.auroraMint
-                          : Colors.white.withValues(alpha: 0.4)),
-                boxShadow: isOn
-                    ? GlassTokens.glow(AppColors.auroraMint, intensity: 0.7)
-                    : null,
-              ),
-            ),
-          ),
-          // Ảnh sản phẩm — Hero sang màn detail; Thiết bị điện OFF thì desaturate.
-          // Với Khóa/Cổng (Lock/Gate), trạng thái Đóng (Close) là an toàn, luôn hiển thị rõ nét, không làm mờ/đen ảnh.
-          Expanded(
-            child: Center(
-              child: Hero(
-                tag: 'device-image-${device.id}',
-                child: image != null
-                    ? ColorFiltered(
-                        colorFilter: (isOn || device.type == DeviceType.lock)
-                            ? const ColorFilter.mode(
-                                Colors.transparent,
-                                BlendMode.dst,
-                              )
-                            : _greyscale,
-                        child: AnimatedOpacity(
-                          duration: GlassTokens.durationMed,
-                          opacity: (isOn || device.type == DeviceType.lock)
-                              ? 1.0
-                              : 0.55,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            child: Image.asset(
-                              image,
-                              width: 96,
-                              height: 96,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => Icon(
-                                DeviceVisuals.icon(device.type),
-                                size: 56,
-                                color: isOn
-                                    ? accent
-                                    : Colors.white.withValues(alpha: 0.4),
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                    : Icon(
-                        DeviceVisuals.icon(device.type),
-                        size: 56,
-                        color: isOn
-                            ? accent
-                            : Colors.white.withValues(alpha: 0.4),
-                      ),
-              ),
-            ),
-          ),
-          Text(
-            device.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: Colors.white.withValues(alpha: isOn ? 1 : 0.6),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            _categoryLabel(l10n, device.type),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.5),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm + 4),
-          _CardControl(device: device),
-        ],
-      ),
-    );
-  }
-
-  String _categoryLabel(AppLocalizations l10n, DeviceType type) =>
-      switch (type) {
-        DeviceType.light || DeviceType.ledRgb => l10n.filterLighting,
-        DeviceType.thermostat ||
-        DeviceType.fan ||
-        DeviceType.speaker ||
-        DeviceType.waterPump => l10n.filterElectric,
-        DeviceType.sensor || DeviceType.camera => l10n.filterSensors,
-        DeviceType.lock => l10n.filterOther,
-      };
-}
-
-/// Control ở đáy card, đổi theo loại thiết bị. Tap control KHÔNG mở
-/// màn detail (GestureDetector chặn event nổi bọt lên card).
-class _CardControl extends ConsumerWidget {
-  const _CardControl({required this.device});
-
-  final Device device;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final controller = ref.read(devicesControllerProvider.notifier);
-    final offline = device.status == DeviceStatus.offline;
-
-    void toggle(bool value) {
-      controller.updateDevice(device.id, DeviceCommand(isOn: value));
-    }
-
-    switch (device.type) {
-      case DeviceType.light:
-      case DeviceType.ledRgb:
-      case DeviceType.fan:
-      case DeviceType.speaker:
-      case DeviceType.waterPump:
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            GlassToggle(value: device.isOn, onChanged: offline ? null : toggle),
-
-            Text(
-              device.isOn
-                  ? (device.brightness != null
-                        ? '${device.brightness}%'
-                        : l10n.deviceOn)
-                  : l10n.deviceOff,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: Colors.white.withValues(alpha: 0.8),
-              ),
-            ),
-          ],
-        );
-
-      case DeviceType.thermostat:
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            GlassToggle(value: device.isOn, onChanged: offline ? null : toggle),
-            Text(
-              device.isOn ? '${device.temperature ?? '--'}°C' : l10n.deviceOff,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: Colors.white.withValues(alpha: 0.8),
-              ),
-            ),
-          ],
-        );
-
-      case DeviceType.lock:
-        if (device.isGate) {
-          final isClosing = device.gateState == 'CLOSING';
-          final isOpening = device.gateState == 'OPENING';
-          final isStopped = device.gateState == 'STOPPED';
-          final isClosed = device.gateState == 'CLOSED' || (device.gateState == null && device.isOn);
-
-          final gateLabel = isOpening
-              ? 'Đang mở'
-              : (isClosing
-                  ? 'Đang đóng'
-                  : (isStopped ? 'Tạm dừng' : (isClosed ? 'Đã đóng' : 'Đang mở')));
-
-          final gateColor = (isOpening || isClosing)
-              ? AppColors.auroraWarning
-              : (isClosed ? AppColors.auroraMint : AppColors.orbTeal);
-
-          return GlassStatusPill(
-            icon: isClosed ? Icons.door_front_door_rounded : Icons.meeting_room_rounded,
-            label: gateLabel,
-            color: gateColor,
-          );
-        }
-        return GlassStatusPill(
-          icon: device.isOn ? Icons.lock_rounded : Icons.lock_open_rounded,
-          label: device.isOn ? l10n.locked : l10n.unlocked,
-          color: device.isOn ? AppColors.auroraMint : AppColors.auroraWarning,
-        );
-
-      case DeviceType.sensor:
-      case DeviceType.camera:
-        return GlassStatusPill(
-          label:
-              device.subtitle ?? (device.isOn ? l10n.deviceOn : l10n.deviceOff),
-          color: device.isOn
-              ? AppColors.auroraMint
-              : Colors.white.withValues(alpha: 0.4),
-        );
-    }
   }
 }

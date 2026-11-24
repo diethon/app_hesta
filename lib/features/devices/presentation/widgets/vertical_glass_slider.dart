@@ -13,7 +13,7 @@ class VerticalGlassSlider extends StatefulWidget {
     required this.value, // 0.0 -> 1.0
     required this.onChanged,
     this.onChangeEnd,
-    this.accentColor = AppColors.auroraWarning,
+    this.accentColor = AppColors.primary,
     this.height = 200,
     this.width = 72,
     this.icon = Icons.wb_sunny_rounded,
@@ -111,11 +111,11 @@ class _VerticalGlassSliderState extends State<VerticalGlassSlider> {
             height: widget.height,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppRadius.hero),
-              color: GlassTokens.fillDark,
+              color: AppColors.ink.withValues(alpha: 0.05),
               border: Border.all(
                 color: _isDragging
-                    ? Colors.white.withValues(alpha: 0.35)
-                    : Colors.white.withValues(alpha: 0.15),
+                    ? AppColors.ink.withValues(alpha: 0.35)
+                    : AppColors.ink.withValues(alpha: 0.15),
                 width: 1.5,
               ),
               boxShadow: _isDragging
@@ -167,11 +167,11 @@ class _VerticalGlassSliderState extends State<VerticalGlassSlider> {
                     width: widget.width * 0.5,
                     height: 3,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.9),
+                      color: AppColors.ink.withValues(alpha: 0.9),
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.white.withValues(alpha: 0.6),
+                          color: AppColors.ink.withValues(alpha: 0.6),
                           blurRadius: 6,
                         ),
                       ],
@@ -204,7 +204,7 @@ class _VerticalGlassSliderState extends State<VerticalGlassSlider> {
                       // Icon bên dưới
                       Icon(
                         widget.icon,
-                        color: Colors.white.withValues(
+                        color: AppColors.ink.withValues(
                           alpha: _currentVal > 0.15 ? 1.0 : 0.6,
                         ),
                         size: 26,
@@ -221,7 +221,7 @@ class _VerticalGlassSliderState extends State<VerticalGlassSlider> {
           Text(
             widget.label!,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.7),
+              color: AppColors.ink.withValues(alpha: 0.7),
               fontWeight: FontWeight.w600,
               fontSize: 11,
             ),

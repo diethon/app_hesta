@@ -58,6 +58,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       _SettingsTile(
+                        icon: Icons.back_hand_outlined,
+                        title: l10n.gestureControlTitle,
+                        subtitle: l10n.gestureControlSubtitle,
+                        onTap: () => context.push('/profile/settings/gestures'),
+                      ),
+                      Divider(
+                        height: 0,
+                        indent: 56,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.08,
+                        ),
+                      ),
+                      _SettingsTile(
+                        icon: Icons.fingerprint_rounded,
+                        title: 'Vân tay & khuôn mặt',
+                        subtitle: 'Đăng ký vân tay, Face AI mở cửa chính',
+                        onTap: () =>
+                            context.push('/profile/settings/biometrics'),
+                      ),
+                      Divider(
+                        height: 0,
+                        indent: 56,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.08,
+                        ),
+                      ),
+                      _SettingsTile(
                         icon: Icons.language_rounded,
                         title: l10n.language,
                         subtitle: l10n.languageName,

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_radius.dart';
 import '../../app/theme/glass_tokens.dart';
 
-/// Nút chính: nền accent + glow, press-scale theo motion token.
+/// Nút chính: pill mực đen + bóng mềm, press-scale theo motion token.
 class AppButton extends StatefulWidget {
   const AppButton({
     required this.label,
@@ -29,7 +30,9 @@ class _AppButtonState extends State<AppButton> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
+    final accent = theme.brightness == Brightness.dark
+        ? theme.colorScheme.primary
+        : AppColors.ink;
     final enabled = widget.onPressed != null && !widget.isLoading;
 
     return Listener(
@@ -42,9 +45,9 @@ class _AppButtonState extends State<AppButton> {
         scale: _pressed ? GlassTokens.pressedScale : 1.0,
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
             boxShadow: enabled
-                ? GlassTokens.glow(accent, intensity: 0.7)
+                ? GlassTokens.glow(Colors.black, intensity: 0.5)
                 : null,
           ),
           child: FilledButton(
@@ -55,13 +58,13 @@ class _AppButtonState extends State<AppButton> {
                   }
                 : null,
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
+              minimumSize: const Size.fromHeight(56),
               backgroundColor: accent,
               foregroundColor: Colors.white,
               disabledBackgroundColor: accent.withValues(alpha: 0.5),
               disabledForegroundColor: Colors.white.withValues(alpha: 0.8),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
               elevation: 0,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),

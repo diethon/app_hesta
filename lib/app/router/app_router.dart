@@ -14,8 +14,11 @@ import '../../features/scene/presentation/scenes_screen.dart';
 import '../../features/camera/presentation/camera_screen.dart';
 import '../../features/devices/presentation/add_device_screen.dart';
 import '../../features/devices/presentation/device_detail_screen.dart';
+import '../../features/devices/presentation/tv_remote_screen.dart';
 import '../../features/groups/presentation/device_groups_screen.dart';
 import '../../features/energy/presentation/energy_screen.dart';
+import '../../features/biometrics/presentation/biometric_settings_screen.dart';
+import '../../features/gesture/presentation/gesture_settings_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -61,6 +64,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'add-device',
         path: '/add-device',
         builder: (context, state) => const AddDeviceScreen(),
+      ),
+      GoRoute(
+        name: 'tv-remote',
+        path: '/remote/:deviceId',
+        builder: (context, state) =>
+            TvRemoteScreen(deviceId: state.pathParameters['deviceId']!),
       ),
       GoRoute(
         name: 'scenes',
@@ -184,6 +193,20 @@ final routerProvider = Provider<GoRouter>((ref) {
                     name: 'settings',
                     path: 'settings',
                     builder: (context, state) => const SettingsScreen(),
+                    routes: [
+                      GoRoute(
+                        name: 'gesture-settings',
+                        path: 'gestures',
+                        builder: (context, state) =>
+                            const GestureSettingsScreen(),
+                      ),
+                      GoRoute(
+                        name: 'biometric-settings',
+                        path: 'biometrics',
+                        builder: (context, state) =>
+                            const BiometricSettingsScreen(),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     name: 'notifications',

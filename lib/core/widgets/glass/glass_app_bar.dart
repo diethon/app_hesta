@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/glass_tokens.dart';
 import 'glass_container.dart';
@@ -39,11 +40,15 @@ class GlassIconButton extends StatelessWidget {
         child: GlassContainer(
           shape: BoxShape.circle,
           blur: GlassTokens.blurSm,
+          fill: theme.brightness == Brightness.dark
+              ? null
+              : Colors.white.withValues(alpha: 0.9),
+          shadows: GlassTokens.shadowSoft,
           child: SizedBox.square(
             dimension: size,
             child: Icon(
               icon,
-              size: size * 0.5,
+              size: size * 0.46,
               color: iconColor ?? theme.colorScheme.onSurface,
             ),
           ),
@@ -158,6 +163,9 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
     return GlassContainer(
       radius: 0,
       blur: GlassTokens.blurLg,
+      fill: theme.brightness == Brightness.dark
+          ? null
+          : AppColors.auroraCanvasBottomLight.withValues(alpha: 0.72),
       borderGradient: const LinearGradient(
         colors: [Colors.transparent, Colors.transparent],
       ),

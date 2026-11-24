@@ -10,6 +10,7 @@ enum DeviceType {
   fan,
   sensor,
   waterPump,
+  tv,
 }
 
 enum DeviceStatus { online, offline }

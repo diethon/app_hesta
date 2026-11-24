@@ -126,9 +126,9 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                         effectiveColor.withValues(alpha: 0.2),
                       ]
                     : [
-                        Colors.white.withValues(alpha: 0.05),
-                        Colors.white.withValues(alpha: 0.1),
-                        Colors.white.withValues(alpha: 0.05),
+                        AppColors.ink.withValues(alpha: 0.05),
+                        AppColors.ink.withValues(alpha: 0.1),
+                        AppColors.ink.withValues(alpha: 0.05),
                       ],
               ),
               boxShadow: isOn
@@ -165,11 +165,11 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                               shape: BoxShape.circle,
                               color: isOn
                                   ? effectiveColor.withValues(alpha: 0.2)
-                                  : GlassTokens.fillDark,
+                                  : AppColors.ink.withValues(alpha: 0.05),
                               border: Border.all(
                                 color: isOn
                                     ? effectiveColor
-                                    : Colors.white.withValues(alpha: 0.2),
+                                    : AppColors.ink.withValues(alpha: 0.2),
                                 width: 2,
                               ),
                               boxShadow: isOn
@@ -181,7 +181,7 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                             ),
                             child: Icon(
                               Icons.power_settings_new_rounded,
-                              color: isOn ? Colors.white : Colors.white54,
+                              color: isOn ? AppColors.ink : AppColors.ink54,
                               size: 32,
                             ),
                           ),
@@ -197,7 +197,9 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                                     ?.copyWith(
                                       color: isOn
                                           ? AppColors.auroraMint
-                                          : Colors.white.withValues(alpha: 0.5),
+                                          : AppColors.ink.withValues(
+                                              alpha: 0.5,
+                                            ),
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: 1.1,
                                     ),
@@ -208,7 +210,7 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                                 style: Theme.of(context).textTheme.titleMedium
                                     ?.copyWith(
                                       fontWeight: FontWeight.w600,
-                                      color: Colors.white,
+                                      color: AppColors.ink,
                                     ),
                               ),
                               const SizedBox(height: 2),
@@ -216,7 +218,7 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                                 'LED_RGB • IoT Control',
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(
-                                      color: Colors.white.withValues(
+                                      color: AppColors.ink.withValues(
                                         alpha: 0.5,
                                       ),
                                       fontSize: 11,
@@ -235,10 +237,10 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                         vertical: AppSpacing.sm,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.05),
+                        color: AppColors.ink.withValues(alpha: 0.05),
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.1),
+                          color: AppColors.ink.withValues(alpha: 0.1),
                         ),
                       ),
                       child: Row(
@@ -264,7 +266,7 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                                 : 'Đèn đang tắt',
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
-                                  color: Colors.white.withValues(alpha: 0.8),
+                                  color: AppColors.ink.withValues(alpha: 0.8),
                                   fontWeight: FontWeight.w500,
                                 ),
                           ),
@@ -305,7 +307,7 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
           Text(
             'MÀU PHỔ BIẾN',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.65),
+              color: AppColors.ink.withValues(alpha: 0.65),
               fontWeight: FontWeight.w700,
               letterSpacing: 1.2,
             ),
@@ -334,14 +336,14 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                               _currentColor.toARGB32() == color.toARGB32() &&
                                   isOn
                               ? color.withValues(alpha: 0.35)
-                              : Colors.white.withValues(alpha: 0.06),
+                              : AppColors.ink.withValues(alpha: 0.06),
                           borderRadius: BorderRadius.circular(AppRadius.pill),
                           border: Border.all(
                             color:
                                 _currentColor.toARGB32() == color.toARGB32() &&
                                     isOn
                                 ? color
-                                : Colors.white.withValues(alpha: 0.15),
+                                : AppColors.ink.withValues(alpha: 0.15),
                             width: 1.5,
                           ),
                           boxShadow:
@@ -366,7 +368,7 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
                               name,
                               style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.9),
+                                    color: AppColors.ink.withValues(alpha: 0.9),
                                     fontWeight: FontWeight.w600,
                                   ),
                             ),
