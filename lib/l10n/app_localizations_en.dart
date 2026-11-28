@@ -54,6 +54,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistant => 'Assistant';
 
   @override
+  String get scenes => 'Scenes';
+
+  @override
   String get energy => 'Energy';
 
   @override

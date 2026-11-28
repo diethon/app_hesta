@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/network/error_mapper.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
@@ -59,6 +60,12 @@ class _AutomationRuleEditorScreenState
   bool _saving = false;
   late bool _showTemplates;
   late int _tab;
+
+  /// Wizard: 0 = Khi nào, 1 = Làm gì, 2 = Xem lại & lưu.
+  int _step = 0;
+
+  /// Bước xa nhất đã tới; chỉ cho bấm nhảy tới các bước này.
+  late int _reached;
   int? _openCond;
   int? _openAct;
   String _snapshot = '';
@@ -87,6 +94,7 @@ class _AutomationRuleEditorScreenState
     _mixedOps = ops.length > 1;
     _showTemplates = r == null;
     _tab = widget.openHistory && r != null ? 1 : 0;
+    _reached = r == null ? 0 : 2;
     _name.addListener(() => setState(() {}));
     _desc.addListener(() => setState(() {}));
     if (r != null && _trigger == 'SCHEDULE') _loadSchedules(r.id);
@@ -148,29 +156,66 @@ class _AutomationRuleEditorScreenState
 
   bool get _dirty => !_showTemplates && _draftJson() != _snapshot;
 
-  String? get _error => validateRuleDraft(
-    name: _name.text,
-    triggerType: _trigger,
-    conditions: [
-      for (final c in _conditions)
-        (
-          deviceId: c.deviceId,
-          groupId: c.groupId,
-          expectedValue: c.expectedValue,
-        ),
-    ],
-    actions: [
-      for (final a in _actions)
-        (
-          action: a.action,
-          deviceId: a.deviceId,
-          sceneId: a.sceneId,
-          groupId: a.groupId,
-          seconds: a.parameters['seconds'],
-        ),
-    ],
-    activeScheduleCount: _schedules.where((s) => s.active).length,
-  );
+  String? get _error => _validate(name: _name.text);
+
+  /// Lỗi chặn từng bước của wizard: bước 1 bỏ qua hành động, bước 1–2 bỏ qua tên.
+  String? _stepError(int step) => switch (step) {
+    0 => _validate(skipActions: true),
+    1 => _validate(),
+    _ => _error,
+  };
+
+  String? _validate({String name = '-', bool skipActions = false}) =>
+      validateRuleDraft(
+        name: name,
+        triggerType: _trigger,
+        conditions: [
+          for (final c in _conditions)
+            (
+              deviceId: c.deviceId,
+              groupId: c.groupId,
+              expectedValue: c.expectedValue,
+            ),
+        ],
+        actions: skipActions
+            ? const [
+                (
+                  action: 'TURN_ON',
+                  deviceId: '-',
+                  sceneId: null,
+                  groupId: null,
+                  seconds: null,
+                ),
+              ]
+            : [
+                for (final a in _actions)
+                  (
+                    action: a.action,
+                    deviceId: a.deviceId,
+                    sceneId: a.sceneId,
+                    groupId: a.groupId,
+                    seconds: a.parameters['seconds'],
+                  ),
+              ],
+        activeScheduleCount: _schedules.where((s) => s.active).length,
+      );
+
+  void _goTo(int step) {
+    setState(() {
+      // Tên gợi ý từ hành động đầu tiên, người dùng vẫn sửa được.
+      if (step == 2 && _name.text.trim().isEmpty) _name.text = _suggestName();
+      _step = step;
+      if (step > _reached) _reached = step;
+    });
+  }
+
+  String _suggestName() {
+    final a = _actions.where((a) => a.action != kDelayAction).firstOrNull;
+    if (a == null) return '';
+    final scene = _scenes.where((s) => s.id == a.sceneId).firstOrNull;
+    final text = capitalize(actionSentence(a, _device(a.deviceId), scene));
+    return text.length > 40 ? text.substring(0, 40).trimRight() : text;
+  }
 
   // ── Thao tác ──
 
@@ -189,7 +234,7 @@ class _AutomationRuleEditorScreenState
   Future<DeviceGroup?> _pickGroup(String? selectedId) async {
     final groups = _groups;
     if (groups.isEmpty) {
-      showStudioSnack(
+      showStudioAlert(
         context,
         'Nhà chưa có nhóm thiết bị. Tạo nhóm ở trang Thiết bị.',
         success: false,
@@ -233,6 +278,8 @@ class _AutomationRuleEditorScreenState
         devices.where((d) => deviceTypeCode(d).contains(type)).firstOrNull;
     setState(() {
       _showTemplates = false;
+      _step = 0;
+      _reached = 0;
       _schedules = [];
       if (t == null) {
         _trigger = 'SENSOR';
@@ -437,29 +484,13 @@ class _AutomationRuleEditorScreenState
     String ok, {
     bool danger = false,
   }) async {
-    final res = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Huỷ'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: danger
-                ? TextButton.styleFrom(
-                    foregroundColor: StudioColors.of(context).danger,
-                  )
-                : null,
-            child: Text(ok),
-          ),
-        ],
-      ),
+    return showStudioConfirm(
+      context,
+      title: title,
+      message: body,
+      confirmLabel: ok,
+      destructive: danger,
     );
-    return res == true;
   }
 
   Future<void> _close() async {
@@ -485,8 +516,20 @@ class _AutomationRuleEditorScreenState
     )) {
       return;
     }
-    await ref.read(automationRulesListProvider.notifier).deleteRule(rule.id);
-    if (mounted) Navigator.of(context).pop(true);
+    final deleted = await ref
+        .read(automationRulesListProvider.notifier)
+        .deleteRule(rule.id);
+    if (!mounted) return;
+    if (!deleted) {
+      showStudioAlert(
+        context,
+        'Không xoá được quy tắc. Thử lại sau.',
+        success: false,
+      );
+      return;
+    }
+    Navigator.of(context).pop(true);
+    showStudioAlert(context, 'Đã xoá "${rule.name}"');
   }
 
   Future<void> _duplicate() async {
@@ -495,12 +538,12 @@ class _AutomationRuleEditorScreenState
           .read(automationRulesListProvider.notifier)
           .duplicateRule(widget.rule!);
       if (mounted) {
-        showStudioSnack(context, 'Đã tạo bản sao (đang tắt)');
         Navigator.of(context).pop(true);
+        showStudioAlert(context, 'Đã tạo bản sao (đang tắt)');
       }
     } catch (e) {
       if (mounted) {
-        showStudioSnack(
+        showStudioAlert(
           context,
           'Không nhân bản được: ${_reason(e)}',
           success: false,
@@ -517,7 +560,7 @@ class _AutomationRuleEditorScreenState
     if (_error != null) return;
     final homeId = ref.read(currentHomeIdProvider);
     if (homeId == null) {
-      showStudioSnack(
+      showStudioAlert(
         context,
         'Vui lòng chọn ngôi nhà trước khi lưu.',
         success: false,
@@ -559,12 +602,12 @@ class _AutomationRuleEditorScreenState
       }
       await ref.read(automationRulesListProvider.notifier).refresh();
       if (mounted) {
-        showStudioSnack(context, _isEdit ? 'Đã lưu quy tắc' : 'Đã tạo quy tắc');
         Navigator.of(context).pop(true);
+        showStudioAlert(context, _isEdit ? 'Đã lưu quy tắc' : 'Đã tạo quy tắc');
       }
     } catch (e) {
       if (mounted) {
-        showStudioSnack(
+        showStudioAlert(
           context,
           'Lưu quy tắc thất bại: ${_reason(e)}',
           success: false,
@@ -610,18 +653,18 @@ class _AutomationRuleEditorScreenState
                       if (_isEdit)
                         PopupMenuButton<VoidCallback>(
                           tooltip: 'Tuỳ chọn',
-                          icon: Icon(Icons.more_horiz_rounded, color: c.text),
+                          icon: Icon(LucideIcons.ellipsis, color: c.text),
                           onSelected: (fn) => fn(),
                           itemBuilder: (ctx) => [
                             menuItem(
                               ctx,
-                              Icons.copy_rounded,
+                              LucideIcons.copy,
                               'Nhân bản',
                               _duplicate,
                             ),
                             menuItem(
                               ctx,
-                              Icons.delete_outline_rounded,
+                              LucideIcons.trash2,
                               'Xoá quy tắc',
                               _delete,
                               danger: true,
@@ -653,7 +696,6 @@ class _AutomationRuleEditorScreenState
                     )
                   : Column(
                       children: [
-                        _header(c),
                         if (_isEdit)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -671,10 +713,29 @@ class _AutomationRuleEditorScreenState
                                   setState(() => _tab = s.first),
                             ),
                           ),
+                        if (_tab == 0)
+                          _StepBar(
+                            current: _step,
+                            reached: _reached,
+                            onTap: _goTo,
+                          ),
                         Expanded(
                           child: _tab == 1
                               ? _History(ruleId: widget.rule!.id)
-                              : _setup(c, devices, scenes, rooms),
+                              : ListView(
+                                  key: ValueKey('step$_step'),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    4,
+                                    16,
+                                    32,
+                                  ),
+                                  children: switch (_step) {
+                                    0 => _stepWhen(c, rooms),
+                                    1 => _stepDo(scenes, rooms),
+                                    _ => _stepReview(c, devices, scenes),
+                                  },
+                                ),
                         ),
                       ],
                     ),
@@ -688,211 +749,250 @@ class _AutomationRuleEditorScreenState
     );
   }
 
-  Widget _header(StudioColors c) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '${describeTrigger(_trigger)} · ${_enabled ? 'Đang bật' : 'Đang tắt'}',
-              style: TextStyle(fontSize: 13, color: c.muted),
+  List<Widget> _stepWhen(StudioColors c, Map<String, String> rooms) {
+    const triggers = [
+      (
+        'SENSOR',
+        LucideIcons.radio,
+        'Theo cảm biến',
+        'VD: có người đi qua, nhiệt độ trên 30°C',
+      ),
+      (
+        'EVENT',
+        LucideIcons.zap,
+        'Khi có sự kiện',
+        'VD: cửa được mở, chuông cửa reo',
+      ),
+      (
+        'SCHEDULE',
+        LucideIcons.clock,
+        'Theo giờ hẹn',
+        'VD: 18:00 mỗi ngày, 7:00 các ngày đi làm',
+      ),
+    ];
+    return [
+      _StepTitle(
+        'Khi nào quy tắc sẽ chạy?',
+        _isEdit
+            ? 'Không thể đổi kiểu kích hoạt sau khi đã tạo.'
+            : 'Chọn một kiểu kích hoạt, rồi điền chi tiết bên dưới.',
+      ),
+      for (final (type, icon, title, hint) in triggers)
+        if (!_isEdit || type == _trigger)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _ChoiceCard(
+              icon: icon,
+              title: title,
+              hint: hint,
+              selected: _trigger == type,
+              onTap: _isEdit ? null : () => _setTrigger(type),
             ),
           ),
-          GlassToggle(
-            value: _enabled,
-            onChanged: (v) => setState(() => _enabled = v),
+      const SizedBox(height: 12),
+      ...switch (_trigger) {
+        'SCHEDULE' => [
+          ScheduleSection(
+            schedules: _schedules,
+            loading: _loadingSchedules,
+            onChanged: (s) => setState(() => _schedules = s),
+          ),
+        ],
+        'EVENT' => _eventView(c, rooms),
+        _ => _sensorView(c, rooms),
+      },
+    ];
+  }
+
+  List<Widget> _stepDo(List<Scene> scenes, Map<String, String> rooms) {
+    return [
+      const _StepTitle(
+        'Khi đó, nhà sẽ làm gì?',
+        'Thêm một hoặc nhiều việc. Chúng chạy lần lượt từ trên xuống.',
+      ),
+      for (final (i, a) in _actions.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: ActionStepCard(
+            key: ValueKey('act$i'),
+            action: a,
+            index: i,
+            total: _actions.length,
+            device: _device(a.deviceId),
+            scene: scenes.where((s) => s.id == a.sceneId).firstOrNull,
+            roomName: rooms[_device(a.deviceId)?.roomId],
+            expanded: _openAct == i,
+            onToggle: () => setState(() => _openAct = _openAct == i ? null : i),
+            onChanged: (n) => setState(() => _actions[i] = n),
+            onMoveUp: () => _moveAction(i, i - 1),
+            onMoveDown: () => _moveAction(i, i + 1),
+            onDuplicate: () => setState(() {
+              _actions.insert(i + 1, a.copyWith());
+              _openAct = i + 1;
+            }),
+            onDelete: () => setState(() {
+              _actions.removeAt(i);
+              _openAct = null;
+            }),
+            onPickDevice: () => _pickActionDevice(i),
+            onPickScene: () => _pickActionScene(i),
+            onPickGroup: () => _pickActionGroup(i),
+            groupDevices: _membersOf(a.groupId),
+          ),
+        ),
+      if (_actions.isNotEmpty) const SizedBox(height: 6),
+      Text(
+        _actions.isEmpty ? 'Chọn việc đầu tiên' : 'Thêm việc khác',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: StudioColors.of(context).muted,
+        ),
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: _AddButton(
+              icon: LucideIcons.monitorSmartphone,
+              label: 'Điều khiển thiết bị',
+              onTap: () => setState(() {
+                _actions.add(const RuleAction(action: 'TURN_ON'));
+                _openAct = _actions.length - 1;
+              }),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _AddButton(
+              icon: LucideIcons.sparkles,
+              label: 'Chạy kịch bản',
+              onTap: () => setState(() {
+                _actions.add(const RuleAction(action: 'EXECUTE_SCENE'));
+                _openAct = _actions.length - 1;
+              }),
+            ),
           ),
         ],
       ),
-    );
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: _AddButton(
+              icon: LucideIcons.layoutGrid,
+              label: 'Điều khiển cả nhóm',
+              onTap: () {
+                setState(() {
+                  _actions.add(
+                    const RuleAction(action: 'TURN_ON', groupId: ''),
+                  );
+                  _openAct = _actions.length - 1;
+                });
+                _pickActionGroup(_actions.length - 1);
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _AddButton(
+              icon: LucideIcons.hourglass,
+              label: 'Chờ một lúc',
+              onTap: () => setState(() {
+                _actions.add(
+                  const RuleAction(
+                    action: kDelayAction,
+                    parameters: {'seconds': 30},
+                  ),
+                );
+                _openAct = _actions.length - 1;
+              }),
+            ),
+          ),
+        ],
+      ),
+    ];
   }
 
-  Widget _setup(
+  List<Widget> _stepReview(
     StudioColors c,
     List<Device> devices,
     List<Scene> scenes,
-    Map<String, String> rooms,
   ) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-      children: [
-        RuleSummaryCard(
-          triggerType: _trigger,
-          conditions: _conditions,
-          actions: _actions,
-          devices: devices,
-          scenes: scenes,
-          schedules: _schedules,
-          logicalOp: _logicalOp,
+    return [
+      const _StepTitle(
+        'Xem lại và đặt tên',
+        'Kiểm tra câu mô tả bên dưới. Bấm vào bước 1 hoặc 2 ở trên để sửa.',
+      ),
+      RuleSummaryCard(
+        triggerType: _trigger,
+        conditions: _conditions,
+        actions: _actions,
+        devices: devices,
+        scenes: scenes,
+        schedules: _schedules,
+        logicalOp: _logicalOp,
+      ),
+      const SizedBox(height: 20),
+      TextField(
+        controller: _name,
+        maxLength: 40,
+        decoration: const InputDecoration(
+          labelText: 'Tên quy tắc',
+          hintText: 'VD: Bật đèn khi có người',
         ),
-        const SizedBox(height: 20),
-
-        _Section('1. Thông tin quy tắc'),
+      ),
+      if (_showDesc)
         TextField(
-          controller: _name,
-          maxLength: 40,
-          decoration: const InputDecoration(
-            labelText: 'Tên quy tắc',
-            hintText: 'VD: Bật đèn khi có người',
+          controller: _desc,
+          maxLines: 2,
+          decoration: const InputDecoration(labelText: 'Ghi chú (tuỳ chọn)'),
+        )
+      else
+        Align(
+          alignment: Alignment.centerLeft,
+          child: StudioButton(
+            onPressed: () => setState(() => _showDesc = true),
+            icon: LucideIcons.plus,
+            label: 'Thêm ghi chú',
+            kind: StudioButtonKind.ghost,
+            small: true,
           ),
         ),
-        if (_showDesc)
-          TextField(
-            controller: _desc,
-            maxLines: 2,
-            decoration: const InputDecoration(labelText: 'Mô tả (tuỳ chọn)'),
-          )
-        else
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => setState(() => _showDesc = true),
-              child: const Text('+ Thêm mô tả'),
-            ),
-          ),
-        const SizedBox(height: 20),
-
-        _Section('2. Khi nào (Kích hoạt)'),
-        SegmentedButton<String>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(
-              value: 'SENSOR',
-              icon: Icon(Icons.sensors_rounded),
-              label: Text('Cảm biến'),
-            ),
-            ButtonSegment(
-              value: 'EVENT',
-              icon: Icon(Icons.bolt_rounded),
-              label: Text('Sự kiện'),
-            ),
-            ButtonSegment(
-              value: 'SCHEDULE',
-              icon: Icon(Icons.schedule_rounded),
-              label: Text('Lịch giờ'),
-            ),
-          ],
-          selected: {_trigger},
-          onSelectionChanged: _isEdit ? null : (s) => _setTrigger(s.first),
-        ),
-        if (_isEdit)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              'Không thể đổi loại sau khi tạo',
-              style: TextStyle(fontSize: 12, color: c.faint),
-            ),
-          ),
-        const SizedBox(height: 12),
-        ...switch (_trigger) {
-          'SCHEDULE' => [
-            ScheduleSection(
-              schedules: _schedules,
-              loading: _loadingSchedules,
-              onChanged: (s) => setState(() => _schedules = s),
-            ),
-          ],
-          'EVENT' => _eventView(c, rooms),
-          _ => _sensorView(c, rooms),
-        },
-        const SizedBox(height: 20),
-
-        _Section('3. Thì làm gì (Hành động ${_actions.length})'),
-        for (final (i, a) in _actions.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ActionStepCard(
-              key: ValueKey('act$i'),
-              action: a,
-              index: i,
-              total: _actions.length,
-              device: _device(a.deviceId),
-              scene: scenes.where((s) => s.id == a.sceneId).firstOrNull,
-              roomName: rooms[_device(a.deviceId)?.roomId],
-              expanded: _openAct == i,
-              onToggle: () =>
-                  setState(() => _openAct = _openAct == i ? null : i),
-              onChanged: (n) => setState(() => _actions[i] = n),
-              onMoveUp: () => _moveAction(i, i - 1),
-              onMoveDown: () => _moveAction(i, i + 1),
-              onDuplicate: () => setState(() {
-                _actions.insert(i + 1, a.copyWith());
-                _openAct = i + 1;
-              }),
-              onDelete: () => setState(() {
-                _actions.removeAt(i);
-                _openAct = null;
-              }),
-              onPickDevice: () => _pickActionDevice(i),
-              onPickScene: () => _pickActionScene(i),
-              onPickGroup: () => _pickActionGroup(i),
-              groupDevices: _membersOf(a.groupId),
-            ),
-          ),
-        Row(
+      const SizedBox(height: 12),
+      StudioCard(
+        padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+        child: Row(
           children: [
             Expanded(
-              child: _AddButton(
-                icon: Icons.devices_other_rounded,
-                label: 'Điều khiển thiết bị',
-                onTap: () => setState(() {
-                  _actions.add(const RuleAction(action: 'TURN_ON'));
-                  _openAct = _actions.length - 1;
-                }),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _AddButton(
-                icon: Icons.auto_awesome_outlined,
-                label: 'Chạy kịch bản',
-                onTap: () => setState(() {
-                  _actions.add(const RuleAction(action: 'EXECUTE_SCENE'));
-                  _openAct = _actions.length - 1;
-                }),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _AddButton(
-                icon: Icons.grid_view_rounded,
-                label: 'Điều khiển cả nhóm',
-                onTap: () {
-                  setState(() {
-                    _actions.add(
-                      const RuleAction(action: 'TURN_ON', groupId: ''),
-                    );
-                    _openAct = _actions.length - 1;
-                  });
-                  _pickActionGroup(_actions.length - 1);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _AddButton(
-                icon: Icons.hourglass_bottom_rounded,
-                label: 'Chờ một lúc',
-                onTap: () => setState(() {
-                  _actions.add(
-                    const RuleAction(
-                      action: kDelayAction,
-                      parameters: {'seconds': 30},
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Bật quy tắc',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: c.text,
                     ),
-                  );
-                  _openAct = _actions.length - 1;
-                }),
+                  ),
+                  Text(
+                    _enabled
+                        ? 'Quy tắc chạy ngay sau khi lưu'
+                        : 'Lưu lại nhưng chưa cho chạy',
+                    style: TextStyle(fontSize: 12.5, color: c.muted),
+                  ),
+                ],
               ),
+            ),
+            GlassToggle(
+              value: _enabled,
+              onChanged: (v) => setState(() => _enabled = v),
             ),
           ],
         ),
-      ],
-    );
+      ),
+    ];
   }
 
   List<Widget> _sensorView(StudioColors c, Map<String, String> rooms) {
@@ -926,11 +1026,13 @@ class _AutomationRuleEditorScreenState
                   'Quy tắc cũ này dùng lẫn VÀ / HOẶC. Khi lưu, mọi điều kiện sẽ dùng chung một toán tử.',
                   style: TextStyle(fontSize: 13, color: c.text),
                 ),
-                TextButton(
+                const SizedBox(height: 8),
+                StudioButton(
                   onPressed: () => setState(() => _mixedOps = false),
-                  child: Text(
-                    'Áp dụng toán tử kết hợp (${_logicalOp == 'OR' ? 'HOẶC' : 'VÀ'})',
-                  ),
+                  label:
+                      'Áp dụng toán tử kết hợp (${_logicalOp == 'OR' ? 'HOẶC' : 'VÀ'})',
+                  kind: StudioButtonKind.outline,
+                  small: true,
                 ),
               ],
             ),
@@ -973,7 +1075,7 @@ class _AutomationRuleEditorScreenState
       ],
       const SizedBox(height: 4),
       _AddButton(
-        icon: Icons.add_rounded,
+        icon: LucideIcons.plus,
         label: 'Thêm điều kiện',
         onTap: () => setState(() {
           _conditions.add(
@@ -1031,7 +1133,7 @@ class _AutomationRuleEditorScreenState
     return [
       const FieldLabel('Sự kiện hệ thống'),
       PickerField(
-        icon: known?.icon ?? Icons.bolt_rounded,
+        icon: known?.icon ?? LucideIcons.zap,
         label: code.isEmpty
             ? 'Chọn sự kiện'
             : (known?.name ?? eventLabel(code)),
@@ -1069,7 +1171,9 @@ class _AutomationRuleEditorScreenState
   }
 
   Widget _footer(StudioColors c) {
-    final err = _error;
+    final err = _stepError(_step);
+    final last = _step == 2;
+    final busy = _saving;
     return SafeArea(
       top: false,
       child: Container(
@@ -1086,7 +1190,7 @@ class _AutomationRuleEditorScreenState
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline_rounded, size: 16, color: c.warn),
+                    Icon(LucideIcons.info, size: 16, color: c.warn),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -1100,51 +1204,34 @@ class _AutomationRuleEditorScreenState
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: _saving ? null : _close,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: c.text,
-                      side: BorderSide(color: c.border),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: const Text('Đóng'),
+                  child: StudioButton(
+                    onPressed: busy
+                        ? null
+                        : _step == 0
+                        ? _close
+                        : () => _goTo(_step - 1),
+                    label: _step == 0 ? 'Đóng' : 'Quay lại',
+                    kind: StudioButtonKind.outline,
+                    expand: true,
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   flex: 2,
-                  child: FilledButton(
-                    onPressed: err != null || _saving ? null : _save,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: c.accent,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: _saving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(_isEdit ? 'Lưu quy tắc' : 'Tạo quy tắc'),
-                              if (_dirty && _isEdit) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
+                  child: StudioButton(
+                    onPressed: err != null
+                        ? null
+                        : last
+                        ? _save
+                        : () => _goTo(_step + 1),
+                    loading: busy,
+                    icon: last ? LucideIcons.check : null,
+                    label: !last
+                        ? 'Tiếp tục'
+                        : _isEdit
+                        ? 'Lưu thay đổi'
+                        : 'Tạo quy tắc',
+                    expand: true,
                   ),
                 ),
               ],
@@ -1156,23 +1243,175 @@ class _AutomationRuleEditorScreenState
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section(this.text);
+/// Thanh 3 bước của wizard; bấm vào bước đã qua để quay lại sửa.
+class _StepBar extends StatelessWidget {
+  const _StepBar({
+    required this.current,
+    required this.reached,
+    required this.onTap,
+  });
 
-  final String text;
+  final int current;
+  final int reached;
+  final ValueChanged<int> onTap;
+
+  static const _labels = ['Khi nào', 'Làm gì', 'Xem lại'];
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: StudioColors.of(context).text,
+  Widget build(BuildContext context) {
+    final c = StudioColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
+        children: [
+          for (final (i, label) in _labels.indexed) ...[
+            if (i > 0)
+              Expanded(
+                child: Container(
+                  height: 2,
+                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  color: i <= reached ? c.accent : c.border,
+                ),
+              ),
+            Semantics(
+              button: i <= reached,
+              selected: i == current,
+              label: 'Bước ${i + 1}: $label',
+              excludeSemantics: true,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: i <= reached && i != current ? () => onTap(i) : null,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: i == current
+                            ? c.accent
+                            : i <= reached
+                            ? c.accentSoft
+                            : c.soft,
+                        child: i < current
+                            ? Icon(LucideIcons.check, size: 15, color: c.accent)
+                            : Text(
+                                '${i + 1}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: i == current ? Colors.white : c.muted,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: i == current
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: i == current ? c.text : c.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _StepTitle extends StatelessWidget {
+  const _StepTitle(this.title, this.hint);
+
+  final String title;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudioColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: c.text,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(hint, style: TextStyle(fontSize: 13, color: c.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Thẻ chọn kiểu kích hoạt: icon, tên, ví dụ; viền xanh khi đang chọn.
+class _ChoiceCard extends StatelessWidget {
+  const _ChoiceCard({
+    required this.icon,
+    required this.title,
+    required this.hint,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String hint;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudioColors.of(context);
+    return Semantics(
+      selected: selected,
+      child: StudioCard(
+        onTap: onTap,
+        padding: const EdgeInsets.all(14),
+        color: selected ? c.accentSoft : null,
+        borderColor: selected ? c.accent : null,
+        child: Row(
+          children: [
+            StudioIconTile(icon: icon, size: 40, active: selected),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: c.text,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(hint, style: TextStyle(fontSize: 12.5, color: c.muted)),
+                ],
+              ),
+            ),
+            Icon(
+              selected ? LucideIcons.circleDot : LucideIcons.circle,
+              color: selected ? c.accent : c.faint,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _AddButton extends StatelessWidget {
@@ -1188,17 +1427,13 @@ class _AddButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = StudioColors.of(context);
-    return OutlinedButton.icon(
+    return StudioButton(
       onPressed: onTap,
-      icon: Icon(icon, size: 18),
-      label: Text(label, overflow: TextOverflow.ellipsis),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: c.accent,
-        side: BorderSide(color: c.accent.withValues(alpha: 0.4)),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
+      icon: icon,
+      label: label,
+      kind: StudioButtonKind.outline,
+      small: true,
+      expand: true,
     );
   }
 }
@@ -1314,9 +1549,9 @@ class _HistoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = StudioColors.of(context);
     final (icon, color, fallback) = switch (log.status.toUpperCase()) {
-      'SUCCESS' => (Icons.check_circle_rounded, c.on, 'Chạy thành công'),
-      'SKIPPED' => (Icons.remove_circle_outline_rounded, c.faint, 'Đã bỏ qua'),
-      _ => (Icons.error_rounded, c.danger, 'Chạy không thành công'),
+      'SUCCESS' => (LucideIcons.circleCheck, c.on, 'Chạy thành công'),
+      'SKIPPED' => (LucideIcons.circleMinus, c.faint, 'Đã bỏ qua'),
+      _ => (LucideIcons.circleAlert, c.danger, 'Chạy không thành công'),
     };
     return StudioCard(
       padding: const EdgeInsets.all(12),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/widgets/glass/ambient_background.dart';
 import '../../core/widgets/glass/glass_bottom_nav.dart';
@@ -66,28 +67,28 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
 
     final items = [
       GlassNavItem(
-        icon: Icons.home_outlined,
-        activeIcon: Icons.home_rounded,
+        icon: LucideIcons.house,
+        activeIcon: LucideIcons.house,
         label: l10n.home,
       ),
       GlassNavItem(
-        icon: Icons.grid_view_outlined,
-        activeIcon: Icons.grid_view_rounded,
+        icon: LucideIcons.layoutGrid,
+        activeIcon: LucideIcons.layoutGrid,
         label: l10n.rooms,
       ),
       GlassNavItem(
-        icon: Icons.smart_toy_outlined,
-        activeIcon: Icons.smart_toy_rounded,
-        label: l10n.assistant,
+        icon: LucideIcons.layers,
+        activeIcon: LucideIcons.layers,
+        label: l10n.scenes,
       ),
       GlassNavItem(
-        icon: Icons.bolt_outlined,
-        activeIcon: Icons.bolt_rounded,
+        icon: LucideIcons.zap,
+        activeIcon: LucideIcons.zap,
         label: l10n.energy,
       ),
       GlassNavItem(
-        icon: Icons.person_outline_rounded,
-        activeIcon: Icons.person_rounded,
+        icon: LucideIcons.user,
+        activeIcon: LucideIcons.user,
         label: l10n.profile,
       ),
     ];

@@ -2,6 +2,7 @@
 // (frontend_hesta/src/components/deviceActionOptions.ts, ConditionCard.tsx,
 // EventPickerSheet.tsx, TemplateGrid.tsx) để app và web tạo ra cùng một quy tắc.
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../devices/domain/device.dart';
 
@@ -270,13 +271,13 @@ const systemEvents = <SystemEvent>[
     'EVENT',
     'Thiết bị báo sự kiện',
     'Khi công tắc, rèm, khóa hoặc cổng trong nhà báo có thay đổi',
-    Icons.bolt_rounded,
+    LucideIcons.zap,
   ),
   SystemEvent(
     'DEVICE_STATE_CHANGED',
     'Thiết bị đổi trạng thái',
     'Khi một thiết bị được bật, tắt hoặc đổi chế độ',
-    Icons.sensors_rounded,
+    LucideIcons.radio,
   ),
 ];
 
@@ -381,14 +382,14 @@ const automationTemplates = <AutomationTemplate>[
     name: 'Bật đèn khi có chuyển động',
     description: 'Phát hiện có người, tự động bật đèn chiếu sáng',
     triggerType: 'SENSOR',
-    icon: Icons.directions_walk_rounded,
+    icon: LucideIcons.footprints,
   ),
   AutomationTemplate(
     id: 'door-ac',
     name: 'Tắt điều hòa khi có sự kiện mở cửa',
     description: 'Nhận sự kiện mở cửa, tự động tắt điều hòa tiết kiệm điện',
     triggerType: 'EVENT',
-    icon: Icons.door_front_door_outlined,
+    icon: LucideIcons.doorClosed,
     eventCode: 'EVENT',
     action: 'TURN_OFF',
   ),
@@ -397,7 +398,7 @@ const automationTemplates = <AutomationTemplate>[
     name: 'Bật đèn lúc 18:00',
     description: 'Hằng ngày lúc 18:00, tự động bật đèn phòng khách',
     triggerType: 'SCHEDULE',
-    icon: Icons.schedule_rounded,
+    icon: LucideIcons.clock,
     preferDeviceType: 'LIGHT',
     sampleTime: TimeOfDay(hour: 18, minute: 0),
   ),

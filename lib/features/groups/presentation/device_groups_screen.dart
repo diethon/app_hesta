@@ -184,6 +184,7 @@ class _DeviceGroupsScreenState extends ConsumerState<DeviceGroupsScreen> {
 
   void _showCreateGroupSheet(BuildContext context) {
     showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -458,6 +459,7 @@ class _DeviceGroupCardState extends ConsumerState<_DeviceGroupCard> {
 
   void _showEditGroupSheet(BuildContext context, DeviceGroup group) {
     showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

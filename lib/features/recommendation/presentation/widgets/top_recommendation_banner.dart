@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -37,9 +38,11 @@ class TopRecommendationBanner extends ConsumerWidget {
                   ),
                 ),
               ),
-              TextButton(
+              StudioButton(
                 onPressed: () => context.push('/recommendations'),
-                child: const Text('Xem tất cả'),
+                label: 'Xem tất cả',
+                kind: StudioButtonKind.ghost,
+                small: true,
               ),
             ],
           ),
@@ -50,7 +53,7 @@ class TopRecommendationBanner extends ConsumerWidget {
               if (!await _confirmApprove(context, rec)) return;
               final ok = await notifier.approve(rec.id);
               if (context.mounted) {
-                showStudioSnack(
+                showStudioAlert(
                   context,
                   ok
                       ? 'Đã tạo quy tắc cho ${rec.deviceName ?? "thiết bị"}.'
@@ -67,28 +70,13 @@ class TopRecommendationBanner extends ConsumerWidget {
   }
 
   Future<bool> _confirmApprove(BuildContext context, Recommendation rec) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Theme(
-        data: studioTheme(context),
-        child: AlertDialog(
-          title: const Text('Áp dụng thói quen này?'),
-          content: Text(
-            'HESTA sẽ thiết lập lịch tự động cho ${rec.deviceName ?? 'thiết bị'}.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Huỷ'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Áp dụng'),
-            ),
-          ],
-        ),
-      ),
+    return showStudioConfirm(
+      context,
+      title: 'Áp dụng thói quen này?',
+      message:
+          'HESTA sẽ thiết lập lịch tự động cho ${rec.deviceName ?? 'thiết bị'}.',
+      confirmLabel: 'Áp dụng',
+      icon: LucideIcons.sparkles,
     );
-    return ok ?? false;
   }
 }

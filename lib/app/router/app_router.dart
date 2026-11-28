@@ -67,11 +67,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AddDeviceScreen(),
       ),
       GoRoute(
-        name: 'scenes',
-        path: '/scenes',
-        builder: (context, state) => const ScenesScreen(),
-      ),
-      GoRoute(
         name: 'automation-rules',
         path: '/automation-rules',
         builder: (context, state) => const AutomationRulesScreen(),
@@ -173,6 +168,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
+              // Tab "Kịch bản" thay cho tab Trợ lý; màn chat vẫn giữ route.
+              GoRoute(
+                name: 'scenes',
+                path: '/scenes',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: ScenesScreen()),
+              ),
               GoRoute(
                 name: 'ai-assistant',
                 path: '/ai-assistant',

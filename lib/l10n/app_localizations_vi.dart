@@ -54,6 +54,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get assistant => 'Trợ lý';
 
   @override
+  String get scenes => 'Kịch bản';
+
+  @override
   String get energy => 'Điện năng';
 
   @override

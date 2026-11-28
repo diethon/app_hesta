@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/studio.dart';
@@ -62,7 +63,7 @@ class MlModelStatusCard extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  const StudioIconTile(icon: Icons.psychology_outlined),
+                  const StudioIconTile(icon: LucideIcons.brain),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -116,7 +117,7 @@ class MlModelStatusCard extends ConsumerWidget {
       error: (e, _) => StudioCard(
         child: Row(
           children: [
-            Icon(Icons.cloud_off_rounded, color: c.off),
+            Icon(LucideIcons.cloudOff, color: c.off),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -125,7 +126,7 @@ class MlModelStatusCard extends ConsumerWidget {
               ),
             ),
             IconButton(
-              icon: Icon(Icons.refresh_rounded, size: 20, color: c.accent),
+              icon: Icon(LucideIcons.refreshCw, size: 20, color: c.accent),
               tooltip: 'Thử lại',
               onPressed: () =>
                   ref.read(mlModelStatusProvider.notifier).refresh(),

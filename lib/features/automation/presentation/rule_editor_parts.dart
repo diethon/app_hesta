@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/glass/glass_toggle.dart';
@@ -18,22 +19,22 @@ import '../domain/automation_models.dart';
 import '../domain/rule_options.dart';
 
 IconData deviceIconFor(Device? d) {
-  if (d == null) return Icons.power_settings_new_rounded;
+  if (d == null) return LucideIcons.power;
   final t = deviceTypeCode(d);
-  if (t.contains('RGB')) return Icons.palette_outlined;
+  if (t.contains('RGB')) return LucideIcons.palette;
   if (t.contains('LIGHT') || t.contains('LED')) {
-    return Icons.lightbulb_outline_rounded;
+    return LucideIcons.lightbulb;
   }
-  if (t.contains('AC') || t.contains('AIR')) return Icons.ac_unit_rounded;
-  if (t.contains('FAN')) return Icons.air_rounded;
+  if (t.contains('AC') || t.contains('AIR')) return LucideIcons.snowflake;
+  if (t.contains('FAN')) return LucideIcons.wind;
   if (t.contains('GATE') || t.contains('DOOR')) {
-    return Icons.door_sliding_outlined;
+    return LucideIcons.doorOpen;
   }
-  if (t.contains('CURTAIN')) return Icons.curtains_rounded;
-  if (t.contains('SOCKET') || t.contains('PLUG')) return Icons.power_outlined;
-  if (t.contains('CAMERA')) return Icons.videocam_outlined;
-  if (isSensorDevice(d)) return Icons.sensors_rounded;
-  return Icons.devices_other_rounded;
+  if (t.contains('CURTAIN')) return LucideIcons.blinds;
+  if (t.contains('SOCKET') || t.contains('PLUG')) return LucideIcons.plug;
+  if (t.contains('CAMERA')) return LucideIcons.video;
+  if (isSensorDevice(d)) return LucideIcons.radio;
+  return LucideIcons.monitorSmartphone;
 }
 
 /// Nhãn nhỏ phía trên mỗi ô nhập (web: chữ in hoa nhỏ).
@@ -145,7 +146,7 @@ class PickerField extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: c.faint),
+              Icon(LucideIcons.chevronRight, color: c.faint),
             ],
           ),
         ),
@@ -202,7 +203,7 @@ class StepperInput extends StatelessWidget {
       ),
       child: Row(
         children: [
-          btn(Icons.remove_rounded, value - step),
+          btn(LucideIcons.minus, value - step),
           Expanded(
             child: GestureDetector(
               onTap: () => _typeValue(context),
@@ -217,7 +218,7 @@ class StepperInput extends StatelessWidget {
               ),
             ),
           ),
-          btn(Icons.add_rounded, value + step),
+          btn(LucideIcons.plus, value + step),
         ],
       ),
     );
@@ -225,30 +226,33 @@ class StepperInput extends StatelessWidget {
 
   Future<void> _typeValue(BuildContext context) async {
     final ctrl = TextEditingController(text: '$value');
-    final res = await showDialog<num>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nhập giá trị'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: true,
-          ),
-          decoration: InputDecoration(suffixText: unit),
+    final res = await showStudioDialog<num>(
+      context,
+      title: 'Nhập giá trị',
+      icon: LucideIcons.pencil,
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        keyboardType: const TextInputType.numberWithOptions(
+          decimal: true,
+          signed: true,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Huỷ'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, num.tryParse(ctrl.text.trim())),
-            child: const Text('Xong'),
-          ),
-        ],
+        decoration: InputDecoration(
+          suffixText: unit,
+          border: const OutlineInputBorder(),
+        ),
       ),
+      actions: (ctx) => [
+        StudioButton(
+          onPressed: () => Navigator.pop(ctx),
+          label: 'Huỷ',
+          kind: StudioButtonKind.outline,
+        ),
+        StudioButton(
+          onPressed: () => Navigator.pop(ctx, num.tryParse(ctrl.text.trim())),
+          label: 'Xong',
+        ),
+      ],
     );
     if (res != null) onChanged(res.clamp(min, max));
   }
@@ -388,14 +392,12 @@ class _StepCard extends StatelessWidget {
                     ),
                   ),
                   Icon(
-                    expanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
+                    expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
                     color: c.muted,
                   ),
                   PopupMenuButton<VoidCallback>(
                     tooltip: 'Tuỳ chọn',
-                    icon: Icon(Icons.more_vert_rounded, color: c.muted),
+                    icon: Icon(LucideIcons.ellipsisVertical, color: c.muted),
                     onSelected: (fn) => fn(),
                     itemBuilder: (_) => menu,
                   ),
@@ -405,10 +407,10 @@ class _StepCard extends StatelessWidget {
           ),
           if (expanded) ...[
             Divider(height: 1, color: c.border),
-            Container(
+            // Material, not a coloured Container, so switch tiles inside keep their ink.
+            Material(
               color: c.soft.withValues(alpha: 0.5),
-              padding: const EdgeInsets.all(14),
-              child: body,
+              child: Padding(padding: const EdgeInsets.all(14), child: body),
             ),
           ],
         ],
@@ -538,7 +540,7 @@ class _ConditionCardState extends State<ConditionCard> {
 
     return _StepCard(
       leading: StudioIconTile(
-        icon: isGroup ? Icons.grid_view_rounded : Icons.sensors_rounded,
+        icon: isGroup ? LucideIcons.layoutGrid : LucideIcons.radio,
         size: 36,
       ),
       title: isGroup
@@ -550,13 +552,13 @@ class _ConditionCardState extends State<ConditionCard> {
       menu: [
         menuItem(
           context,
-          Icons.copy_rounded,
+          LucideIcons.copy,
           'Nhân bản điều kiện',
           widget.onDuplicate,
         ),
         menuItem(
           context,
-          Icons.delete_outline_rounded,
+          LucideIcons.trash2,
           'Xoá điều kiện',
           widget.onDelete,
           danger: true,
@@ -586,7 +588,7 @@ class _ConditionCardState extends State<ConditionCard> {
           if (isGroup) ...[
             const FieldLabel('Nhóm theo dõi'),
             PickerField(
-              icon: Icons.grid_view_rounded,
+              icon: LucideIcons.layoutGrid,
               label: cond.groupName ?? 'Chọn nhóm',
               caption: 'Đúng khi bất kỳ thiết bị nào trong nhóm thoả điều kiện',
               hasError: cond.groupId!.isEmpty,
@@ -595,7 +597,7 @@ class _ConditionCardState extends State<ConditionCard> {
           ] else ...[
             const FieldLabel('Thiết bị nguồn'),
             PickerField(
-              icon: Icons.sensors_rounded,
+              icon: LucideIcons.radio,
               label: dev?.name ?? 'Chọn thiết bị',
               caption: dev == null
                   ? 'Nhấn để chọn cảm biến kích hoạt'
@@ -912,12 +914,12 @@ class _ActionStepCardState extends State<ActionStepCard> {
         ? null
         : autoOffVerb(_a.action, _a.parameters);
     final icon = isDelay
-        ? Icons.hourglass_bottom_rounded
+        ? LucideIcons.hourglass
         : isGroup
-        ? Icons.grid_view_rounded
+        ? LucideIcons.layoutGrid
         : isScene
         ? (scene == null
-              ? Icons.auto_awesome_outlined
+              ? LucideIcons.sparkles
               : SceneIcons.getAtmosphere(scene.icon).icon)
         : deviceIconFor(dev);
     num p(List<String> keys, num fallback) {
@@ -945,26 +947,26 @@ class _ActionStepCardState extends State<ActionStepCard> {
         if (widget.index > 0)
           menuItem(
             context,
-            Icons.arrow_upward_rounded,
+            LucideIcons.arrowUp,
             'Di chuyển lên',
             widget.onMoveUp,
           ),
         if (widget.index < widget.total - 1)
           menuItem(
             context,
-            Icons.arrow_downward_rounded,
+            LucideIcons.arrowDown,
             'Di chuyển xuống',
             widget.onMoveDown,
           ),
         menuItem(
           context,
-          Icons.copy_rounded,
+          LucideIcons.copy,
           'Nhân bản hành động',
           widget.onDuplicate,
         ),
         menuItem(
           context,
-          Icons.delete_outline_rounded,
+          LucideIcons.trash2,
           'Xoá hành động',
           widget.onDelete,
           danger: true,
@@ -986,7 +988,7 @@ class _ActionStepCardState extends State<ActionStepCard> {
           ] else if (isGroup) ...[
             const FieldLabel('Nhóm thiết bị'),
             PickerField(
-              icon: Icons.grid_view_rounded,
+              icon: LucideIcons.layoutGrid,
               label: _a.groupName ?? 'Chọn nhóm',
               caption: _a.groupId!.isEmpty
                   ? 'Nhấn để chọn nhóm'
@@ -997,7 +999,7 @@ class _ActionStepCardState extends State<ActionStepCard> {
           ] else if (isScene) ...[
             const FieldLabel('Kịch bản thực thi'),
             PickerField(
-              icon: Icons.auto_awesome_outlined,
+              icon: LucideIcons.sparkles,
               label: scene?.name ?? 'Chọn kịch bản',
               caption: scene == null
                   ? 'Nhấn để chọn kịch bản'
@@ -1216,9 +1218,7 @@ class _ActionStepCardState extends State<ActionStepCard> {
                     ),
                   ),
                   Icon(
-                    _jsonOpen
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
+                    _jsonOpen ? LucideIcons.chevronUp : LucideIcons.chevronDown,
                     color: c.faint,
                   ),
                 ],
@@ -1320,6 +1320,7 @@ Future<T?> _sheet<T>(
   Widget Function(BuildContext) builder,
 ) {
   return showModalBottomSheet<T>(
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -1373,7 +1374,7 @@ class _SheetScaffoldState extends State<_SheetScaffold> {
                 ),
                 IconButton(
                   tooltip: 'Đóng',
-                  icon: Icon(Icons.close_rounded, color: c.muted),
+                  icon: Icon(LucideIcons.x, color: c.muted),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
@@ -1384,7 +1385,7 @@ class _SheetScaffoldState extends State<_SheetScaffold> {
             child: TextField(
               decoration: InputDecoration(
                 isDense: true,
-                prefixIcon: const Icon(Icons.search_rounded),
+                prefixIcon: const Icon(LucideIcons.search),
                 hintText: widget.hint,
               ),
               onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
@@ -1453,7 +1454,7 @@ class _PickRow extends StatelessWidget {
                 ),
               ),
               Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                selected ? LucideIcons.circleDot : LucideIcons.circle,
                 size: 20,
                 color: selected ? c.accent : c.faint,
               ),
@@ -1650,6 +1651,7 @@ class ScheduleSection extends StatelessWidget {
         ? const RuleSchedule(time: '07:00:00')
         : schedules[index];
     final result = await showModalBottomSheet<RuleSchedule>(
+      useRootNavigator: true,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1698,7 +1700,10 @@ class ScheduleSection extends StatelessWidget {
               radius: 16,
               child: Row(
                 children: [
-                  Icon(Icons.alarm_rounded, color: s.active ? c.accent : c.off),
+                  Icon(
+                    LucideIcons.alarmClock,
+                    color: s.active ? c.accent : c.off,
+                  ),
                   const SizedBox(width: 10),
                   // Time above, repeat days below — same as the web schedule row.
                   Expanded(
@@ -1733,31 +1738,25 @@ class ScheduleSection extends StatelessWidget {
                   IconButton(
                     tooltip: 'Sửa giờ chạy',
                     visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.edit_outlined, color: c.muted, size: 20),
+                    icon: Icon(LucideIcons.pencil, color: c.muted, size: 20),
                     onPressed: () => _edit(context, i),
                   ),
                   IconButton(
                     tooltip: 'Xoá giờ chạy',
                     visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.delete_outline_rounded, color: c.danger),
+                    icon: Icon(LucideIcons.trash2, color: c.danger),
                     onPressed: () => onChanged([...schedules]..removeAt(i)),
                   ),
                 ],
               ),
             ),
           ),
-        OutlinedButton.icon(
+        StudioButton(
           onPressed: () => _edit(context, null),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Thêm giờ chạy'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: c.accent,
-            side: BorderSide(color: c.border),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
+          icon: LucideIcons.plus,
+          label: 'Thêm giờ chạy',
+          kind: StudioButtonKind.outline,
+          expand: true,
         ),
       ],
     );
@@ -1891,11 +1890,9 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
             style: TextStyle(fontSize: 12.5, color: c.muted),
           ),
           const SizedBox(height: 20),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: c.accent,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
+          StudioButton(
+            expand: true,
+            label: 'Xong',
             onPressed: () => Navigator.pop(
               context,
               widget.initial.copyWith(
@@ -1903,7 +1900,6 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 repeatDays: _days.toList()..sort(),
               ),
             ),
-            child: const Text('Xong'),
           ),
         ],
       ),
@@ -2015,7 +2011,7 @@ class RuleSummaryCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const StudioIconTile(icon: Icons.auto_awesome_outlined, size: 32),
+          const StudioIconTile(icon: LucideIcons.sparkles, size: 32),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -2123,7 +2119,7 @@ class TemplateGrid extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Icon(Icons.chevron_right_rounded, color: c.faint),
+                  Icon(LucideIcons.chevronRight, color: c.faint),
                 ],
               ),
             ),
@@ -2133,7 +2129,7 @@ class TemplateGrid extends StatelessWidget {
           color: c.soft,
           child: Row(
             children: [
-              const StudioIconTile(icon: Icons.add_rounded),
+              const StudioIconTile(icon: LucideIcons.plus),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -2183,7 +2179,7 @@ Future<DeviceGroup?> showGroupPicker(
               ),
             for (final g in list)
               _PickRow(
-                icon: Icons.grid_view_rounded,
+                icon: LucideIcons.layoutGrid,
                 title: g.name,
                 subtitle: g.deviceIds.isEmpty
                     ? 'Nhóm chưa có thiết bị'

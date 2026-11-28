@@ -288,7 +288,7 @@ class _DashboardContent extends ConsumerWidget {
                     label: 'Kịch bản',
                     subtitle: 'Kịch bản thiết bị',
                     color: theme.colorScheme.primary,
-                    onTap: () => context.push('/scenes'),
+                    onTap: () => context.go('/scenes'),
                   ),
                 ),
                 SizedBox(
@@ -583,7 +583,7 @@ class _QuickScenesState extends ConsumerState<_QuickScenes> {
             itemBuilder: (context, index) {
               if (index == enabledScenes.length) {
                 return _AddSceneButton(
-                  onTap: () => context.push('/scenes'),
+                  onTap: () => context.go('/scenes'),
                   label: l10n.sceneAdd,
                 );
               }
@@ -608,7 +608,7 @@ class _QuickScenesState extends ConsumerState<_QuickScenes> {
           scrollDirection: Axis.horizontal,
           children: [
             _AddSceneButton(
-              onTap: () => context.push('/scenes'),
+              onTap: () => context.go('/scenes'),
               label: 'Mở Kịch bản',
             ),
           ],

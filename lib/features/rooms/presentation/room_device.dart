@@ -459,6 +459,7 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
 
   void _showRoomOptionsSheet(BuildContext context, String currentName) {
     showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
