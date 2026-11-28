@@ -79,7 +79,8 @@ class _SceneDetailScreenState extends ConsumerState<SceneDetailScreen> {
     final confirmed = await showStudioConfirm(
       context,
       title: 'Xoá kịch bản?',
-      message: '"${_scene.name}" sẽ bị xoá cùng lịch hẹn giờ của nó. Không thể hoàn tác.',
+      message:
+          '"${_scene.name}" sẽ bị xoá cùng lịch hẹn giờ của nó. Không thể hoàn tác.',
       confirmLabel: 'Xoá kịch bản',
       destructive: true,
     );
