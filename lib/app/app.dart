@@ -3,6 +3,7 @@ import 'package:syna/l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/camera_ai/data/perception_alerts.dart';
 import '../features/notifications/data/notification_providers.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
@@ -16,6 +17,9 @@ class SynaApp extends ConsumerWidget {
     // Giữ controller thông báo sống toàn app: nhận WebSocket realtime và hiện
     // notification thanh trạng thái + SnackBar kể cả khi không ở màn Notifications.
     ref.watch(notificationsControllerProvider);
+    // Camera AI: con xem TV / chơi máy tính quá giờ, người lạ trước cửa chính
+    // -> thông báo trên thanh thông báo của tablet.
+    ref.watch(perceptionAlertWatcherProvider);
 
     return MaterialApp.router(
       title: 'Hesta',

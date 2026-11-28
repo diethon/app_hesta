@@ -581,13 +581,6 @@ class _QuickAccessGrid extends StatelessWidget {
         color: AppColors.orbAzure,
         onTap: () => context.push('/scenes'),
       ),
-      GlassIconTile(
-        icon: Icons.videocam_rounded,
-        label: l10n.camera,
-        subtitle: l10n.cameraSubtitle,
-        color: AppColors.orbTeal,
-        onTap: () => context.push('/camera'),
-      ),
     ];
 
     return LayoutBuilder(
@@ -840,7 +833,7 @@ class _StatusPillsRow extends StatelessWidget {
           icon: Icons.shield_outlined,
           label: armed ? l10n.systemArmed : l10n.systemDisarmed,
           color: armed ? mint : AppColors.warning,
-          onTap: () => context.push('/camera'),
+          onTap: () => context.go('/camera'),
         ),
       ],
     );

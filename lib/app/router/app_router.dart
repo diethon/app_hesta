@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,6 +13,10 @@ import '../../features/automation/presentation/automation_rules_screen.dart';
 import '../../features/recommendation/presentation/recommendations_screen.dart';
 import '../../features/scene/presentation/scenes_screen.dart';
 import '../../features/camera/presentation/camera_screen.dart';
+import '../../features/camera_ai/presentation/faces_screen.dart';
+import '../../features/camera_ai/presentation/garage_screen.dart';
+import '../../features/camera_ai/presentation/screen_monitor_screen.dart';
+import '../../features/camera_ai/presentation/study_screen.dart';
 import '../../features/devices/presentation/add_device_screen.dart';
 import '../../features/devices/presentation/device_detail_screen.dart';
 import '../../features/devices/presentation/tv_remote_screen.dart';
@@ -29,6 +34,10 @@ import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import 'shell_scaffold.dart';
 
+/// Navigator gốc: màn chi tiết thiết bị đẩy lên đây để nền của thiết bị phủ kín
+/// cả sidebar / thanh điều hướng (không nằm trong khung shell).
+final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
 final routerProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authControllerProvider);
   final onboardingCompleted = ref
@@ -36,6 +45,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       .onboardingCompleted;
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     debugLogDiagnostics: true,
     routes: [
@@ -106,6 +116,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     name: 'device-detail',
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'devices/:deviceId',
                     builder: (context, state) => DeviceDetailScreen(
                       deviceId: state.pathParameters['deviceId']!,
@@ -132,12 +143,45 @@ final routerProvider = Provider<GoRouter>((ref) {
                     routes: [
                       GoRoute(
                         name: 'room-device-detail',
+                        parentNavigatorKey: rootNavigatorKey,
                         path: 'devices/:deviceId',
                         builder: (context, state) => DeviceDetailScreen(
                           deviceId: state.pathParameters['deviceId']!,
                         ),
                       ),
                     ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                name: 'camera',
+                path: '/camera',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: CameraScreen()),
+                routes: [
+                  GoRoute(
+                    name: 'camera-monitor',
+                    path: 'monitor',
+                    builder: (context, state) => const ScreenMonitorScreen(),
+                  ),
+                  GoRoute(
+                    name: 'camera-study',
+                    path: 'study',
+                    builder: (context, state) => const StudyScreen(),
+                  ),
+                  GoRoute(
+                    name: 'camera-garage',
+                    path: 'garage',
+                    builder: (context, state) => const GarageScreen(),
+                  ),
+                  GoRoute(
+                    name: 'camera-faces',
+                    path: 'faces',
+                    builder: (context, state) => const FacesScreen(),
                   ),
                 ],
               ),
@@ -173,11 +217,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/energy',
                 pageBuilder: (context, state) =>
                     const NoTransitionPage(child: EnergyScreen()),
-              ),
-              GoRoute(
-                name: 'camera',
-                path: '/camera',
-                builder: (context, state) => const CameraScreen(),
               ),
             ],
           ),

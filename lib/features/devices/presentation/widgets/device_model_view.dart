@@ -76,6 +76,10 @@ class _DeviceModelViewState extends State<DeviceModelView> {
   /// Ảnh chụp đang hiển thị (thẻ: ảnh chính; chi tiết: lớp che khi tải).
   Uint8List? _snapshot;
 
+  /// Số lần chụp lại khi ảnh chụp ra trong suốt (model chưa vẽ xong).
+  int _blankRetries = 0;
+  static const _maxBlankRetries = 3;
+
   bool get _card => !widget.interactive;
 
   @override
@@ -200,6 +204,28 @@ class _DeviceModelViewState extends State<DeviceModelView> {
       final dataUrl = rest.substring(sep + 1);
       final bytes = base64Decode(dataUrl.substring(dataUrl.indexOf(',') + 1));
       if (bytes.isEmpty) return;
+      unawaited(_acceptSnapshot(id, bytes));
+    } catch (e) {
+      debugPrint('DeviceModelView snapshot: $e');
+    }
+  }
+
+  /// Ảnh trong suốt → không lưu; chụp lại vài lần, vẫn trống thì giữ model 3D
+  /// sống trên thẻ (như màn chi tiết) thay vì hiện ô trống.
+  Future<void> _acceptSnapshot(String id, Uint8List bytes) async {
+    if (await ModelSnapshotCache.isBlank(bytes)) {
+      if (!mounted || id != _cacheKey) return;
+      if (_blankRetries++ < _maxBlankRetries) {
+        await Future<void>.delayed(Duration(milliseconds: 500 * _blankRetries));
+        if (mounted && _mounted3d) _pushState();
+      } else {
+        setState(() => _snapshot = null);
+      }
+      return;
+    }
+    if (!mounted) return;
+    _blankRetries = 0;
+    try {
       ModelSnapshotCache.store(id, widget.device.id, bytes);
       if (id == _cacheKey) {
         // Đã có ảnh đúng trạng thái → giải phóng WebView.

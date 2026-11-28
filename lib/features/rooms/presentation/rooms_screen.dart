@@ -27,7 +27,7 @@ class RoomsScreen extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            pinned: true,
+            pinned: false,
             elevation: 0,
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
@@ -69,10 +69,6 @@ class RoomsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
-                // Card an ninh: lối vào Camera.
-                _SecurityCameraCard(onTap: () => context.push('/camera')),
-                const SizedBox(height: AppSpacing.md),
-
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final cols = constraints.maxWidth >= 1000
@@ -96,77 +92,6 @@ class RoomsScreen extends ConsumerWidget {
                 ),
               ]),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Thẻ kính an ninh — lối vào màn Camera từ tab Rooms.
-class _SecurityCameraCard extends StatelessWidget {
-  const _SecurityCameraCard({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final isDark = theme.brightness == Brightness.dark;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-
-    return GlassCard(
-      onTap: onTap,
-      radius: AppRadius.card,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      semanticLabel: l10n.securityCameras,
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              color: mint.withValues(alpha: 0.15),
-              boxShadow: GlassTokens.glow(mint, intensity: 0.35),
-            ),
-            child: Icon(Icons.videocam_rounded, color: mint, size: 24),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.securityCameras, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: mint,
-                        boxShadow: GlassTokens.glow(mint, intensity: 0.6),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      l10n.camerasLive,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.6,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
           ),
         ],
       ),

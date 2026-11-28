@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../camera_ai/presentation/faces_screen.dart';
 import '../../gesture/presentation/gesture_common.dart';
 import '../data/biometric_providers.dart';
 import '../domain/biometric_models.dart';
 import 'biometric_access_log_screen.dart';
 import 'biometric_widgets.dart';
-import 'face_enroll_screen.dart';
 import 'fingerprint_enroll_screen.dart';
 
 /// Cài đặt → Vân tay & khuôn mặt: đăng ký / quản lý vân tay của cảm biến cửa và khuôn mặt cho Face AI.
@@ -54,8 +54,8 @@ class BiometricSettingsScreen extends ConsumerWidget {
                   ? Icons.shield_outlined
                   : Icons.lock_outline_rounded,
               text: overview.canEdit
-                  ? 'Vân tay được lưu trong cảm biến của cửa. Khuôn mặt được AI học từ video bạn quay '
-                        '(chỉ lưu đặc trưng trên máy chủ của nhà). Người đã đăng ký đứng trước camera '
+                  ? 'Vân tay được lưu trong cảm biến của cửa. Khuôn mặt đăng ký bằng camera RealSense D455 '
+                        '(chỉ lưu đặc trưng, không lưu ảnh). Người đã đăng ký đứng trước camera cửa chính '
                         'hoặc đặt ngón tay lên cảm biến để mở cửa chính.'
                   : 'Chỉ chủ nhà mới được đăng ký vân tay và khuôn mặt; bạn đang xem danh sách hiện tại.',
             ),
@@ -68,7 +68,8 @@ class BiometricSettingsScreen extends ConsumerWidget {
               ),
             ],
             ..._fingerprintSection(context, ref, overview),
-            ..._faceSection(context, ref, overview),
+            // Đăng ký khuôn mặt bằng camera D455 (giống trang Camera → Khuôn mặt).
+            const FaceAiSettingsSection(),
             const GestureSectionHeader(title: 'Lịch sử'),
             GestureGroupCard(
               rows: [
@@ -284,220 +285,6 @@ class BiometricSettingsScreen extends ConsumerWidget {
       if (ok && await controller.deleteFingerprint(fp) && context.mounted) {
         gestureToast(context, 'Đã xóa vân tay');
       }
-    }
-  }
-
-  // ------------------------------------------------------------------ faces
-
-  List<Widget> _faceSection(
-    BuildContext context,
-    WidgetRef ref,
-    BiometricOverview overview,
-  ) {
-    final faces = overview.faceProfiles;
-    return [
-      GestureSectionHeader(
-        title: 'Khuôn mặt (Face AI)',
-        trailing: '${faces.length} người',
-      ),
-      GestureGroupCard(
-        rows: [
-          if (faces.isEmpty)
-            const GestureTargetRow(
-              icon: Icons.face_retouching_natural_rounded,
-              title: 'Chưa có khuôn mặt nào',
-              subtitle:
-                  'Quay video khuôn mặt để AI học và tự mở cửa khi nhận ra bạn',
-              chip: SizedBox.shrink(),
-            ),
-          for (final face in faces)
-            GestureTargetRow(
-              icon: Icons.face_rounded,
-              title: face.displayName,
-              subtitle: _faceSubtitle(face),
-              chip: BiometricStatusPill(
-                label: face.status.label,
-                color: faceStatusColor(context, face.status),
-                busy: face.status.isLearning,
-              ),
-              onTap: overview.canEdit
-                  ? () => _editFace(context, ref, overview, face)
-                  : null,
-            ),
-          if (overview.canEdit)
-            GestureTargetRow(
-              icon: Icons.add_a_photo_outlined,
-              title: 'Thêm khuôn mặt',
-              subtitle: 'Quay mặt ~12 giây, AI tự học đặc điểm khuôn mặt',
-              chip: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _push(context, FaceEnrollScreen(overview: overview)),
-            ),
-        ],
-      ),
-    ];
-  }
-
-  static String _faceSubtitle(FaceProfile face) {
-    final parts = <String>[
-      if (face.status == FaceProfileStatus.failed &&
-          face.trainingMessage != null)
-        face.trainingMessage!
-      else if (face.status == FaceProfileStatus.trained) ...[
-        if (face.unlockEnabled && face.doorName != null)
-          'Mở ${face.doorName}'
-        else
-          'Chỉ nhận diện, không mở cửa',
-        if (face.samplesUsed != null) '${face.samplesUsed} góc mặt',
-        if (face.lastSeenAt != null) 'thấy ${formatAgo(face.lastSeenAt)}',
-      ] else
-        face.trainingMessage ?? 'Đang chờ AI học',
-      if (face.memberName != null) face.memberName!,
-    ];
-    return parts.join(' · ');
-  }
-
-  Future<void> _editFace(
-    BuildContext context,
-    WidgetRef ref,
-    BiometricOverview overview,
-    FaceProfile face,
-  ) async {
-    final controller = ref.read(biometricControllerProvider.notifier);
-    final name = TextEditingController(text: face.displayName);
-    String? memberId = face.userId;
-    String? doorId = face.doorDeviceId;
-    var unlock = face.unlockEnabled;
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.screen,
-            0,
-            AppSpacing.screen,
-            MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.lg,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  face.displayName,
-                  style: Theme.of(sheetContext).textTheme.titleMedium,
-                ),
-                if (face.trainingMessage != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    face.trainingMessage!,
-                    style: Theme.of(sheetContext).textTheme.bodySmall,
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: name,
-                  maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: 'Tên người',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<String?>(
-                  initialValue: doorId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Cửa được mở'),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Không mở cửa (chỉ nhận diện)'),
-                    ),
-                    for (final d in overview.doors)
-                      DropdownMenuItem<String?>(
-                        value: d.id,
-                        child: Text(d.displayName),
-                      ),
-                  ],
-                  onChanged: (v) => setSheet(() => doorId = v),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                DropdownButtonFormField<String?>(
-                  initialValue: memberId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Thuộc về thành viên',
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Không gắn thành viên'),
-                    ),
-                    for (final m in overview.members)
-                      DropdownMenuItem<String?>(
-                        value: m.userId,
-                        child: Text(m.fullName),
-                      ),
-                  ],
-                  onChanged: (v) => setSheet(() => memberId = v),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Cho phép mở cửa bằng khuôn mặt'),
-                  value: unlock,
-                  onChanged: (v) => setSheet(() => unlock = v),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                FilledButton(
-                  onPressed: () => Navigator.of(sheetContext).pop('save'),
-                  child: const Text('Lưu'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.of(sheetContext).pop('retake'),
-                  icon: const Icon(Icons.videocam_outlined),
-                  label: const Text('Quay lại khuôn mặt (AI học lại)'),
-                ),
-                TextButton.icon(
-                  onPressed: () => Navigator.of(sheetContext).pop('delete'),
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  label: const Text('Xóa hồ sơ khuôn mặt'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(sheetContext).colorScheme.error,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (!context.mounted || action == null) return;
-    switch (action) {
-      case 'save':
-        if (name.text.trim().isEmpty) return;
-        final ok = await controller.updateFace(
-          face,
-          displayName: name.text.trim(),
-          unlockEnabled: unlock,
-          userId: memberId,
-          doorDeviceId: doorId,
-        );
-        if (ok && context.mounted)
-          gestureToast(context, 'Đã lưu hồ sơ khuôn mặt');
-      case 'retake':
-        _push(context, FaceEnrollScreen(overview: overview, existing: face));
-      case 'delete':
-        final ok = await gestureConfirm(
-          context,
-          title: 'Xóa khuôn mặt "${face.displayName}"?',
-          message:
-              'Video và đặc trưng khuôn mặt sẽ bị xóa; AI sẽ quên người này.',
-          confirmLabel: 'Xóa',
-        );
-        if (ok && await controller.deleteFace(face) && context.mounted) {
-          gestureToast(context, 'Đã xóa hồ sơ khuôn mặt');
-        }
     }
   }
 

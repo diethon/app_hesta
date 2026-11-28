@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_colors.dart';
@@ -16,7 +18,12 @@ class AmbientBackground extends StatelessWidget {
 
   final Widget child;
 
-  static const backgroundImage = 'assets/images/backgrounds/smart_home.jpg';
+  static const backgroundImage =
+      'assets/images/backgrounds/background_smarthome.jpg';
+
+  /// Độ mờ ảnh nền và độ đậm lớp sương phủ lên trên.
+  static const blurSigma = 14.0;
+  static const hazeOpacity = 0.34;
 
   @override
   Widget build(BuildContext context) {
@@ -30,12 +37,24 @@ class AmbientBackground extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           const ColoredBox(color: AppColors.auroraCanvasTopLight),
-          Image.asset(
-            backgroundImage,
-            fit: BoxFit.cover,
-            gaplessPlayback: true,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          // Ảnh nền làm mờ (vẽ 1 lần nhờ RepaintBoundary) + lớp sương sáng để
+          // chữ / thẻ kính phía trên luôn dễ đọc.
+          RepaintBoundary(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: blurSigma,
+                sigmaY: blurSigma,
+                tileMode: TileMode.clamp,
+              ),
+              child: Image.asset(
+                backgroundImage,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
           ),
+          ColoredBox(color: Colors.white.withValues(alpha: hazeOpacity)),
           child,
         ],
       );

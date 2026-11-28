@@ -116,109 +116,123 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
               : 20.0;
           final bannerHeight = constraints.maxWidth >= 900 ? 240.0 : 190.0;
 
-          return CustomScrollView(
-            controller: _scrollController,
-            slivers: [
-              SliverSafeArea(
-                bottom: false,
-                sliver: SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    hPad,
-                    AppSpacing.md,
-                    hPad,
-                    AppSpacing.navClearance,
-                  ),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      Row(
-                        children: [
-                          GlassIconButton(
-                            icon: Icons.arrow_back_rounded,
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).backButtonTooltip,
-                            onTap: () => context.pop(),
+          final backButton = GlassIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onTap: () => context.pop(),
+          );
+
+          // Nút trở về nổi cố định góc trên-trái: cuộn tới đâu cũng bấm được,
+          // không phải lướt ngược lên đầu trang.
+          return Stack(
+            children: [
+              CustomScrollView(
+                controller: _scrollController,
+                slivers: [
+                  SliverSafeArea(
+                    bottom: false,
+                    sliver: SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        hPad,
+                        AppSpacing.md,
+                        hPad,
+                        AppSpacing.navClearance,
+                      ),
+                      sliver: SliverList(
+                        delegate: SliverChildListDelegate([
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Chừa chỗ cho nút trở về nổi (vẽ ở lớp trên).
+                              const SizedBox.square(dimension: 44),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      roomName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.headlineLarge,
+                                    ),
+                                    Text(
+                                      l10n.roomDevicesSummary(
+                                        roomDevices.length,
+                                        activeCount,
+                                      ),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: theme.colorScheme.onSurface
+                                                .withValues(alpha: 0.55),
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              GlassIconButton(
+                                icon: Icons.add_rounded,
+                                tooltip: 'Thêm thiết bị',
+                                onTap: () => context.push('/add-device'),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  roomName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.headlineLarge,
-                                ),
-                                Text(
-                                  l10n.roomDevicesSummary(
-                                    roomDevices.length,
-                                    activeCount,
-                                  ),
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.55),
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(height: AppSpacing.lg),
+                          if (background != null) ...[
+                            _RoomBanner(
+                              image: background,
+                              height: bannerHeight,
+                              activeCount: activeCount,
+                              total: roomDevices.length,
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
+                          SizedBox(
+                            height: 46,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              clipBehavior: Clip.none,
+                              itemCount: _DeviceFilter.values.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(width: AppSpacing.sm),
+                              itemBuilder: (context, index) {
+                                final filter = _DeviceFilter.values[index];
+                                return GlassFilterChip(
+                                  label: _filterLabel(filter),
+                                  selected: _filter == filter,
+                                  onTap: () => setState(() => _filter = filter),
+                                );
+                              },
                             ),
                           ),
-                          GlassIconButton(
-                            icon: Icons.add_rounded,
-                            tooltip: 'Thêm thiết bị',
-                            onTap: () => context.push('/add-device'),
-                          ),
-                        ],
+                          const SizedBox(height: AppSpacing.lg),
+                          if (devicesAsync.isLoading && roomDevices.isEmpty)
+                            const SizedBox(height: 320, child: LoadingView())
+                          else if (filtered.isEmpty)
+                            SizedBox(
+                              height: 320,
+                              child: EmptyView(
+                                message: l10n.emptyTitle,
+                                icon: Icons.devices_other_rounded,
+                              ),
+                            )
+                          else
+                            DeviceMasonryGrid(
+                              devices: filtered,
+                              onOpen: (device) => context.push(
+                                '/rooms/${widget.roomId}/devices/${device.id}',
+                              ),
+                            ),
+                        ]),
                       ),
-                      const SizedBox(height: AppSpacing.lg),
-                      if (background != null) ...[
-                        _RoomBanner(
-                          image: background,
-                          height: bannerHeight,
-                          activeCount: activeCount,
-                          total: roomDevices.length,
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                      ],
-                      SizedBox(
-                        height: 46,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          clipBehavior: Clip.none,
-                          itemCount: _DeviceFilter.values.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(width: AppSpacing.sm),
-                          itemBuilder: (context, index) {
-                            final filter = _DeviceFilter.values[index];
-                            return GlassFilterChip(
-                              label: _filterLabel(filter),
-                              selected: _filter == filter,
-                              onTap: () => setState(() => _filter = filter),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      if (devicesAsync.isLoading && roomDevices.isEmpty)
-                        const SizedBox(height: 320, child: LoadingView())
-                      else if (filtered.isEmpty)
-                        SizedBox(
-                          height: 320,
-                          child: EmptyView(
-                            message: l10n.emptyTitle,
-                            icon: Icons.devices_other_rounded,
-                          ),
-                        )
-                      else
-                        DeviceMasonryGrid(
-                          devices: filtered,
-                          onOpen: (device) => context.push(
-                            '/rooms/${widget.roomId}/devices/${device.id}',
-                          ),
-                        ),
-                    ]),
+                    ),
                   ),
-                ),
+                ],
+              ),
+              Positioned(
+                left: hPad,
+                top: MediaQuery.paddingOf(context).top + AppSpacing.md,
+                child: backButton,
               ),
             ],
           );

@@ -129,9 +129,17 @@ class ApiAuthRepository implements AuthRepository {
     if (currentRefreshToken == null || currentRefreshToken.isEmpty) {
       throw const UnauthorizedException('Phiên đăng nhập đã hết hạn.');
     }
-    // backend_hesta chưa mở controller endpoint cho refreshToken.
-    // Khi token hết hạn, báo UnauthorizedException để chuyển người dùng về login.
-    throw const UnauthorizedException('Phiên đăng nhập đã hết hạn.');
+    // Access token chỉ sống 1 giờ: đổi refresh token (7 ngày, dùng 1 lần) lấy
+    // cặp token mới để người dùng không phải đăng nhập lại.
+    final Map<String, dynamic> data;
+    try {
+      data = await _post('/api/v1/auth/refresh', {
+        'refreshToken': currentRefreshToken,
+      });
+    } on AppException {
+      throw const UnauthorizedException('Phiên đăng nhập đã hết hạn.');
+    }
+    return _saveSession(AuthResponseDto.fromJson(data));
   }
 
   @override

@@ -243,6 +243,19 @@ class ApiDeviceRepository implements DeviceRepository {
     }
   }
 
+  @override
+  Future<Device> setFavorite(String id, bool favorite) async {
+    try {
+      final response = await _client.dio.put<dynamic>(
+        '/api/v1/devices/$id/favorite',
+        data: {'favorite': favorite},
+      );
+      return _deviceFrom(response);
+    } on DioException catch (error) {
+      throw mapDioException(error);
+    }
+  }
+
   Device _deviceFrom(Response<dynamic> response) {
     final body = response.data;
     final Map<String, dynamic>? data;

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -18,12 +19,37 @@ import 'package:path_provider/path_provider.dart';
 ///   giữ trên màn trong lúc WebView render trạng thái mới.
 abstract final class ModelSnapshotCache {
   /// Tăng khi đổi cách render (camera, ánh sáng, bridge JS…) để bỏ cache cũ.
-  static const _version = 2;
+  // v3: bỏ các ảnh trong suốt (chụp lúc model chưa vẽ) đã lỡ lưu ở v2.
+  static const _version = 3;
   static const _maxMemory = 80;
 
   static final _memory = <String, Uint8List>{}; // LinkedHashMap → LRU
   static final _lastByDevice = <String, Uint8List>{};
   static Future<Directory?>? _dir;
+
+  /// Ảnh chụp trong suốt hoàn toàn (WebView chụp lúc model chưa vẽ xong):
+  /// không được lưu, phải chụp lại.
+  static Future<bool> isBlank(Uint8List bytes) async {
+    if (bytes.length < 200) return true;
+    try {
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      codec.dispose();
+      if (data == null) return false;
+      final px = data.lengthInBytes ~/ 4;
+      final step = px > 4000 ? px ~/ 4000 : 1;
+      var opaque = 0;
+      for (var i = 0; i < px; i += step) {
+        if (data.getUint8(i * 4 + 3) > 10 && ++opaque >= 8) return false;
+      }
+      return true;
+    } catch (_) {
+      return false; // không giải mã được: coi như có hình, giữ hành vi cũ
+    }
+  }
 
   /// Khoá ổn định cho một (model, trạng thái) — FNV-1a 64-bit dạng hex.
   static String keyFor(String src, String payload) {

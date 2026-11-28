@@ -7,6 +7,9 @@ import 'glass_container.dart';
 
 /// Slider dạng track dày (kiểu HomeKit): kéo trực tiếp trên track,
 /// phần fill là màu accent, không có thumb rời.
+///
+/// Khi đang kéo, slider hiển thị theo ngón tay ngay lập tức (giá trị cục bộ),
+/// không chờ [value] từ server — tránh hiện tượng thả tay mới thấy thanh chạy.
 class GlassSlider extends StatefulWidget {
   const GlassSlider({
     required this.value,
@@ -16,6 +19,7 @@ class GlassSlider extends StatefulWidget {
     this.leadingIcon,
     this.trailingIcon,
     this.label,
+    this.labelBuilder,
     super.key,
   });
 
@@ -30,14 +34,29 @@ class GlassSlider extends StatefulWidget {
   /// Nhãn hiển thị giữa track (VD "50%").
   final String? label;
 
+  /// Nhãn tính theo giá trị đang hiển thị (ưu tiên hơn [label]) — cập nhật
+  /// liên tục trong lúc kéo.
+  final String Function(double value)? labelBuilder;
+
   @override
   State<GlassSlider> createState() => _GlassSliderState();
 }
 
 class _GlassSliderState extends State<GlassSlider> {
+  /// Giá trị đang kéo; null khi không tương tác.
+  double? _dragValue;
+
   void _update(Offset localPosition, double width) {
-    final next = (localPosition.dx / width).clamp(0.0, 1.0);
+    final next = (localPosition.dx / (width <= 0 ? 1 : width)).clamp(0.0, 1.0);
+    setState(() => _dragValue = next);
     widget.onChanged(next);
+  }
+
+  void _end() {
+    HapticFeedback.lightImpact();
+    final value = _dragValue ?? widget.value;
+    widget.onChangeEnd?.call(value);
+    setState(() => _dragValue = null);
   }
 
   @override
@@ -45,25 +64,27 @@ class _GlassSliderState extends State<GlassSlider> {
     final theme = Theme.of(context);
     final accent = theme.colorScheme.primary;
     final isDark = theme.brightness == Brightness.dark;
+    final shown = (_dragValue ?? widget.value).clamp(0.0, 1.0);
+    final label = widget.labelBuilder?.call(shown) ?? widget.label;
 
     return Semantics(
       slider: true,
-      value: '${(widget.value * 100).round()}%',
+      value: '${(shown * 100).round()}%',
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (details) =>
+                _update(details.localPosition, width),
             onHorizontalDragUpdate: (details) =>
                 _update(details.localPosition, width),
-            onHorizontalDragEnd: (_) {
-              HapticFeedback.lightImpact();
-              widget.onChangeEnd?.call(widget.value);
-            },
+            onHorizontalDragEnd: (_) => _end(),
+            onHorizontalDragCancel: () => setState(() => _dragValue = null),
             onTapDown: (details) => _update(details.localPosition, width),
-            onTapUp: (_) {
-              HapticFeedback.lightImpact();
-              widget.onChangeEnd?.call(widget.value);
+            onTapUp: (_) => _end(),
+            onTapCancel: () {
+              // Tap bị thua drag: drag sẽ tự gọi _end().
             },
             child: GlassContainer(
               radius: AppRadius.lg,
@@ -72,12 +93,15 @@ class _GlassSliderState extends State<GlassSlider> {
                 height: widget.height,
                 child: Stack(
                   children: [
-                    // Fill accent theo giá trị.
+                    // Fill accent theo giá trị. Đang kéo thì bám ngón tay
+                    // (không animate), thả ra mới animate mượt.
                     AnimatedFractionallySizedBox(
-                      duration: GlassTokens.durationFast,
+                      duration: _dragValue != null
+                          ? Duration.zero
+                          : GlassTokens.durationFast,
                       curve: GlassTokens.curve,
                       alignment: Alignment.centerLeft,
-                      widthFactor: widget.value.clamp(0.0, 1.0),
+                      widthFactor: shown,
                       heightFactor: 1,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -85,35 +109,39 @@ class _GlassSliderState extends State<GlassSlider> {
                         ),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          if (widget.leadingIcon != null)
-                            Icon(
-                              widget.leadingIcon,
-                              size: 18,
-                              color: Colors.white,
-                            ),
-                          const Spacer(),
-                          if (widget.label != null)
-                            Text(
-                              widget.label!,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.onSurface,
-                                fontWeight: FontWeight.w600,
+                    // Positioned.fill để icon / nhãn căn giữa theo chiều dọc.
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            if (widget.leadingIcon != null)
+                              Icon(
+                                widget.leadingIcon,
+                                size: 18,
+                                color: Colors.white,
                               ),
-                            ),
-                          const Spacer(),
-                          if (widget.trailingIcon != null)
-                            Icon(
-                              widget.trailingIcon,
-                              size: 18,
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.6,
+                            const Spacer(),
+                            if (label != null)
+                              Text(
+                                label,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                        ],
+                            const Spacer(),
+                            if (widget.trailingIcon != null)
+                              Icon(
+                                widget.trailingIcon,
+                                size: 18,
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.6,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ],

@@ -42,6 +42,11 @@ class ShellScaffold extends StatelessWidget {
         label: l10n.rooms,
       ),
       GlassNavItem(
+        icon: Icons.videocam_outlined,
+        activeIcon: Icons.videocam_rounded,
+        label: l10n.camera,
+      ),
+      GlassNavItem(
         icon: Icons.smart_toy_outlined,
         activeIcon: Icons.smart_toy_rounded,
         label: l10n.assistant,
@@ -61,6 +66,9 @@ class ShellScaffold extends StatelessWidget {
     if (isTablet) {
       return Scaffold(
         backgroundColor: Colors.transparent,
+        // Không co cả khung (kể cả rail) khi bật bàn phím — từng màn con tự
+        // nhường chỗ cho bàn phím bằng Scaffold riêng của nó.
+        resizeToAvoidBottomInset: false,
         body: AmbientBackground(
           child: Row(
             children: [

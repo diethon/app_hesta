@@ -418,4 +418,14 @@ class MockDeviceRepository implements DeviceRepository {
     _devices[index] = updated;
     return updated;
   }
+
+  @override
+  Future<Device> setFavorite(String id, bool favorite) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final index = _devices.indexWhere((d) => d.id == id);
+    if (index == -1) throw StateError('Device not found: $id');
+    final updated = _devices[index].copyWith(isFavorite: favorite);
+    _devices[index] = updated;
+    return updated;
+  }
 }

@@ -179,7 +179,9 @@ class _HeaderAction extends ConsumerWidget {
               : AppColors.auroraWarning.withValues(alpha: 0.16),
         ),
         child: Icon(
-          device.isGate
+          device.isRollingDoor
+              ? (secured ? Icons.garage_rounded : Icons.garage_outlined)
+              : device.isGate
               ? (secured
                     ? Icons.door_front_door_rounded
                     : Icons.meeting_room_rounded)
@@ -400,9 +402,11 @@ class _ValueChip extends ConsumerWidget {
           _ => closed ? 'Đã đóng' : 'Đang mở',
         };
         return _FrostChip(
-          icon: closed
-              ? Icons.door_front_door_rounded
-              : Icons.meeting_room_rounded,
+          icon: device.isRollingDoor
+              ? (closed ? Icons.garage_rounded : Icons.garage_outlined)
+              : (closed
+                    ? Icons.door_front_door_rounded
+                    : Icons.meeting_room_rounded),
           label: label,
           color: closed ? AppColors.auroraMintOnLight : AppColors.warning,
         );

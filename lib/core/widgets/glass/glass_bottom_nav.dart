@@ -107,23 +107,34 @@ class GlassNavRail extends StatelessWidget {
           blur: GlassTokens.blurLg,
           shadows: GlassTokens.shadowSoft,
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          child: Column(
-            children: [
-              ?header,
-              const Spacer(),
-              for (final (index, item) in items.indexed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: _NavButton(
-                    item: item,
-                    selected: index == currentIndex,
-                    onTap: () => onTap(index),
-                    showTooltip: true,
+          // Màn thấp (bàn phím bật, xoay ngang) thì cho cuộn thay vì báo
+          // "overflowed"; đủ cao thì vẫn căn giữa như cũ nhờ Spacer.
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: IntrinsicHeight(
+                  child: Column(
+                    children: [
+                      ?header,
+                      const Spacer(),
+                      for (final (index, item) in items.indexed)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: _NavButton(
+                            item: item,
+                            selected: index == currentIndex,
+                            onTap: () => onTap(index),
+                            showTooltip: true,
+                          ),
+                        ),
+                      const Spacer(),
+                      ?footer,
+                    ],
                   ),
                 ),
-              const Spacer(),
-              ?footer,
-            ],
+              ),
+            ),
           ),
         ),
       ),

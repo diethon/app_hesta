@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -51,6 +52,12 @@ class LocalNotificationService implements NotificationService {
   bool _initialized = false;
   int _notificationId = 0;
 
+  /// Logo Hesta (chữ H) trên thanh trạng thái: Android chỉ dùng kênh alpha của
+  /// icon nhỏ (vẽ màu trắng), nên cần bản trắng trên nền trong suốt
+  /// (`res/drawable-*/ic_stat_hesta.png`); logo màu đầy đủ hiện ở ảnh lớn.
+  static const _statusIcon = 'ic_stat_hesta';
+  static const _brandColor = Color(0xFF141414);
+
   static const AndroidNotificationDetails _androidDetails =
       AndroidNotificationDetails(
         'automation',
@@ -58,6 +65,9 @@ class LocalNotificationService implements NotificationService {
         channelDescription: 'Thông báo khi automation/hẹn giờ được thực thi',
         importance: Importance.high,
         priority: Priority.high,
+        icon: _statusIcon,
+        largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+        color: _brandColor,
       );
 
   @override
@@ -66,7 +76,7 @@ class LocalNotificationService implements NotificationService {
       return;
     }
     const settings = InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      android: AndroidInitializationSettings(_statusIcon),
       iOS: DarwinInitializationSettings(),
       macOS: DarwinInitializationSettings(),
     );

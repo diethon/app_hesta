@@ -87,7 +87,8 @@ abstract final class DeviceVisuals {
         cameraOrbit: '-18deg 82deg auto',
       );
     }
-    if (d.isGate) {
+    // Chỉ cửa cuốn / cổng dùng model cửa cuốn; cửa ra vào (DOOR) dùng khoá cửa.
+    if (d.isRollingDoor) {
       return const DeviceModelSpec(
         src: '$_models/RollerShutter.glb',
         kind: DeviceModelKind.shutter,
@@ -266,12 +267,14 @@ abstract final class DeviceVisuals {
   static String? detailImage(Device device) {
     // Thứ tự giống [model]: rèm → cổng/cửa cuốn → theo DeviceType.
     if (_isCurtain(device)) return '$_backgrounds/curtain.jpg';
-    if (device.isGate || _nameHas(device, const ['sliding', 'siding'])) {
+    if (device.isRollingDoor || _nameHas(device, const ['sliding', 'siding'])) {
       return '$_backgrounds/Rolling door.jpg';
     }
+    if (device.isDoor) return '$_backgrounds/door.jpg';
 
     return switch (device.type) {
-      DeviceType.light || DeviceType.ledRgb => '$_backgrounds/light.jpg',
+      DeviceType.light => '$_backgrounds/light.jpg',
+      DeviceType.ledRgb => '$_backgrounds/led rgb.jpg',
       DeviceType.thermostat => '$_backgrounds/AC.jpg',
       DeviceType.fan => '$_backgrounds/fan.jpg',
       DeviceType.lock => '$_backgrounds/door.jpg',

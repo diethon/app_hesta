@@ -338,7 +338,8 @@ class _AirConditionerControlsState
                       value: ((currentTemp - 20) / 10.0).clamp(0.0, 1.0),
                       leadingIcon: Icons.ac_unit_rounded,
                       trailingIcon: Icons.wb_sunny_rounded,
-                      onChanged: (val) {
+                      onChanged: (_) {},
+                      onChangeEnd: (val) {
                         final next = 20 + (val * 10).round();
                         if (next != currentTemp) {
                           _setTemp(next);

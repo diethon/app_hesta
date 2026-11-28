@@ -36,7 +36,11 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
   @override
   void didUpdateWidget(ColorSpectrumSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.currentColor != widget.currentColor) {
+    // Màu truyền vào đã khớp hue đang chọn thì giữ nguyên (preset ấm/trắng có
+    // hue khác hẳn vị trí thumb nên vẫn cập nhật).
+    if (oldWidget.currentColor.toARGB32() != widget.currentColor.toARGB32() &&
+        widget.currentColor.toARGB32() !=
+            HSVColor.fromAHSV(1.0, _hue, 1.0, 1.0).toColor().toARGB32()) {
       _hue = HSVColor.fromColor(widget.currentColor).hue;
     }
   }
@@ -134,7 +138,8 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                 _handleTouch(details.localPosition.dx, width);
               },
               onHorizontalDragEnd: (details) {
-                _handleTouch(thumbX, width, isEnd: true);
+                // Dùng đúng hue đang chọn (thumbX bị kẹp mép nên lệch màu).
+                _handleTouch(width * (_hue / 360.0), width, isEnd: true);
               },
               onTapDown: (details) {
                 _handleTouch(details.localPosition.dx, width, isEnd: true);

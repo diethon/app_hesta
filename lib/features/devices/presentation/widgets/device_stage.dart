@@ -45,6 +45,26 @@ class DeviceStage extends ConsumerWidget {
       device.type != DeviceType.sensor &&
       !device.isGate;
 
+  Future<void> _toggleFavorite(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final added = await ref
+        .read(devicesControllerProvider.notifier)
+        .toggleFavorite(device.id);
+    if (added == null) return; // Lỗi đã được báo qua snackbar của controller.
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            added
+                ? 'Đã thêm "${device.name}" vào Thiết bị yêu thích'
+                : 'Đã bỏ "${device.name}" khỏi Thiết bị yêu thích',
+          ),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -52,6 +72,7 @@ class DeviceStage extends ConsumerWidget {
     final productImage = DeviceVisuals.productImage(device);
     final glowOn = device.isOn || device.type == DeviceType.lock;
     final offline = device.status == DeviceStatus.offline;
+    final isFavorite = device.isFavorite;
 
     final model = spec != null
         ? DeviceModelView(device: device, spec: spec)
@@ -137,6 +158,15 @@ class DeviceStage extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    GlassIconButton(
+                      icon: isFavorite
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
+                      iconColor: isFavorite ? AppColors.warning : null,
+                      tooltip: isFavorite ? 'Bỏ yêu thích' : 'Yêu thích',
+                      onTap: () => _toggleFavorite(context, ref),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
                     GlassIconButton(
                       icon: Icons.more_vert_rounded,
                       tooltip: 'Tuỳ chọn',
@@ -376,7 +406,7 @@ class _BigValue extends StatelessWidget {
                 ? 'Đã đóng'
                 : 'Đang mở',
         },
-        'Cổng',
+        '${device.gateNoun[0].toUpperCase()}${device.gateNoun.substring(1)}',
       ),
       DeviceType.lock => (
         device.isOn ? l10n.locked : l10n.unlocked,

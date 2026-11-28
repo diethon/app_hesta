@@ -18,4 +18,7 @@ abstract interface class DeviceRepository {
   Future<String> exportDeviceAuditExcel(String id, String deviceName);
 
   Future<Device> updateDeviceWattage(String id, double wattage);
+
+  /// Ghim / bỏ ghim thiết bị vào mục "Thiết bị yêu thích" trên Home.
+  Future<Device> setFavorite(String id, bool favorite);
 }

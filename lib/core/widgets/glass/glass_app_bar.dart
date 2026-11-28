@@ -71,7 +71,7 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.leading,
     this.onBack,
     this.actions = const [],
-    this.transparent = false,
+    this.transparent = true,
     this.centerTitle = true,
     super.key,
   });
@@ -85,7 +85,8 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onBack;
   final List<Widget> actions;
 
-  /// true → không vẽ nền kính chạy ngang (chỉ còn các nút tròn nổi).
+  /// true (mặc định) → header chỉ có chữ + nút tròn, không vẽ dải nền kính.
+  /// false → dải kính mờ chạy ngang như trước.
   final bool transparent;
   final bool centerTitle;
 

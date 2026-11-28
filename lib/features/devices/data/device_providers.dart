@@ -95,6 +95,36 @@ class DevicesController extends StateNotifier<AsyncValue<List<Device>>> {
   final WebSocketService? _realtime;
   final List<StreamSubscription<Map<String, dynamic>>> _realtimeSubs = [];
 
+  /// Giá trị người dùng vừa ra lệnh nhưng thiết bị chưa xác nhận.
+  ///
+  /// Sau khi gửi lệnh, backend trả về / phát realtime trạng thái cũ trong
+  /// tích tắc (thiết bị chưa kịp báo lại). Nếu áp thẳng trạng thái đó, UI sẽ
+  /// nhảy sang màu/độ sáng mới → giật về giá trị cũ → rồi mới về giá trị mới.
+  /// Giữ lớp phủ này trong suốt cửa sổ ngắn sau lệnh CUỐI CÙNG — kể cả khi
+  /// server đã báo đúng một lần — vì gói trạng thái cũ (GET đọc trước khi DB
+  /// commit, realtime đến trễ) vẫn có thể tới sau gói đúng.
+  final Map<String, _PendingState> _pending = {};
+
+  /// Áp lớp phủ lệnh đang chờ lên trạng thái server trả về.
+  Device _withPending(Device incoming) {
+    final pending = _pending[incoming.id];
+    if (pending == null) return incoming;
+    if (pending.isExpired) {
+      _pending.remove(incoming.id);
+      return incoming;
+    }
+    return pending.applyTo(incoming);
+  }
+
+  /// Thay một thiết bị trong state (đã áp lớp phủ lệnh đang chờ).
+  void _replaceDevice(Device updated) {
+    final current = state.valueOrNull ?? const <Device>[];
+    final merged = _withPending(updated);
+    state = AsyncValue.data([
+      for (final device in current) device.id == merged.id ? merged : device,
+    ]);
+  }
+
   Future<void> load() async {
     state = const AsyncValue.loading();
     await refresh();
@@ -112,52 +142,64 @@ class DevicesController extends StateNotifier<AsyncValue<List<Device>>> {
     }
     // The provider may be disposed (logout / home switch) while awaiting.
     if (!mounted) return;
-    state = AsyncValue.data(devices);
+    state = AsyncValue.data([for (final d in devices) _withPending(d)]);
     _subscribeRealtime();
   }
 
   Future<void> updateDevice(String id, DeviceCommand command) async {
-    final previous = state.valueOrNull ?? const <Device>[];
+    final before = state.valueOrNull ?? const <Device>[];
+    final original = before.where((d) => d.id == id).firstOrNull;
+
+    // Cập nhật lạc quan: UI đổi ngay khi người dùng thao tác.
+    final pending = (_pending[id] ?? _PendingState())..merge(command);
+    _pending[id] = pending;
+    final seq = pending.seq;
+    if (original != null) {
+      state = AsyncValue.data([
+        for (final device in before)
+          device.id == id ? pending.applyTo(device) : device,
+      ]);
+    }
+
     final Device updated;
     try {
       updated = await _repository.updateDeviceState(id, command);
     } catch (e) {
+      if (!mounted) return;
+      // Lệnh lỗi (và chưa có lệnh mới hơn): bỏ lớp phủ, trả thiết bị về
+      // trạng thái trước đó.
+      if (identical(_pending[id], pending) && pending.seq == seq) {
+        _pending.remove(id);
+        if (original != null) _replaceDevice(original);
+      }
       final msg = e.toString().replaceFirst('Exception: ', '');
       onCommandError?.call(
         msg.isEmpty ? 'Không gửi được lệnh tới thiết bị' : msg,
       );
       return;
     }
-    state = AsyncValue.data([
-      for (final device in previous) device.id == id ? updated : device,
-    ]);
+    if (!mounted) return;
+    _replaceDevice(updated);
   }
 
   Future<void> cancelAutomation(String id, {int minutes = 30}) async {
-    final previous = state.valueOrNull ?? const <Device>[];
     final updated = await _repository.cancelDeviceAutomation(
       id,
       minutes: minutes,
     );
-    state = AsyncValue.data([
-      for (final device in previous) device.id == id ? updated : device,
-    ]);
+    if (!mounted) return;
+    _replaceDevice(updated);
   }
 
   Future<void> resumeAutomation(String id) async {
-    final previous = state.valueOrNull ?? const <Device>[];
     final updated = await _repository.resumeDeviceAutomation(id);
-    state = AsyncValue.data([
-      for (final device in previous) device.id == id ? updated : device,
-    ]);
+    if (!mounted) return;
+    _replaceDevice(updated);
   }
 
   Future<Device> fetchDeviceHealth(String id) async {
-    final previous = state.valueOrNull ?? const <Device>[];
     final updated = await _repository.getDeviceHealth(id);
-    state = AsyncValue.data([
-      for (final device in previous) device.id == id ? updated : device,
-    ]);
+    if (mounted) _replaceDevice(updated);
     return updated;
   }
 
@@ -169,12 +211,46 @@ class DevicesController extends StateNotifier<AsyncValue<List<Device>>> {
     return _repository.exportDeviceAuditExcel(id, deviceName);
   }
 
+  /// Đảo trạng thái yêu thích (lưu ở backend, cột `devices.is_favorite`).
+  ///
+  /// Cập nhật lạc quan để ngôi sao đổi ngay; lỗi thì trả lại như cũ và báo
+  /// người dùng. Trả về trạng thái yêu thích sau cùng, `null` nếu thất bại.
+  Future<bool?> toggleFavorite(String id) async {
+    final original = (state.valueOrNull ?? const <Device>[])
+        .where((d) => d.id == id)
+        .firstOrNull;
+    if (original == null) return null;
+    final next = !original.isFavorite;
+
+    _setFavoriteLocally(id, next);
+    try {
+      final updated = await _repository.setFavorite(id, next);
+      if (!mounted) return next;
+      _replaceDevice(updated);
+      return updated.isFavorite;
+    } catch (e) {
+      if (!mounted) return null;
+      _setFavoriteLocally(id, original.isFavorite);
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      onCommandError?.call(
+        msg.isEmpty ? 'Không cập nhật được thiết bị yêu thích' : msg,
+      );
+      return null;
+    }
+  }
+
+  void _setFavoriteLocally(String id, bool favorite) {
+    final current = state.valueOrNull ?? const <Device>[];
+    state = AsyncValue.data([
+      for (final device in current)
+        device.id == id ? device.copyWith(isFavorite: favorite) : device,
+    ]);
+  }
+
   Future<void> updateDeviceWattage(String id, double wattage) async {
     final updated = await _repository.updateDeviceWattage(id, wattage);
-    final previous = state.valueOrNull ?? const <Device>[];
-    state = AsyncValue.data([
-      for (final device in previous) device.id == id ? updated : device,
-    ]);
+    if (!mounted) return;
+    _replaceDevice(updated);
   }
 
   void _subscribeRealtime() {
@@ -244,23 +320,25 @@ class DevicesController extends StateNotifier<AsyncValue<List<Device>>> {
     state = AsyncValue.data([
       for (final device in devices)
         if (device.id == updated.id)
-          device.copyWith(
-            status: updated.status,
-            isOn: updated.isOn,
-            brightness: updated.brightness ?? device.brightness,
-            temperature: updated.temperature ?? device.temperature,
-            humidity: updated.humidity ?? device.humidity,
-            energyWatts: updated.energyWatts ?? device.energyWatts,
-            r: updated.r ?? device.r,
-            g: updated.g ?? device.g,
-            b: updated.b ?? device.b,
-            acMode: updated.acMode ?? device.acMode,
-            acFan: updated.acFan ?? device.acFan,
-            acSwing: updated.acSwing ?? device.acSwing,
-            timerEnabled: updated.timerEnabled ?? device.timerEnabled,
-            timerHour: updated.timerHour ?? device.timerHour,
-            timerHalfHour: updated.timerHalfHour ?? device.timerHalfHour,
-            gateState: updated.gateState ?? device.gateState,
+          _withPending(
+            device.copyWith(
+              status: updated.status,
+              isOn: updated.isOn,
+              brightness: updated.brightness ?? device.brightness,
+              temperature: updated.temperature ?? device.temperature,
+              humidity: updated.humidity ?? device.humidity,
+              energyWatts: updated.energyWatts ?? device.energyWatts,
+              r: updated.r ?? device.r,
+              g: updated.g ?? device.g,
+              b: updated.b ?? device.b,
+              acMode: updated.acMode ?? device.acMode,
+              acFan: updated.acFan ?? device.acFan,
+              acSwing: updated.acSwing ?? device.acSwing,
+              timerEnabled: updated.timerEnabled ?? device.timerEnabled,
+              timerHour: updated.timerHour ?? device.timerHour,
+              timerHalfHour: updated.timerHalfHour ?? device.timerHalfHour,
+              gateState: updated.gateState ?? device.gateState,
+            ),
           )
         else
           device,
@@ -275,4 +353,51 @@ class DevicesController extends StateNotifier<AsyncValue<List<Device>>> {
     _realtimeSubs.clear();
     super.dispose();
   }
+}
+
+/// Các trường đã ra lệnh nhưng chưa được thiết bị xác nhận.
+class _PendingState {
+  static const _ttl = Duration(seconds: 4);
+
+  /// Tăng mỗi lần có lệnh mới — để lệnh cũ lỗi không ghi đè lệnh mới.
+  int seq = 0;
+
+  bool? isOn;
+  int? brightness;
+  int? temperature;
+  int? r;
+  int? g;
+  int? b;
+  String? acMode;
+  String? acFan;
+  bool? acSwing;
+  DateTime _expiresAt = DateTime.now().add(_ttl);
+
+  bool get isExpired => DateTime.now().isAfter(_expiresAt);
+
+  void merge(DeviceCommand command) {
+    isOn = command.isOn ?? isOn;
+    brightness = command.brightness ?? brightness;
+    temperature = command.temperature ?? temperature;
+    r = command.r ?? r;
+    g = command.g ?? g;
+    b = command.b ?? b;
+    acMode = command.mode ?? acMode;
+    acFan = command.fan ?? acFan;
+    acSwing = command.swing ?? acSwing;
+    seq++;
+    _expiresAt = DateTime.now().add(_ttl);
+  }
+
+  Device applyTo(Device d) => d.copyWith(
+    isOn: isOn,
+    brightness: brightness,
+    temperature: temperature,
+    r: r,
+    g: g,
+    b: b,
+    acMode: acMode,
+    acFan: acFan,
+    acSwing: acSwing,
+  );
 }

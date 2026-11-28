@@ -19,14 +19,14 @@ class ProfileScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final name = session?.name ?? 'Alex';
-    final email = session?.email ?? 'alex@syna.local';
+    final email = session?.email ?? 'alex@hesta.local';
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            pinned: true,
+            pinned: false,
             elevation: 0,
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,

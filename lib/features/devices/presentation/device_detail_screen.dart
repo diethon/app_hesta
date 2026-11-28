@@ -103,89 +103,93 @@ class _DeviceDetailScaffold extends ConsumerWidget {
 
     final background = DeviceVisuals.detailImage(device);
 
+    // Màn chi tiết nằm trên navigator gốc (phủ cả sidebar) nên tự vẽ nền:
+    // ảnh của thiết bị, không có thì nền chung của app.
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (background != null) _DeviceBackdrop(image: background),
-          SafeArea(
-            bottom: false,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth >= 840) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                      AppSpacing.lg,
-                      0,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          flex: 11,
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.lg,
-                            ),
-                            child: stage,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.lg),
-                        Expanded(
-                          flex: 9,
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.xl,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: controls,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                final stageHeight = (constraints.maxHeight * 0.46).clamp(
-                  320.0,
-                  520.0,
-                );
-                return Column(
-                  children: [
-                    Padding(
+      body: AmbientBackground(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (background != null) _DeviceBackdrop(image: background),
+            SafeArea(
+              bottom: false,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 840) {
+                    return Padding(
                       padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
                         AppSpacing.md,
-                        AppSpacing.sm,
-                        AppSpacing.md,
+                        AppSpacing.lg,
                         0,
                       ),
-                      child: SizedBox(height: stageHeight, child: stage),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: 11,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.lg,
+                              ),
+                              child: stage,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.lg),
+                          Expanded(
+                            flex: 9,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.xl,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: controls,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  final stageHeight = (constraints.maxHeight * 0.46).clamp(
+                    320.0,
+                    520.0,
+                  );
+                  return Column(
+                    children: [
+                      Padding(
                         padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.md + 4,
                           AppSpacing.md,
-                          AppSpacing.md + 4,
-                          AppSpacing.navClearance,
+                          AppSpacing.sm,
+                          AppSpacing.md,
+                          0,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: controls,
+                        child: SizedBox(height: stageHeight, child: stage),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.md + 4,
+                            AppSpacing.md,
+                            AppSpacing.md + 4,
+                            AppSpacing.navClearance,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: controls,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -364,206 +368,208 @@ void _showEditWattageDialog(
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: AppColors.ink24,
-                    borderRadius: BorderRadius.circular(2),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: AppColors.ink24,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.auroraAccent.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.auroraAccent.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.bolt_rounded,
+                        color: AppColors.auroraAccent,
+                        size: 22,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.bolt_rounded,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Cấu Hình Công Suất Định Mức',
+                            style: Theme.of(sheetContext).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.ink,
+                                ),
+                          ),
+                          Text(
+                            device.name,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.ink.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Công suất danh định (Watts) được HESTA dùng để tính toán năng lượng tiêu thụ, tích phân Riemann kWh và đối soát bậc thang EVN.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.ink.withValues(alpha: 0.7),
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.number,
+                  autofocus: true,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.ink,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Công suất tiêu thụ',
+                    labelStyle: const TextStyle(color: AppColors.ink70),
+                    suffixText: 'W',
+                    suffixStyle: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
                       color: AppColors.auroraAccent,
-                      size: 22,
+                    ),
+                    filled: true,
+                    fillColor: AppColors.ink.withValues(alpha: 0.05),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(
+                        color: AppColors.ink.withValues(alpha: 0.15),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(
+                        color: AppColors.auroraAccent,
+                        width: 1.5,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Cấu Hình Công Suất Định Mức',
-                          style: Theme.of(sheetContext).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.ink,
-                              ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [15, 40, 60, 100, 680, 1500, 2200].map((w) {
+                    return ActionChip(
+                      backgroundColor: AppColors.ink.withValues(alpha: 0.08),
+                      side: BorderSide(
+                        color: AppColors.ink.withValues(alpha: 0.1),
+                      ),
+                      label: Text(
+                        '${w}W',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.ink,
                         ),
-                        Text(
-                          device.name,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.ink.withValues(alpha: 0.6),
+                      ),
+                      onPressed: () => controller.text = w.toString(),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.ink70,
+                          side: BorderSide(
+                            color: AppColors.ink.withValues(alpha: 0.2),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Công suất danh định (Watts) được HESTA dùng để tính toán năng lượng tiêu thụ, tích phân Riemann kWh và đối soát bậc thang EVN.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.ink.withValues(alpha: 0.7),
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.number,
-                autofocus: true,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.ink,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Công suất tiêu thụ',
-                  labelStyle: const TextStyle(color: AppColors.ink70),
-                  suffixText: 'W',
-                  suffixStyle: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.auroraAccent,
-                  ),
-                  filled: true,
-                  fillColor: AppColors.ink.withValues(alpha: 0.05),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(
-                      color: AppColors.ink.withValues(alpha: 0.15),
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                      color: AppColors.auroraAccent,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [15, 40, 60, 100, 680, 1500, 2200].map((w) {
-                  return ActionChip(
-                    backgroundColor: AppColors.ink.withValues(alpha: 0.08),
-                    side: BorderSide(
-                      color: AppColors.ink.withValues(alpha: 0.1),
-                    ),
-                    label: Text(
-                      '${w}W',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.ink,
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        child: const Text('Hủy'),
                       ),
                     ),
-                    onPressed: () => controller.text = w.toString(),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.ink70,
-                        side: BorderSide(
-                          color: AppColors.ink.withValues(alpha: 0.2),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.auroraAccent,
+                          foregroundColor: AppColors.ink,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      child: const Text('Hủy'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.auroraAccent,
-                        foregroundColor: AppColors.ink,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: () async {
-                        final val = double.tryParse(controller.text.trim());
-                        if (val == null || val <= 0 || val > 25000) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Vui lòng nhập công suất hợp lệ (1W - 25000W)',
+                        onPressed: () async {
+                          final val = double.tryParse(controller.text.trim());
+                          if (val == null || val <= 0 || val > 25000) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Vui lòng nhập công suất hợp lệ (1W - 25000W)',
+                                ),
                               ),
-                            ),
-                          );
-                          return;
-                        }
-                        Navigator.of(sheetContext).pop();
-                        await ref
-                            .read(devicesControllerProvider.notifier)
-                            .updateDeviceWattage(device.id, val);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              behavior: SnackBarBehavior.floating,
-                              backgroundColor: AppColors.success,
-                              content: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.check_circle_rounded,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Đã cập nhật công suất ${device.name}: ${val.toStringAsFixed(0)}W',
-                                      style: const TextStyle(fontSize: 12),
+                            );
+                            return;
+                          }
+                          Navigator.of(sheetContext).pop();
+                          await ref
+                              .read(devicesControllerProvider.notifier)
+                              .updateDeviceWattage(device.id, val);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                behavior: SnackBarBehavior.floating,
+                                backgroundColor: AppColors.success,
+                                content: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.check_circle_rounded,
+                                      color: Colors.white,
+                                      size: 20,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Đã cập nhật công suất ${device.name}: ${val.toStringAsFixed(0)}W',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        }
-                      },
-                      child: const Text(
-                        'Lưu Công Suất',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                            );
+                          }
+                        },
+                        child: const Text(
+                          'Lưu Công Suất',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -842,11 +848,12 @@ class _LightControlsState extends ConsumerState<_LightControls> {
               Expanded(
                 child: GlassSlider(
                   value: brightness,
-                  label: '${device.brightness ?? 0}%',
+                  labelBuilder: (value) => '${(value * 100).round()}%',
                   leadingIcon: Icons.brightness_low_rounded,
                   trailingIcon: Icons.brightness_high_rounded,
                   height: 64,
-                  onChanged: (value) {
+                  onChanged: (_) {},
+                  onChangeEnd: (value) {
                     ref
                         .read(devicesControllerProvider.notifier)
                         .updateDevice(
@@ -951,8 +958,42 @@ class _GateControls extends ConsumerWidget {
         (device.gateState == null && !device.isOn);
 
     final noun = device.gateNoun;
+    // Cửa ra vào (vd. cửa chính phòng khách) chỉ mở / đóng — không có nút Dừng.
+    final canStop = !device.isDoor;
 
     void sendGate(String action) {
+      // Đang mở (hoặc đã mở) mà bấm mở nữa / đang đóng mà bấm đóng nữa thì
+      // không gửi lệnh — tránh động cơ chạy sai hành trình.
+      final name = '${noun[0].toUpperCase()}${noun.substring(1)}';
+      final warning = switch (action) {
+        'OPEN' when isOpening => '$name đang được mở, vui lòng đợi',
+        'OPEN' when isOpen => '$name hiện đang mở',
+        'CLOSE' when isClosing => '$name đang được đóng, vui lòng đợi',
+        'CLOSE' when isClosed => '$name hiện đang đóng',
+        _ => null,
+      };
+      if (warning != null) {
+        HapticFeedback.heavyImpact();
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(warning)),
+                ],
+              ),
+            ),
+          );
+        return;
+      }
       HapticFeedback.mediumImpact();
       controller.updateDevice(device.id, DeviceCommand(gateAction: action));
     }
@@ -1043,29 +1084,32 @@ class _GateControls extends ConsumerWidget {
                       label: 'Mở $noun',
                       active: isOpening || isOpen,
                       accent: AppColors.orbTeal,
-                      enabled: !offline && !isOpening,
+                      // Vẫn bấm được để báo "đang mở" thay vì im lặng.
+                      enabled: !offline,
                       onTap: () => sendGate('OPEN'),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: _GateActionButton(
-                      icon: Icons.stop_rounded,
-                      label: 'Dừng',
-                      active: isStopped,
-                      accent: AppColors.ink,
-                      enabled: !offline,
-                      onTap: () => sendGate('STOP'),
+                  if (canStop) ...[
+                    Expanded(
+                      child: _GateActionButton(
+                        icon: Icons.stop_rounded,
+                        label: 'Dừng',
+                        active: isStopped,
+                        accent: AppColors.ink,
+                        enabled: !offline,
+                        onTap: () => sendGate('STOP'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
+                    const SizedBox(width: AppSpacing.sm),
+                  ],
                   Expanded(
                     child: _GateActionButton(
                       icon: Icons.arrow_downward_rounded,
                       label: 'Đóng $noun',
                       active: isClosing || isClosed,
                       accent: AppColors.auroraMint,
-                      enabled: !offline && !isClosing,
+                      enabled: !offline,
                       onTap: () => sendGate('CLOSE'),
                     ),
                   ),
@@ -1079,17 +1123,23 @@ class _GateControls extends ConsumerWidget {
         SlideToConfirm(
           label: isClosed
               ? 'Kéo để MỞ $noun'
-              : (isOpen ? 'Kéo để ĐÓNG $noun' : 'Kéo để DỪNG $noun'),
+              : (isOpen || !canStop
+                    ? 'Kéo để ĐÓNG $noun'
+                    : 'Kéo để DỪNG $noun'),
           icon: isClosed
               ? Icons.lock_open_rounded
-              : (isOpen ? Icons.lock_rounded : Icons.stop_circle_outlined),
+              : (isOpen || !canStop
+                    ? Icons.lock_rounded
+                    : Icons.stop_circle_outlined),
           color: isClosed
               ? AppColors.orbTeal
-              : (isOpen ? AppColors.auroraMint : Colors.orangeAccent),
+              : (isOpen || !canStop
+                    ? AppColors.auroraMint
+                    : Colors.orangeAccent),
           onConfirmed: () {
             if (isClosed) {
               sendGate('OPEN');
-            } else if (isOpen) {
+            } else if (isOpen || !canStop) {
               sendGate('CLOSE');
             } else {
               sendGate('STOP');
@@ -1263,10 +1313,12 @@ class _SpeakerControls extends ConsumerWidget {
                 child: GlassSlider(
                   value: volume,
                   height: 64,
-                  label: '${l10n.volume} ${(volume * 100).round()}%',
+                  labelBuilder: (value) =>
+                      '${l10n.volume} ${(value * 100).round()}%',
                   leadingIcon: Icons.volume_down_rounded,
                   trailingIcon: Icons.volume_up_rounded,
-                  onChanged: (value) {
+                  onChanged: (_) {},
+                  onChangeEnd: (value) {
                     ref
                         .read(devicesControllerProvider.notifier)
                         .updateDevice(
@@ -1448,7 +1500,7 @@ class _SecondaryBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (device.isGate) {
-      return const _GateInfoCard();
+      return _GateInfoCard(canStop: !device.isDoor);
     }
     return switch (device.type) {
       DeviceType.light || DeviceType.ledRgb => _WeeklySchedule(accent: accent),
@@ -1459,7 +1511,9 @@ class _SecondaryBlock extends StatelessWidget {
 }
 
 class _GateInfoCard extends StatelessWidget {
-  const _GateInfoCard();
+  const _GateInfoCard({required this.canStop});
+
+  final bool canStop;
 
   @override
   Widget build(BuildContext context) {
@@ -1490,8 +1544,8 @@ class _GateInfoCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             '• Mở cổng: Kích hoạt động cơ trượt mở cổng cho đến khi chạm công tắc giới hạn.\n'
-            '• Đóng cổng: Kích hoạt động cơ trượt đóng cổng an toàn.\n'
-            '• Dừng: Dừng ngay chuyển động của cổng tại vị trí hiện tại.',
+            '• Đóng cổng: Kích hoạt động cơ trượt đóng cổng an toàn.'
+            '${canStop ? '\n• Dừng: Dừng ngay chuyển động của cổng tại vị trí hiện tại.' : ''}',
             style: theme.textTheme.bodySmall?.copyWith(
               color: AppColors.ink.withValues(alpha: 0.7),
               height: 1.5,

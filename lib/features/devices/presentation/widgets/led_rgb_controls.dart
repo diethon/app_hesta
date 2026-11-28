@@ -53,12 +53,15 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
   @override
   void didUpdateWidget(LedRgbControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.device.rgbColor != null &&
-        widget.device.rgbColor != _currentColor) {
-      _currentColor = widget.device.rgbColor!;
+    // Chỉ đồng bộ khi giá trị của thiết bị thực sự đổi — tránh mỗi lần màn
+    // rebuild (realtime, health...) lại ghi đè màu/độ sáng người dùng đang chọn.
+    final newColor = widget.device.rgbColor;
+    if (newColor != null && newColor != oldWidget.device.rgbColor) {
+      _currentColor = newColor;
     }
-    if (widget.device.brightness != null) {
-      _brightness = (widget.device.brightness! / 100.0).clamp(0.0, 1.0);
+    final newBrightness = widget.device.brightness;
+    if (newBrightness != null && newBrightness != oldWidget.device.brightness) {
+      _brightness = (newBrightness / 100.0).clamp(0.0, 1.0);
     }
   }
 
