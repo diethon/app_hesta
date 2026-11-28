@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/glass/ambient_background.dart';
 import '../../core/widgets/glass/glass_bottom_nav.dart';
+import '../../features/camera/data/camera_providers.dart';
+import '../../features/camera/presentation/widgets/emergency_sos_dialog.dart';
 import '../localization/l10n_extensions.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -12,15 +17,23 @@ import '../theme/app_spacing.dart';
 /// - Tablet (≥ [AppSpacing.tabletBreakpoint]): rail pill dọc bên trái,
 ///   nội dung chiếm phần còn lại.
 /// - Điện thoại: pill nav nổi phía dưới như ảnh mẫu.
-class ShellScaffold extends StatelessWidget {
+class ShellScaffold extends ConsumerStatefulWidget {
   const ShellScaffold({required this.navigationShell, super.key});
 
   final StatefulNavigationShell navigationShell;
 
+  @override
+  ConsumerState<ShellScaffold> createState() => _ShellScaffoldState();
+}
+
+class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
+  BuildContext? _sosDialogContext;
+  bool _isSosDialogShowing = false;
+
   void _onTap(int index) {
-    navigationShell.goBranch(
+    widget.navigationShell.goBranch(
       index,
-      initialLocation: index == navigationShell.currentIndex,
+      initialLocation: index == widget.navigationShell.currentIndex,
     );
   }
 
@@ -29,6 +42,43 @@ class ShellScaffold extends StatelessWidget {
     final l10n = context.l10n;
     final isTablet =
         MediaQuery.sizeOf(context).width >= AppSpacing.tabletBreakpoint;
+
+    ref.listen<ActiveFallState>(activeFallControllerProvider, (prev, next) {
+      if (next.hasActiveAlert && !_isSosDialogShowing) {
+        _isSosDialogShowing = true;
+        unawaited(
+          showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (dialogCtx) {
+              _sosDialogContext = dialogCtx;
+              return Consumer(
+                builder: (context, ref, _) {
+                  final current = ref.watch(activeFallControllerProvider);
+                  if (!current.hasActiveAlert || current.incident == null) {
+                    return const SizedBox.shrink();
+                  }
+                  return EmergencySosDialog(
+                    incident: current.incident!,
+                    countdown: current.countdown,
+                  );
+                },
+              );
+            },
+          ).whenComplete(() {
+            _sosDialogContext = null;
+            _isSosDialogShowing = false;
+          }),
+        );
+      } else if (!next.hasActiveAlert && _isSosDialogShowing) {
+        final dialogCtx = _sosDialogContext;
+        if (dialogCtx != null && dialogCtx.mounted) {
+          Navigator.of(dialogCtx, rootNavigator: true).pop();
+        }
+        _sosDialogContext = null;
+        _isSosDialogShowing = false;
+      }
+    });
 
     final items = [
       GlassNavItem(
@@ -74,11 +124,11 @@ class ShellScaffold extends StatelessWidget {
             children: [
               GlassNavRail(
                 items: items,
-                currentIndex: navigationShell.currentIndex,
+                currentIndex: widget.navigationShell.currentIndex,
                 onTap: _onTap,
                 header: const _BrandMark(),
               ),
-              Expanded(child: navigationShell),
+              Expanded(child: widget.navigationShell),
             ],
           ),
         ),
@@ -88,10 +138,10 @@ class ShellScaffold extends StatelessWidget {
     return Scaffold(
       extendBody: true,
       backgroundColor: Colors.transparent,
-      body: AmbientBackground(child: navigationShell),
+      body: AmbientBackground(child: widget.navigationShell),
       bottomNavigationBar: GlassBottomNav(
         items: items,
-        currentIndex: navigationShell.currentIndex,
+        currentIndex: widget.navigationShell.currentIndex,
         onTap: _onTap,
       ),
     );

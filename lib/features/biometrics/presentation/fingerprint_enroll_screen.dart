@@ -143,10 +143,11 @@ class _FingerprintEnrollScreenState
       if (!ok) return;
       await _cancel();
     }
-    if (mounted)
+    if (mounted) {
       Navigator.of(
         context,
       ).pop(_enrollment?.status == FingerprintStatus.active);
+    }
   }
 
   void _retry() {

@@ -144,8 +144,9 @@ class _FaceEnrollScreenState extends ConsumerState<FaceEnrollScreen> {
     });
     try {
       final cameras = await availableCameras();
-      if (cameras.isEmpty)
+      if (cameras.isEmpty) {
         throw CameraException('NoCamera', 'Thiết bị không có camera');
+      }
       final front = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.front,
         orElse: () => cameras.first,

@@ -177,7 +177,7 @@ void main() {
       expect(state.canEdit, isTrue);
       expect(
         state.defaultGestureFor(device(state, 'dev-light-bed')),
-        'Tay trái 1 ngón · vuốt trái/phải để đổi đèn',
+        'Tay trái 1 ngón · tay phải hình chữ L để đổi đèn',
       );
       expect(
         state.defaultGestureFor(device(state, 'dev-curtain-living')),
@@ -457,7 +457,7 @@ void main() {
 
     // Default devices show their default gesture
     expect(
-      find.text('Tay trái 1 ngón · vuốt trái/phải để đổi đèn'),
+      find.text('Tay trái 1 ngón · tay phải hình chữ L để đổi đèn'),
       findsNWidgets(2),
     );
     expect(find.text('Tay trái 3 ngón'), findsWidgets);
@@ -564,10 +564,8 @@ void main() {
     expect(find.text('5 ngón'), findsOneWidget);
     expect(find.text('Rèm'), findsOneWidget);
     expect(find.text('Đèn tiếp theo'), findsOneWidget);
-    expect(
-      find.text('Vuốt sang phải'),
-      findsNWidgets(2),
-    ); // LIGHT (đổi đèn) + AC (tốc độ quạt)
+    expect(find.text('Hình chữ L / súng'), findsOneWidget);
+    expect(find.text('Vuốt sang phải'), findsOneWidget); // AC (tốc độ quạt)
     await tester.scrollUntilVisible(
       find.text('Dấu OK'),
       200,
