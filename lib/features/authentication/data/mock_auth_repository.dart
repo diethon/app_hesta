@@ -93,7 +93,7 @@ class MockAuthRepository implements AuthRepository {
     return _save(
       AuthSession(
         userId: _session?.userId ?? 'user-001',
-        email: _session?.email ?? 'demo@syna.local',
+        email: _session?.email ?? 'demo@hesta.local',
         name: _session?.name ?? 'Nguyen Toan',
         accessToken: 'mock-access-${DateTime.now().millisecondsSinceEpoch}',
         refreshToken: currentRefreshToken,

@@ -52,7 +52,7 @@ class OnboardingController extends StateNotifier<OnboardingState> {
     if (token == null || token.isEmpty) {
       state = state.copyWith(
         step: OnboardingStep.error,
-        errorMessage: 'Mã QR không đúng định dạng của SYNA Smart Home.',
+        errorMessage: 'Mã QR không đúng định dạng của Hesta Smart Home.',
       );
       return;
     }

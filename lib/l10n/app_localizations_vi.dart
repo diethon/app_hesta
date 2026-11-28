@@ -531,6 +531,13 @@ class AppLocalizationsVi extends AppLocalizations {
       'Dùng thiết bị Edge trong mạng LAN trước, cloud khi cần';
 
   @override
+  String get gestureControlTitle => 'Cử chỉ điều khiển';
+
+  @override
+  String get gestureControlSubtitle =>
+      'Cử chỉ mặc định và cử chỉ riêng cho thiết bị, kịch bản (Gesture AI)';
+
+  @override
   String get privacyAndData => 'Quyền riêng tư và dữ liệu';
 
   @override

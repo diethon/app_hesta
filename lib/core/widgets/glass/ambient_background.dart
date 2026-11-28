@@ -1,18 +1,29 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/glass_tokens.dart';
 
-/// Nền toàn màn hình: gradient tối sâu + các "ambient orb" mờ đặt sau
-/// lớp kính — đây là thứ làm kính "có gì để mà mờ".
+/// Nền toàn màn hình đặt sau lớp kính — đây là thứ làm kính "có gì để mà
+/// mờ".
 ///
-/// Orb là radial gradient tự tan ra transparent (rẻ hơn nhiều so với
-/// ImageFilter.blur toàn màn) và tĩnh hoàn toàn để không phá
-/// `pumpAndSettle` trong test.
+/// Light: ảnh phòng khách hiện đại làm mờ + lớp sương sáng + mạng lưới
+/// kết nối IoT mảnh ([backgroundImage]) — thẻ kính trượt qua thấy rõ độ mờ.
+/// Dark: gradient tối + các orb radial gradient.
+///
+/// Tất cả đều tĩnh để không phá `pumpAndSettle` trong test.
 class AmbientBackground extends StatelessWidget {
   const AmbientBackground({required this.child, super.key});
 
   final Widget child;
+
+  static const backgroundImage =
+      'assets/images/backgrounds/background_smarthome.jpg';
+
+  /// Độ mờ ảnh nền và độ đậm lớp sương phủ lên trên.
+  static const blurSigma = 14.0;
+  static const hazeOpacity = 0.34;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +31,34 @@ class AmbientBackground extends StatelessWidget {
     final alphas = isDark
         ? GlassTokens.orbAlphaDark
         : GlassTokens.orbAlphaLight;
+
+    if (!isDark) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: AppColors.auroraCanvasTopLight),
+          // Ảnh nền làm mờ (vẽ 1 lần nhờ RepaintBoundary) + lớp sương sáng để
+          // chữ / thẻ kính phía trên luôn dễ đọc.
+          RepaintBoundary(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: blurSigma,
+                sigmaY: blurSigma,
+                tileMode: TileMode.clamp,
+              ),
+              child: Image.asset(
+                backgroundImage,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          ColoredBox(color: Colors.white.withValues(alpha: hazeOpacity)),
+          child,
+        ],
+      );
+    }
 
     return Stack(
       fit: StackFit.expand,

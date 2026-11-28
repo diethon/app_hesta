@@ -1,58 +1,78 @@
 import 'package:flutter/material.dart';
 
+/// Bảng màu "Soft Studio": nền xám ấm sáng, thẻ trắng mờ như kính sữa,
+/// một accent cam duy nhất cho trạng thái đang bật / hành động chính,
+/// và mực đen than cho chữ + phần tử active (nav, nút chính).
 abstract final class AppColors {
-  static const primary = Color(0xFF0058BC);
-  static const primaryContainer = Color(0xFF0070EB);
-  static const secondary = Color(0xFF006E28);
-  static const success = Color(0xFF34C759);
-  static const warning = Color(0xFFFF9500);
-  static const tertiary = Color(0xFF894D00);
-  static const tertiaryContainer = Color(0xFFAC6300);
-  static const error = Color(0xFFBA1A1A);
-  static const background = Color(0xFFFAF9FE);
-  static const surface = Color(0xFFFAF9FE);
+  // ── Brand ─────────────────────────────────────────────────────────
+  /// Accent chính = mực đen — trạng thái ON, slider, nút nguồn, nút chính.
+  static const primary = Color(0xFF1B1B1F);
+  static const primaryContainer = Color(0xFF45454D);
+  static const primarySoft = Color(0xFFE4E4E8);
+
+  /// Quầng sáng ấm cho thiết bị phát sáng (đèn, TV) — chỉ dùng làm glow,
+  /// không dùng cho nút / icon.
+  static const lightGlow = Color(0xFFFFB24D);
+
+  /// Mực đen than: chữ chính, nav item active, nút CTA.
+  static const ink = Color(0xFF1B1B1F);
+  static const ink10 = Color(0x1A1B1B1F);
+  static const ink24 = Color(0x3D1B1B1F);
+  static const ink38 = Color(0x611B1B1F);
+  static const ink54 = Color(0x8A1B1B1F);
+  static const ink60 = Color(0x991B1B1F);
+  static const ink70 = Color(0xB31B1B1F);
+
+  static const secondary = Color(0xFF2F9E5B);
+  static const success = Color(0xFF2FB463);
+  static const warning = Color(0xFFF59E0B);
+  static const tertiary = Color(0xFF8A5A2B);
+  static const tertiaryContainer = Color(0xFFB07A45);
+  static const error = Color(0xFFD93A3A);
+
+  // ── Surfaces (light) ──────────────────────────────────────────────
+  static const background = Color(0xFFEDEDEB);
+  static const surface = Color(0xFFF6F6F4);
   static const surfaceContainerLowest = Color(0xFFFFFFFF);
-  static const surfaceContainerLow = Color(0xFFF4F3F8);
-  static const surfaceContainer = Color(0xFFEEEDF3);
-  static const surfaceContainerHigh = Color(0xFFE9E7ED);
-  static const surfaceContainerHighest = Color(0xFFE3E2E7);
-  static const onSurface = Color(0xFF1A1B1F);
-  static const onSurfaceVariant = Color(0xFF414755);
-  static const outline = Color(0xFF717786);
-  static const outlineVariant = Color(0xFFC1C6D7);
-  static const darkBackground = Color(0xFF000000);
-  static const darkSurface = Color(0xFF1C1C1E);
+  static const surfaceContainerLow = Color(0xFFF7F7F5);
+  static const surfaceContainer = Color(0xFFF0F0EE);
+  static const surfaceContainerHigh = Color(0xFFE8E8E6);
+  static const surfaceContainerHighest = Color(0xFFE1E1DF);
+  static const onSurface = ink;
+  static const onSurfaceVariant = Color(0xFF5C5C63);
+  static const outline = Color(0xFF8E8E95);
+  static const outlineVariant = Color(0xFFD9D9DC);
+  static const darkBackground = Color(0xFF111113);
+  static const darkSurface = Color(0xFF1C1C1F);
 
-  // ── Midnight Aurora (dark-first glassmorphism) ────────────────────
-  /// Accent chính trên nền tối — azure lạnh, gợi công nghệ tin cậy.
-  static const auroraAccent = Color(0xFF4C9EFF);
+  // ── Tên token cũ (giữ để mọi màn hiện có vẫn biên dịch) ─────────────
+  /// Accent chính — đồng bộ với [primary] (đen).
+  static const auroraAccent = primary;
 
-  /// Trạng thái "đang bật / an toàn" — mint, chỉ dùng cho ON state.
-  static const auroraMint = Color(0xFF34D399);
+  /// Trạng thái an toàn / online.
+  static const auroraMint = Color(0xFF2FB463);
+  static const auroraMintOnLight = Color(0xFF23984F);
 
-  /// Mint đậm dùng trên nền sáng để đảm bảo contrast.
-  static const auroraMintOnLight = Color(0xFF1DA653);
+  static const auroraWarning = Color(0xFFF5A524);
+  static const auroraError = Color(0xFFE5484D);
 
-  /// Cảnh báo / lỗi trên nền tối.
-  static const auroraWarning = Color(0xFFFBBF24);
-  static const auroraError = Color(0xFFF87171);
+  /// Canvas tối (dark theme).
+  static const auroraCanvasTop = Color(0xFF111113);
+  static const auroraCanvasMid = Color(0xFF17171A);
+  static const auroraCanvasBottom = Color(0xFF141416);
 
-  /// Ba lớp canvas tối (trên → giữa → dưới) của gradient nền.
-  static const auroraCanvasTop = Color(0xFF070B14);
-  static const auroraCanvasMid = Color(0xFF0C1424);
-  static const auroraCanvasBottom = Color(0xFF0A101E);
+  /// Canvas sáng — xám ấm như studio chụp sản phẩm.
+  static const auroraCanvasTopLight = Color(0xFFE9E9E7);
+  static const auroraCanvasBottomLight = Color(0xFFF3F3F1);
 
-  /// Canvas sáng tương ứng cho light theme.
-  static const auroraCanvasTopLight = Color(0xFFF4F6FC);
-  static const auroraCanvasBottomLight = Color(0xFFFAF9FE);
-
-  /// Màu orb ambient đặt sau lớp kính.
-  static const orbAzure = Color(0xFF3B82F6);
-  static const orbViolet = Color(0xFF8B5CF6);
-  static const orbTeal = Color(0xFF2DD4BF);
+  /// Orb ambient — nay là quầng sáng ấm rất nhẹ.
+  static const orbAzure = Color(0xFF6E9BD8);
+  static const orbViolet = Color(0xFF9C7BD9);
+  static const orbTeal = Color(0xFF3FB6A8);
+  static const orbWarm = Color(0xFFFFC58F);
 
   /// Chữ trên nền tối.
-  static const onDark = Color(0xFFF1F3F9);
-  static const onDarkMuted = Color(0xFFA6ADC2);
-  static const onDarkFaint = Color(0xFF6B7288);
+  static const onDark = Color(0xFFF4F4F2);
+  static const onDarkMuted = Color(0xFFB4B4BA);
+  static const onDarkFaint = Color(0xFF75757C);
 }

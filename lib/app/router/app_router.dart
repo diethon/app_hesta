@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,10 +13,17 @@ import '../../features/automation/presentation/automation_rules_screen.dart';
 import '../../features/recommendation/presentation/recommendations_screen.dart';
 import '../../features/scene/presentation/scenes_screen.dart';
 import '../../features/camera/presentation/camera_screen.dart';
+import '../../features/camera_ai/presentation/faces_screen.dart';
+import '../../features/camera_ai/presentation/garage_screen.dart';
+import '../../features/camera_ai/presentation/screen_monitor_screen.dart';
+import '../../features/camera_ai/presentation/study_screen.dart';
 import '../../features/devices/presentation/add_device_screen.dart';
 import '../../features/devices/presentation/device_detail_screen.dart';
+import '../../features/devices/presentation/tv_remote_screen.dart';
 import '../../features/groups/presentation/device_groups_screen.dart';
 import '../../features/energy/presentation/energy_screen.dart';
+import '../../features/biometrics/presentation/biometric_settings_screen.dart';
+import '../../features/gesture/presentation/gesture_settings_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/maintenance/presentation/create_maintenance_screen.dart';
 import '../../features/maintenance/presentation/maintenance_detail_screen.dart';
@@ -30,6 +38,10 @@ import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import 'shell_scaffold.dart';
 
+/// Navigator gốc: màn chi tiết thiết bị đẩy lên đây để nền của thiết bị phủ kín
+/// cả sidebar / thanh điều hướng (không nằm trong khung shell).
+final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
 final routerProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authControllerProvider);
   final onboardingCompleted = ref
@@ -37,6 +49,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       .onboardingCompleted;
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     debugLogDiagnostics: true,
     routes: [
@@ -65,6 +78,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'add-device',
         path: '/add-device',
         builder: (context, state) => const AddDeviceScreen(),
+      ),
+      GoRoute(
+        name: 'tv-remote',
+        path: '/remote/:deviceId',
+        builder: (context, state) =>
+            TvRemoteScreen(deviceId: state.pathParameters['deviceId']!),
       ),
       GoRoute(
         name: 'automation-rules',
@@ -129,6 +148,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     name: 'device-detail',
+                    parentNavigatorKey: rootNavigatorKey,
                     path: 'devices/:deviceId',
                     builder: (context, state) => DeviceDetailScreen(
                       deviceId: state.pathParameters['deviceId']!,
@@ -155,12 +175,45 @@ final routerProvider = Provider<GoRouter>((ref) {
                     routes: [
                       GoRoute(
                         name: 'room-device-detail',
+                        parentNavigatorKey: rootNavigatorKey,
                         path: 'devices/:deviceId',
                         builder: (context, state) => DeviceDetailScreen(
                           deviceId: state.pathParameters['deviceId']!,
                         ),
                       ),
                     ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                name: 'camera',
+                path: '/camera',
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: CameraScreen()),
+                routes: [
+                  GoRoute(
+                    name: 'camera-monitor',
+                    path: 'monitor',
+                    builder: (context, state) => const ScreenMonitorScreen(),
+                  ),
+                  GoRoute(
+                    name: 'camera-study',
+                    path: 'study',
+                    builder: (context, state) => const StudyScreen(),
+                  ),
+                  GoRoute(
+                    name: 'camera-garage',
+                    path: 'garage',
+                    builder: (context, state) => const GarageScreen(),
+                  ),
+                  GoRoute(
+                    name: 'camera-faces',
+                    path: 'faces',
+                    builder: (context, state) => const FacesScreen(),
                   ),
                 ],
               ),
@@ -204,11 +257,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                 pageBuilder: (context, state) =>
                     const NoTransitionPage(child: EnergyScreen()),
               ),
-              GoRoute(
-                name: 'camera',
-                path: '/camera',
-                builder: (context, state) => const CameraScreen(),
-              ),
             ],
           ),
           StatefulShellBranch(
@@ -223,6 +271,20 @@ final routerProvider = Provider<GoRouter>((ref) {
                     name: 'settings',
                     path: 'settings',
                     builder: (context, state) => const SettingsScreen(),
+                    routes: [
+                      GoRoute(
+                        name: 'gesture-settings',
+                        path: 'gestures',
+                        builder: (context, state) =>
+                            const GestureSettingsScreen(),
+                      ),
+                      GoRoute(
+                        name: 'biometric-settings',
+                        path: 'biometrics',
+                        builder: (context, state) =>
+                            const BiometricSettingsScreen(),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     name: 'notifications',

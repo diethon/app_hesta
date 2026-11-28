@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,7 +19,9 @@ import '../data/device_providers.dart';
 import '../domain/device.dart';
 import 'device_visuals.dart';
 import 'widgets/air_conditioner_controls.dart';
+import 'widgets/device_stage.dart';
 import 'widgets/led_rgb_controls.dart';
+import 'widgets/tv_remote_panel.dart';
 
 class DeviceDetailScreen extends ConsumerStatefulWidget {
   const DeviceDetailScreen({required this.deviceId, super.key});
@@ -32,7 +35,6 @@ class DeviceDetailScreen extends ConsumerStatefulWidget {
 class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
   bool _precached = false;
   DeviceUptimeInfo? _uptimeInfo;
-
   @override
   void initState() {
     super.initState();
@@ -56,10 +58,8 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
     final matches = devices.where((item) => item.id == widget.deviceId);
     if (matches.isEmpty) {
       return Scaffold(
-        backgroundColor: AppColors.auroraCanvasTop,
-        body: AmbientBackground(
-          child: Center(child: EmptyView(message: context.l10n.emptyTitle)),
-        ),
+        backgroundColor: Colors.transparent,
+        body: Center(child: EmptyView(message: context.l10n.emptyTitle)),
       );
     }
     final device = matches.first;
@@ -76,8 +76,10 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
   }
 }
 
-/// Scaffold dùng chung cho MỌI loại thiết bị: ảnh sản phẩm full-bleed
-/// làm background + glow theo trạng thái + layer control kính nổi.
+/// Scaffold dùng chung cho MỌI loại thiết bị.
+///
+/// - Tablet (≥ 840): sân khấu 3D bên trái, cột điều khiển cuộn bên phải.
+/// - Điện thoại: sân khấu 3D phía trên, điều khiển cuộn phía dưới.
 /// Control chính render theo [DeviceType] — không copy-paste screen.
 class _DeviceDetailScaffold extends ConsumerWidget {
   const _DeviceDetailScaffold({required this.device, this.uptimeInfo});
@@ -87,127 +89,175 @@ class _DeviceDetailScaffold extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final accent = (device.type == DeviceType.ledRgb && device.rgbColor != null)
-        ? device.rgbColor!
-        : DeviceVisuals.accent(device.type, Brightness.dark);
-    final image = DeviceVisuals.detailImage(device);
+    // Nút / icon điều khiển dùng mực đen (LED RGB giữ màu đang chọn);
+    // quầng sáng của sân khấu 3D vẫn theo màu đặc trưng của thiết bị.
+    final rgb = device.type == DeviceType.ledRgb ? device.rgbColor : null;
+    final accent = rgb ?? AppColors.ink;
+    final glow = rgb ?? DeviceVisuals.accent(device.type, Brightness.light);
 
+    final stage = DeviceStage(
+      device: device,
+      accent: glow,
+      onBack: () => context.pop(),
+      onMore: () => _showDeviceMoreOptions(context, ref, device),
+      onEditWattage: () => _showEditWattageDialog(context, ref, device),
+    );
+
+    final controls = <Widget>[
+      _StatusBlock(
+        device: device,
+        accent: accent,
+        onEditWattage: () => _showEditWattageDialog(context, ref, device),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      _MainControls(device: device, accent: accent),
+      const SizedBox(height: AppSpacing.md),
+      _ManualOverrideCard(device: device),
+      const SizedBox(height: AppSpacing.md),
+      _DeviceHealthCard(device: device, uptimeInfo: uptimeInfo),
+      const SizedBox(height: AppSpacing.md),
+      _SecondaryBlock(device: device, accent: accent),
+      const SizedBox(height: AppSpacing.md),
+      _AuditHistorySection(device: device),
+    ];
+
+    final background = DeviceVisuals.detailImage(device);
+
+    // Màn chi tiết nằm trên navigator gốc (phủ cả sidebar) nên tự vẽ nền:
+    // ảnh của thiết bị, không có thì nền chung của app.
     return Scaffold(
-      backgroundColor: AppColors.auroraCanvasTop,
-      extendBodyBehindAppBar: true,
-      body: Stack(
+      backgroundColor: Colors.transparent,
+      body: AmbientBackground(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (background != null) _DeviceBackdrop(image: background),
+            SafeArea(
+              bottom: false,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 840) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.md,
+                        AppSpacing.lg,
+                        0,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: 11,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.lg,
+                              ),
+                              child: stage,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.lg),
+                          Expanded(
+                            flex: 9,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.xl,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: controls,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  final stageHeight = (constraints.maxHeight * 0.46).clamp(
+                    320.0,
+                    520.0,
+                  );
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.sm,
+                          AppSpacing.md,
+                          0,
+                        ),
+                        child: SizedBox(height: stageHeight, child: stage),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.md + 4,
+                            AppSpacing.md,
+                            AppSpacing.md + 4,
+                            AppSpacing.navClearance,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: controls,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Nền full-bleed theo từng loại thiết bị: ảnh được làm mờ + lớp sương
+/// để thẻ kính và chữ phía trên vẫn dễ đọc. Ảnh nguồn khá nhỏ (ngang,
+/// ≤ 736px) nên blur cũng che bớt vỡ hạt khi phóng to theo màn dọc.
+class _DeviceBackdrop extends StatelessWidget {
+  const _DeviceBackdrop({required this.image});
+
+  final String image;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final base = isDark ? AppColors.auroraCanvasTop : Colors.white;
+
+    return IgnorePointer(
+      child: Stack(
         fit: StackFit.expand,
         children: [
-          // Background: ảnh sản phẩm phóng lớn, canh lệch, Hero từ grid.
-          if (image != null)
-            Positioned.fill(
-              child: Hero(
-                tag: 'device-image-${device.id}',
-                child: Transform.scale(
-                  scale: 1.15,
-                  alignment: const Alignment(0.4, -0.3),
-                  child: Image.asset(
-                    image,
-                    fit: BoxFit.cover,
-                    alignment: const Alignment(0.4, -0.3),
-                    errorBuilder: (_, __, ___) =>
-                        const AmbientBackground(child: SizedBox.expand()),
-                  ),
-                ),
-              ),
-            )
-          else
-            const AmbientBackground(child: SizedBox.expand()),
-          // Glow màu toả theo trạng thái thiết bị.
-          IgnorePointer(
-            child: AnimatedContainer(
-              duration: GlassTokens.durationSlow,
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0.5, -0.4),
-                  radius: 1.1,
-                  colors: [
-                    accent.withValues(
-                      alpha: (device.type == DeviceType.lock || device.isOn)
-                          ? 0.28
-                          : 0.06,
-                    ),
-                    accent.withValues(alpha: 0),
-                  ],
-                ),
+          ColoredBox(
+            color: isDark
+                ? AppColors.auroraCanvasTop
+                : AppColors.auroraCanvasTopLight,
+          ),
+          ClipRect(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Image.asset(
+                image,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
           ),
-          // Scrim tối dần về đáy — vùng nội dung.
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
+                stops: const [0, 0.45, 1],
                 colors: [
-                  Colors.black.withValues(alpha: 0.35),
-                  Colors.black.withValues(alpha: 0.5),
-                  Colors.black.withValues(alpha: 0.92),
-                ],
-              ),
-            ),
-          ),
-          Theme(
-            data: _forcedDarkTheme(context),
-            child: SafeArea(
-              child: Column(
-                children: [
-                  GlassAppBar(
-                    transparent: true,
-                    title: device.name,
-                    subtitle: device.subtitle,
-                    onBack: () => context.pop(),
-                    actions: [
-                      GlassIconButton(
-                        icon: Icons.more_horiz_rounded,
-                        onTap: () =>
-                            _showDeviceMoreOptions(context, ref, device),
-                      ),
-                    ],
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.screen,
-                        AppSpacing.md,
-                        AppSpacing.screen,
-                        AppSpacing.lg,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Đẩy control xuống nửa dưới, nhường chỗ cho ảnh.
-                          SizedBox(
-                            height: MediaQuery.sizeOf(context).height * 0.16,
-                          ),
-                          _StatusBlock(
-                            device: device,
-                            accent: accent,
-                            onEditWattage: () =>
-                                _showEditWattageDialog(context, ref, device),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          _MainControls(device: device, accent: accent),
-                          const SizedBox(height: AppSpacing.md),
-                          _ManualOverrideCard(device: device),
-                          const SizedBox(height: AppSpacing.md),
-                          _DeviceHealthCard(
-                            device: device,
-                            uptimeInfo: uptimeInfo,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          _SecondaryBlock(device: device, accent: accent),
-                          const SizedBox(height: AppSpacing.md),
-                          _AuditHistorySection(device: device),
-                        ],
-                      ),
-                    ),
-                  ),
+                  base.withValues(alpha: isDark ? 0.35 : 0.15),
+                  base.withValues(alpha: isDark ? 0.5 : 0.3),
+                  base.withValues(alpha: isDark ? 0.7 : 0.55),
                 ],
               ),
             ),
@@ -216,9 +266,6 @@ class _DeviceDetailScaffold extends ConsumerWidget {
       ),
     );
   }
-
-  ThemeData _forcedDarkTheme(BuildContext context) =>
-      _darkOverlayTheme(context);
 }
 
 ThemeData _darkOverlayTheme(BuildContext context) {
@@ -957,7 +1004,7 @@ class _StatusBlock extends StatelessWidget {
       pills.addAll([
         GlassStatusPill(
           label: device.isOn ? l10n.deviceOn : l10n.deviceOff,
-          color: device.isOn ? AppColors.auroraMint : AppColors.auroraWarning,
+          color: device.isOn ? AppColors.auroraMint : AppColors.ink54,
         ),
         GlassStatusPill(
           icon: device.status == DeviceStatus.online
@@ -983,7 +1030,7 @@ class _StatusBlock extends StatelessWidget {
             icon: Icons.lock_clock_rounded,
             value: device.formattedOverrideTime,
             label: 'Khóa tay',
-            color: AppColors.auroraWarning,
+            color: AppColors.ink,
           ),
         if (device.healthPercent != null)
           GlassStatusPill(
@@ -1040,9 +1087,9 @@ class _MainControls extends ConsumerWidget {
         device: device,
         accent: accent,
       ),
-      DeviceType.tv => _TvControls(device: device, accent: accent),
       DeviceType.sensor ||
       DeviceType.camera => _SensorControls(device: device, accent: accent),
+      DeviceType.tv => TvRemotePanel(device: device),
     };
   }
 }
@@ -1079,7 +1126,7 @@ class _PowerButton extends ConsumerWidget {
               Icons.power_settings_new_rounded,
               color: device.isOn
                   ? Colors.white
-                  : Colors.white.withValues(alpha: 0.6),
+                  : AppColors.ink.withValues(alpha: 0.6),
               size: 28,
             ),
           ),
@@ -1140,11 +1187,12 @@ class _LightControlsState extends ConsumerState<_LightControls> {
               Expanded(
                 child: GlassSlider(
                   value: brightness,
-                  label: '${device.brightness ?? 0}%',
+                  labelBuilder: (value) => '${(value * 100).round()}%',
                   leadingIcon: Icons.brightness_low_rounded,
                   trailingIcon: Icons.brightness_high_rounded,
                   height: 64,
-                  onChanged: (value) {
+                  onChanged: (_) {},
+                  onChangeEnd: (value) {
                     ref
                         .read(devicesControllerProvider.notifier)
                         .updateDevice(
@@ -1292,6 +1340,7 @@ class _GateControlsState extends ConsumerState<_GateControls> {
     final disableClose = offline || isClosed || isMoving;
     final disableStop = offline || !isMoving;
     final targetName = device.apertureLabel;
+    final canStop = !device.isDoor;
 
     void sendGate(String action) {
       if (action == 'OPEN' && disableOpen) return;
@@ -1329,7 +1378,7 @@ class _GateControlsState extends ConsumerState<_GateControls> {
                           device.name,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: AppColors.ink,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -1403,17 +1452,19 @@ class _GateControlsState extends ConsumerState<_GateControls> {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: _GateActionButton(
-                      icon: Icons.stop_rounded,
-                      label: 'Dừng',
-                      active: isStopped,
-                      accent: AppColors.auroraWarning,
-                      enabled: !disableStop,
-                      onTap: () => sendGate('STOP'),
+                  if (canStop) ...[
+                    Expanded(
+                      child: _GateActionButton(
+                        icon: Icons.stop_rounded,
+                        label: 'Dừng',
+                        active: isStopped,
+                        accent: AppColors.auroraWarning,
+                        enabled: !disableStop,
+                        onTap: () => sendGate('STOP'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
+                    const SizedBox(width: AppSpacing.sm),
+                  ],
                   Expanded(
                     child: _GateActionButton(
                       icon: Icons.arrow_downward_rounded,
@@ -1433,19 +1484,19 @@ class _GateControlsState extends ConsumerState<_GateControls> {
           const SizedBox(height: AppSpacing.md),
           // Thanh trượt xác nhận thao tác mở / đóng / dừng an toàn
           SlideToConfirm(
-            label: isMoving
+            label: (isMoving && canStop)
                 ? 'Kéo để DỪNG $targetName'
                 : (isClosed
                       ? 'Kéo để MỞ $targetName'
                       : 'Kéo để ĐÓNG $targetName'),
-            icon: isMoving
+            icon: (isMoving && canStop)
                 ? Icons.stop_circle_outlined
                 : (isClosed ? Icons.lock_open_rounded : Icons.lock_rounded),
-            color: isMoving
+            color: (isMoving && canStop)
                 ? AppColors.auroraWarning
                 : (isClosed ? AppColors.orbTeal : AppColors.auroraMint),
             onConfirmed: () {
-              if (isMoving) {
+              if (isMoving && canStop) {
                 sendGate('STOP');
               } else if (isClosed) {
                 sendGate('OPEN');
@@ -1493,12 +1544,12 @@ class _GateActionButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: active
                 ? accent.withValues(alpha: 0.22)
-                : Colors.white.withValues(alpha: 0.06),
+                : AppColors.ink.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(
               color: active
                   ? accent.withValues(alpha: 0.8)
-                  : Colors.white.withValues(alpha: 0.12),
+                  : AppColors.ink.withValues(alpha: 0.12),
               width: active ? 1.5 : 1.0,
             ),
             boxShadow: active
@@ -1511,8 +1562,8 @@ class _GateActionButton extends StatelessWidget {
               Icon(
                 icon,
                 color: enabled
-                    ? (active ? accent : Colors.white.withValues(alpha: 0.85))
-                    : Colors.white.withValues(alpha: 0.3),
+                    ? (active ? accent : AppColors.ink.withValues(alpha: 0.85))
+                    : AppColors.ink.withValues(alpha: 0.3),
                 size: 26,
               ),
               const SizedBox(height: 6),
@@ -1523,9 +1574,9 @@ class _GateActionButton extends StatelessWidget {
                   fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                   color: enabled
                       ? (active
-                            ? Colors.white
-                            : Colors.white.withValues(alpha: 0.75))
-                      : Colors.white.withValues(alpha: 0.3),
+                            ? AppColors.ink
+                            : AppColors.ink.withValues(alpha: 0.75))
+                      : AppColors.ink.withValues(alpha: 0.3),
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1597,99 +1648,6 @@ class _FanControls extends ConsumerWidget {
   }
 }
 
-/// Remote TV theo iot-tv.http: nguồn, âm lượng, kênh, D-pad, phím hệ thống.
-class _TvControls extends ConsumerWidget {
-  const _TvControls({required this.device, required this.accent});
-
-  final Device device;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final offline = device.status == DeviceStatus.offline;
-
-    void press(String action) {
-      if (offline) return;
-      HapticFeedback.lightImpact();
-      ref
-          .read(devicesControllerProvider.notifier)
-          .updateDevice(device.id, DeviceCommand(customAction: action));
-    }
-
-    Widget key(IconData icon, String label, String action) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xs / 2),
-        child: _GateActionButton(
-          icon: icon,
-          label: label,
-          active: false,
-          accent: accent,
-          enabled: !offline,
-          onTap: () => press(action),
-        ),
-      ),
-    );
-
-    return GlassContainer(
-      radius: AppRadius.hero,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: _PowerButton(device: device, accent: accent),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              key(Icons.volume_down_rounded, 'Âm lượng -', 'VOL_DOWN'),
-              key(Icons.volume_off_rounded, 'Tắt tiếng', 'MUTE'),
-              key(Icons.volume_up_rounded, 'Âm lượng +', 'VOL_UP'),
-            ],
-          ),
-          Row(
-            children: [
-              key(Icons.keyboard_arrow_down_rounded, 'Kênh -', 'CH_DOWN'),
-              key(Icons.input_rounded, 'Nguồn vào', 'INPUT'),
-              key(Icons.keyboard_arrow_up_rounded, 'Kênh +', 'CH_UP'),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              const Spacer(),
-              key(Icons.arrow_drop_up_rounded, 'Lên', 'UP'),
-              const Spacer(),
-            ],
-          ),
-          Row(
-            children: [
-              key(Icons.arrow_left_rounded, 'Trái', 'LEFT'),
-              key(Icons.radio_button_checked_rounded, 'OK', 'OK'),
-              key(Icons.arrow_right_rounded, 'Phải', 'RIGHT'),
-            ],
-          ),
-          Row(
-            children: [
-              const Spacer(),
-              key(Icons.arrow_drop_down_rounded, 'Xuống', 'DOWN'),
-              const Spacer(),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              key(Icons.arrow_back_rounded, 'Quay lại', 'BACK'),
-              key(Icons.home_rounded, 'Home', 'HOME'),
-              key(Icons.menu_rounded, 'Menu', 'MENU'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _SpeakerControls extends ConsumerWidget {
   const _SpeakerControls({required this.device, required this.accent});
 
@@ -1715,10 +1673,12 @@ class _SpeakerControls extends ConsumerWidget {
                 child: GlassSlider(
                   value: volume,
                   height: 64,
-                  label: '${l10n.volume} ${(volume * 100).round()}%',
+                  labelBuilder: (value) =>
+                      '${l10n.volume} ${(value * 100).round()}%',
                   leadingIcon: Icons.volume_down_rounded,
                   trailingIcon: Icons.volume_up_rounded,
-                  onChanged: (value) {
+                  onChanged: (_) {},
+                  onChangeEnd: (value) {
                     ref
                         .read(devicesControllerProvider.notifier)
                         .updateDevice(
@@ -1765,7 +1725,7 @@ class _WaterPumpControls extends ConsumerWidget {
                       device.name,
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: AppColors.ink,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -1776,7 +1736,7 @@ class _WaterPumpControls extends ConsumerWidget {
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: device.isOn
                             ? AppColors.auroraMint
-                            : Colors.white.withValues(alpha: 0.6),
+                            : AppColors.ink.withValues(alpha: 0.6),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -1793,7 +1753,7 @@ class _WaterPumpControls extends ConsumerWidget {
               vertical: AppSpacing.sm,
             ),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
+              color: AppColors.ink.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Row(
@@ -1802,7 +1762,7 @@ class _WaterPumpControls extends ConsumerWidget {
                   Icons.water_drop_rounded,
                   color: device.isOn
                       ? accent
-                      : Colors.white.withValues(alpha: 0.4),
+                      : AppColors.ink.withValues(alpha: 0.4),
                   size: 22,
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -1812,7 +1772,7 @@ class _WaterPumpControls extends ConsumerWidget {
                         ? (device.subtitle ?? 'Máy bơm đang hoạt động')
                         : 'Máy bơm đang tắt',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.8),
+                      color: AppColors.ink.withValues(alpha: 0.8),
                     ),
                   ),
                 ),
@@ -1876,7 +1836,7 @@ class _SensorControls extends StatelessWidget {
                 Text(
                   device.subtitle ?? '',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: AppColors.ink.withValues(alpha: 0.6),
                   ),
                 ),
               ],
@@ -1900,7 +1860,7 @@ class _SecondaryBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (device.isGate) {
-      return const _GateInfoCard();
+      return _GateInfoCard(canStop: !device.isDoor);
     }
     return switch (device.type) {
       DeviceType.light || DeviceType.ledRgb => _WeeklySchedule(accent: accent),
@@ -1911,7 +1871,9 @@ class _SecondaryBlock extends StatelessWidget {
 }
 
 class _GateInfoCard extends StatelessWidget {
-  const _GateInfoCard();
+  const _GateInfoCard({required this.canStop});
+
+  final bool canStop;
 
   @override
   Widget build(BuildContext context) {
@@ -1934,7 +1896,7 @@ class _GateInfoCard extends StatelessWidget {
                 'Hướng dẫn điều khiển cổng',
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: Colors.white,
+                  color: AppColors.ink,
                 ),
               ),
             ],
@@ -1942,10 +1904,10 @@ class _GateInfoCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             '• Mở cổng: Kích hoạt động cơ trượt mở cổng cho đến khi chạm công tắc giới hạn.\n'
-            '• Đóng cổng: Kích hoạt động cơ trượt đóng cổng an toàn.\n'
-            '• Dừng: Dừng ngay chuyển động của cổng tại vị trí hiện tại.',
+            '• Đóng cổng: Kích hoạt động cơ trượt đóng cổng an toàn.'
+            '${canStop ? '\n• Dừng: Dừng ngay chuyển động của cổng tại vị trí hiện tại.' : ''}',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.7),
+              color: AppColors.ink.withValues(alpha: 0.7),
               height: 1.5,
             ),
           ),
@@ -1984,7 +1946,7 @@ class _WeeklyScheduleState extends State<_WeeklySchedule> {
           Text(
             l10n.schedule.toUpperCase(),
             style: theme.textTheme.labelSmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.ink.withValues(alpha: 0.55),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -1992,7 +1954,7 @@ class _WeeklyScheduleState extends State<_WeeklySchedule> {
             if (i > 0)
               Divider(
                 height: AppSpacing.md,
-                color: Colors.white.withValues(alpha: 0.08),
+                color: AppColors.ink.withValues(alpha: 0.08),
               ),
             Row(
               children: [
@@ -2013,7 +1975,7 @@ class _WeeklyScheduleState extends State<_WeeklySchedule> {
                         l10n.scheduleOnTime,
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontSize: 10,
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: AppColors.ink.withValues(alpha: 0.45),
                         ),
                       ),
                       Text(
@@ -2031,7 +1993,7 @@ class _WeeklyScheduleState extends State<_WeeklySchedule> {
                         l10n.scheduleOffTime,
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontSize: 10,
-                          color: Colors.white.withValues(alpha: 0.45),
+                          color: AppColors.ink.withValues(alpha: 0.45),
                         ),
                       ),
                       Text('22:00', style: theme.textTheme.labelMedium),
@@ -2077,7 +2039,7 @@ class _LockHistory extends StatelessWidget {
               Text(
                 l10n.lockHistory.toUpperCase(),
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.55),
+                  color: AppColors.ink.withValues(alpha: 0.55),
                 ),
               ),
               Text(
@@ -2093,14 +2055,14 @@ class _LockHistory extends StatelessWidget {
             if (index > 0)
               Divider(
                 height: AppSpacing.md,
-                color: Colors.white.withValues(alpha: 0.08),
+                color: AppColors.ink.withValues(alpha: 0.08),
               ),
             Row(
               children: [
                 Icon(
                   entry.$3,
                   size: 20,
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: AppColors.ink.withValues(alpha: 0.6),
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
@@ -2109,7 +2071,7 @@ class _LockHistory extends StatelessWidget {
                 Text(
                   entry.$1,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: AppColors.ink.withValues(alpha: 0.5),
                   ),
                 ),
               ],
@@ -2141,7 +2103,7 @@ class _EnergyHistory extends StatelessWidget {
           Text(
             l10n.usageHistory.toUpperCase(),
             style: theme.textTheme.labelSmall?.copyWith(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: AppColors.ink.withValues(alpha: 0.55),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -2193,9 +2155,6 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
     final theme = Theme.of(context);
     final device = widget.device;
     final isOverride = device.isOverrideActive;
-    final statusTint = isOverride
-        ? AppColors.auroraWarning
-        : AppColors.auroraMint;
 
     return GlassContainer(
       radius: AppRadius.card,
@@ -2212,12 +2171,12 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
                     Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: AppColors.auroraWarning.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+                        color: AppColors.ink.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                       child: const Icon(
                         Icons.lock_clock_rounded,
-                        color: AppColors.auroraWarning,
+                        color: AppColors.ink,
                         size: 18,
                       ),
                     ),
@@ -2242,30 +2201,23 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
                   vertical: AppSpacing.xs,
                 ),
                 decoration: BoxDecoration(
-                  color: statusTint.withValues(alpha: 0.14),
-                  border: Border.all(color: statusTint.withValues(alpha: 0.45)),
+                  color: (isOverride ? AppColors.ink : AppColors.auroraMint)
+                      .withValues(alpha: 0.08),
+                  border: Border.all(
+                    color: (isOverride ? AppColors.ink : AppColors.auroraMint)
+                        .withValues(alpha: 0.3),
+                  ),
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isOverride
-                          ? Icons.lock_clock_rounded
-                          : Icons.auto_awesome_rounded,
-                      size: 13,
-                      color: statusTint,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      isOverride ? device.formattedOverrideTime : 'Tự động AI',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: statusTint,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  isOverride
+                      ? '🔒 ${device.formattedOverrideTime}'
+                      : '🟢 Tự động AI',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: isOverride ? AppColors.ink : AppColors.auroraMint,
+                  ),
                 ),
               ),
             ],
@@ -2276,8 +2228,8 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
                 ? 'Thiết bị đang được ưu tiên điều khiển tay. Mọi kịch bản tự động hóa AI sẽ bị khóa đến khi hết đếm lùi.'
                 : 'Bật chế độ khóa thủ công để giữ nguyên trạng thái hiện tại và ngăn kịch bản AI tự ý thay đổi.',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.onDarkMuted,
-              height: 1.4,
+              color: AppColors.ink.withValues(alpha: 0.65),
+              height: 1.35,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -2319,11 +2271,10 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
-                      backgroundColor: AppColors.auroraWarning,
-                      foregroundColor: AppColors.auroraCanvasTop,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.ink,
+                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
@@ -2354,11 +2305,10 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
                 ),
               ] else ...[
                 Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
-                      backgroundColor: AppColors.auroraWarning,
-                      foregroundColor: AppColors.auroraCanvasTop,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.ink,
+                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
@@ -2632,7 +2582,7 @@ class _DeviceHealthCard extends StatelessWidget {
               Text(
                 'Tuổi thọ cơ học relay:',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.onDarkMuted,
+                  color: AppColors.ink.withValues(alpha: 0.65),
                 ),
               ),
               Text(
@@ -2640,7 +2590,7 @@ class _DeviceHealthCard extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.onDark,
+                  color: AppColors.ink,
                 ),
               ),
             ],
@@ -2651,7 +2601,7 @@ class _DeviceHealthCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: (healthPercent / 100).clamp(0.0, 1.0),
               minHeight: 8,
-              backgroundColor: AppColors.onDark.withValues(alpha: 0.08),
+              backgroundColor: AppColors.ink.withValues(alpha: 0.08),
               valueColor: AlwaysStoppedAnimation<Color>(healthColor),
             ),
           ),
@@ -2664,7 +2614,7 @@ class _DeviceHealthCard extends StatelessWidget {
               Text(
                 'Độ sẵn sàng (Uptime 7 ngày):',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.onDarkMuted,
+                  color: AppColors.ink.withValues(alpha: 0.65),
                 ),
               ),
               Row(
@@ -3041,7 +2991,7 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                 child: Text(
                   'Chưa có lịch sử hoạt động',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.onDarkMuted,
+                    color: AppColors.ink54,
                   ),
                 ),
               ),
@@ -3122,7 +3072,7 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                                 style: const TextStyle(
                                   fontSize: 11,
                                   fontFamily: 'monospace',
-                                  color: AppColors.onDarkMuted,
+                                  color: AppColors.ink70,
                                 ),
                               ),
                               const SizedBox(width: AppSpacing.sm),
@@ -3168,18 +3118,14 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                                   vertical: 1,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.onDark.withValues(
-                                    alpha: 0.1,
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.sm,
-                                  ),
+                                  color: AppColors.ink10,
+                                  borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
                                   prevStr,
                                   style: const TextStyle(
                                     fontSize: 11,
-                                    color: AppColors.onDarkMuted,
+                                    color: AppColors.ink70,
                                   ),
                                 ),
                               ),
@@ -3188,7 +3134,7 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                                 child: Icon(
                                   Icons.arrow_forward_rounded,
                                   size: 12,
-                                  color: AppColors.onDarkFaint,
+                                  color: AppColors.ink38,
                                 ),
                               ),
                               Container(

@@ -10,7 +10,14 @@ import '../../core/widgets/glass/glass_bottom_nav.dart';
 import '../../features/camera/data/camera_providers.dart';
 import '../../features/camera/presentation/widgets/emergency_sos_dialog.dart';
 import '../localization/l10n_extensions.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 
+/// Khung chính sau đăng nhập.
+///
+/// - Tablet (≥ [AppSpacing.tabletBreakpoint]): rail pill dọc bên trái,
+///   nội dung chiếm phần còn lại.
+/// - Điện thoại: pill nav nổi phía dưới như ảnh mẫu.
 class ShellScaffold extends ConsumerStatefulWidget {
   const ShellScaffold({required this.navigationShell, super.key});
 
@@ -24,9 +31,18 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
   BuildContext? _sosDialogContext;
   bool _isSosDialogShowing = false;
 
+  void _onTap(int index) {
+    widget.navigationShell.goBranch(
+      index,
+      initialLocation: index == widget.navigationShell.currentIndex,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final isTablet =
+        MediaQuery.sizeOf(context).width >= AppSpacing.tabletBreakpoint;
 
     ref.listen<ActiveFallState>(activeFallControllerProvider, (prev, next) {
       if (next.hasActiveAlert && !_isSosDialogShowing) {
@@ -77,6 +93,11 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
         label: l10n.rooms,
       ),
       GlassNavItem(
+        icon: LucideIcons.cctv,
+        activeIcon: LucideIcons.cctv,
+        label: l10n.camera,
+      ),
+      GlassNavItem(
         icon: LucideIcons.layers,
         activeIcon: LucideIcons.layers,
         label: l10n.scenes,
@@ -93,6 +114,28 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
       ),
     ];
 
+    if (isTablet) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        // Không co cả khung (kể cả rail) khi bật bàn phím — từng màn con tự
+        // nhường chỗ cho bàn phím bằng Scaffold riêng của nó.
+        resizeToAvoidBottomInset: false,
+        body: AmbientBackground(
+          child: Row(
+            children: [
+              GlassNavRail(
+                items: items,
+                currentIndex: widget.navigationShell.currentIndex,
+                onTap: _onTap,
+                header: const _BrandMark(),
+              ),
+              Expanded(child: widget.navigationShell),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       extendBody: true,
       backgroundColor: Colors.transparent,
@@ -100,13 +143,37 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
       bottomNavigationBar: GlassBottomNav(
         items: items,
         currentIndex: widget.navigationShell.currentIndex,
-        onTap: (index) {
-          widget.navigationShell.goBranch(
-            index,
-            initialLocation: index == widget.navigationShell.currentIndex,
-          );
-        },
+        onTap: _onTap,
       ),
+    );
+  }
+}
+
+/// Logo tròn cam ở đầu rail.
+class _BrandMark extends StatelessWidget {
+  const _BrandMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primaryContainer, AppColors.primary],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.35),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: const Icon(Icons.blur_on_rounded, color: Colors.white, size: 26),
     );
   }
 }

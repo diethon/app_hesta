@@ -5,7 +5,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/glass_tokens.dart';
 
-/// Toggle kiểu Apple trong ngôn ngữ kính; ON = mint + glow, có haptic.
+/// Toggle kiểu Apple trong ngôn ngữ kính; ON = cam accent + glow, có haptic.
 class GlassToggle extends StatelessWidget {
   const GlassToggle({
     required this.value,
@@ -23,10 +23,10 @@ class GlassToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final onColor = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
+    final onColor = AppColors.primary;
     final offColor = isDark
         ? Colors.white.withValues(alpha: 0.18)
-        : Colors.black.withValues(alpha: 0.14);
+        : AppColors.ink.withValues(alpha: 0.12);
     final disabled = onChanged == null;
 
     return Semantics(
@@ -64,6 +64,13 @@ class GlassToggle extends StatelessWidget {
                 decoration: const BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x26000000),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
                 ),
               ),
             ),

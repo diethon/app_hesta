@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,10 +14,62 @@ import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/glass_tokens.dart';
 import '../../../core/widgets/glass/glass.dart';
+import '../../camera_ai/data/perception_client.dart';
+import '../../camera_ai/domain/perception_models.dart';
+import '../../camera_ai/presentation/ai_common.dart';
+import '../../camera_ai/presentation/camera_ai_actions.dart';
+import '../../camera_ai/presentation/mjpeg_view.dart';
 import '../data/camera_providers.dart';
 import '../domain/fall_incident.dart';
-import 'widgets/mjpeg_live_player.dart';
 
+/// Camera đang xem trên trang Camera (giữ khi chuyển tab).
+final selectedCameraKeyProvider = StateProvider<String>((ref) => 'living_room');
+
+/// Sự kiện gần đây của các camera AI: báo cáo giám sát con + xe ra vào garage.
+final cameraEventsProvider = FutureProvider.autoDispose<List<_CameraEvent>>((
+  ref,
+) async {
+  final client = ref.watch(perceptionClientProvider);
+  final results = await Future.wait([
+    client.monitorAlerts(limit: 10).catchError((_) => <MonitorAlert>[]),
+    client.garage().then((g) => g.events).catchError((_) => <PlateEvent>[]),
+  ]);
+  final events = <_CameraEvent>[
+    for (final a in results[0] as List<MonitorAlert>)
+      _CameraEvent(
+        title: a.isComputer ? 'Ngồi máy tính quá giờ' : 'Xem TV quá giờ',
+        location: 'Camera giám sát',
+        time: a.time,
+        icon: a.isComputer ? Icons.computer_rounded : Icons.tv_rounded,
+        color: AppColors.auroraError,
+        highlighted: true,
+        cameraKey: 'tv_room',
+      ),
+    for (final e in results[1] as List<PlateEvent>)
+      _CameraEvent(
+        title: switch (e.verdict) {
+          PlateVerdict.opened => 'Xe ${e.display} vào — đã mở cửa',
+          PlateVerdict.allowed => 'Xe ${e.display} được phép',
+          PlateVerdict.spoof => 'Nghi giả mạo biển ${e.display}',
+          PlateVerdict.unknown => 'Xe lạ ${e.display}',
+        },
+        location: 'Camera Garage${e.owner.isNotEmpty ? ' · ${e.owner}' : ''}',
+        time: e.time,
+        icon: Icons.directions_car_rounded,
+        color: e.verdict == PlateVerdict.opened
+            ? AppColors.auroraMint
+            : (e.verdict == PlateVerdict.allowed
+                  ? AppColors.orbAzure
+                  : AppColors.auroraWarning),
+        highlighted: e.verdict == PlateVerdict.spoof,
+        cameraKey: 'garage',
+      ),
+  ]..sort((a, b) => (b.time ?? DateTime(0)).compareTo(a.time ?? DateTime(0)));
+  return events.take(8).toList();
+});
+
+/// Trang Camera: hình camera chạy ngay trong app (luồng MJPEG từ perception service). Bấm một camera bên
+/// dưới để xem và chạy AI tương ứng (cử chỉ, biển số, giờ học, khuôn mặt, giám sát con).
 class CameraScreen extends ConsumerStatefulWidget {
   const CameraScreen({super.key});
 
@@ -26,68 +79,19 @@ class CameraScreen extends ConsumerStatefulWidget {
 
 class _CameraScreenState extends ConsumerState<CameraScreen>
     with SingleTickerProviderStateMixin {
-  int _selectedFeed = 0;
-  bool _isRecording = false;
-  bool _isMicOn = false;
-  bool _isLightOn = false;
-  int _streamReloadSignal = 0;
   late final AnimationController _pulseCtrl;
   late final ActiveFallController _fallController;
+  Timer? _refresh;
+  int _tick = 0;
 
-  static const _feeds = [
-    _CameraFeed(
-      name: 'Front Door',
-      imageUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuBhGLV6cphkaQJHWf_HXbzqowJHIhwkmgFhCpkgPNrxjaDa3hXt-GQceSvX2m5BqrWF-oOCA7PTPwi0UQe0nzfQxGnzdjdIiE-FAbjwkp6o3HNcqqIt1xf0uTQLOlKjenil77Ie6wE5eQd-tTaU0Mjz_aCL3LlCXIzVVp7c93TKQCFfKdE8zMDUQRHDngAWwRbD1n-L5tNGvqx0JFuVWyQYypuColXYzPoIVXrDFgIQxhgfDf7g361jl9zxHVLhbAmyiwYVUFkkOMo',
-    ),
-    _CameraFeed(
-      name: 'Patio',
-      imageUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuCQ1_x1G4HbAl31FfgYxdVQPILGDemUvcGgOW59UW61He4TmbKlIRO-Mg3IP_BFU1TUOOpxF0Uer-XMjtPTSBVVTfyvmfsv3kTl25loH_RLGKDrJDMrxHaobJSQAFCp0CDYLcGXO4bjxJAJ_aFV5kmbcY9mg-082SAkC5cEqEleYI7GjtElFEmm_XzF-0RYKk465ateON5AZF1teI1iVWR1rzL7s2jJEE_iKEi2pEmzosH1Fvw6nUiq_e4nTwNuq7qQgSlpbuzaMNc',
-    ),
-    _CameraFeed(
-      name: 'Driveway',
-      imageUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuDsz1-oW2GPeI1nHd1El3NfLlycXWA4YhdQn6iiTVp1IOxjeaQJbf1WQSQfP26R8dV-wBR8IKI7JZFEgpS0aw2_JwRyMf9BFGX-kVB3VhG_wAYkVV9E5luVWgqrZWidGhOeRYtKEpitHk3YJA8E-BAIkXCLLju73qN6-8ny32XVecuOMgqMrrAhKPD4lYXAbiEvUoTOVrgzTeBaFS9Zh-UuxdoYZY39J9wWOYr_FkKN7atPVTIXYpSnsEK8c_Dj_hvleLQpGWyK95E',
-    ),
-    _CameraFeed(
-      name: 'Kitchen',
-      imageUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuCGT7VC2HBdfPfgW8zLvmWOEp_q3uTQctuNQf3LcuzgaYs3TrLUNk1x6HZAaDbWdPkKs-YDE8aLelpp1y1f1DRv0tz1ejnyvh8v5WZIr8CA7S5TA5_DT4ZV1Wz7m4JuEACklSZM9O4yOKVv_Z6xToe7GgXXJ8hLuVaepF_I_JroTuVXOhzceX5NbmSUqGX_wcGSPWb160RF0sW2LAm1xPAEqm6x1rHTmXlzmiLYo9y3t66NNg7NFe3MUci9sTsYQlyQqMs717KfMrM',
-    ),
-  ];
+  /// Tỉ lệ khung hình của camera đang xem (đổi theo camera: 640x480, 848x480...).
+  double _aspect = 16 / 9;
 
-  static const _historyEvents = [
-    _HistoryEvent(
-      title: 'Package Delivery',
-      location: 'Front Door',
-      time: '10:42',
-      imageUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuAJmjg6uhhnkWi0nXsD-3c-Bn9-I2MueacHSVGbz5MoRJ85DdfKyOiX6IvyVvtTKdJZboKQsFqKil2plRUCqMzFkyIUgG-ZpyxKEeoxcgdEVnJVjYHyo5HSxoTPLGz-3RoX3utWjyUiU19VBaXw_e3VXFXsBKGa7QWDKfV-CRBet2mFHILnAWvGe-peP_jo4U_uD9PGpIdo9zFybotne70gJSUeNV4WD8AAVk7ZGC7K9ay-iQWAwDGRdoJNty1PZ1Ag-uJGrRV-siU',
-    ),
-    _HistoryEvent(
-      title: 'Vehicle Detected',
-      location: 'Driveway',
-      time: '09:15',
-      imageUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuBVyJi4El7zDUE13_gjG1D6ceBYSYG8hyl4ttIlqECfzWbHlns6zlkJnw5s3yF8pfF9lGOzia1eA97NR20G9dfAuDvvS_bURe0ylZ-cdSuZO9KVs_rQE3kBtzb8RnbJNQsTtBBwqv5rXR4o2WkAu37NabnyH4o3_XbVfKerEZAXqtxBX5nIuTsS38nLRsLbxkdkumN8ES6AcMod-ExGmA-yEec8y6tuaNUOBYFRs7v49pDdPhNsju07CtGkW8m7lhyjr2_vthZ74N8',
-      highlighted: true,
-    ),
-    _HistoryEvent(
-      title: 'Pet Movement',
-      location: 'Patio',
-      time: '03:22',
-      imageUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuBK0bX2moALZ8Ls8ByJx5N-yWA3N8xBwc7Qny2QXfFYJPfnDQrbcMPhzeiYiM6rREkey3z3HmB_NZ-vX91lgPhNYIgG4v2W4rZQzycGDGeAAoZlZKuzoADCPNCgieJ0prxa8yqnxyjMzQXbwALzGZZg_A58R5Q1I6hIWBoVuN1DbbkhGQvDz58tnVBsn8DyeQ__h1MlPP8mMIhcV-AiI404NRXrue48e7DWdp-WAgOshKB2VuluVwkOPzKMzyVVUs3AMD4Va2c0TVc',
-    ),
-    _HistoryEvent(
-      title: 'General Activity',
-      location: 'Kitchen',
-      time: 'Yesterday',
-      imageUrl:
-          'https://lh3.googleusercontent.com/aida-public/AB6AXuDyqO20ARNsS-gSeO_Fodyq_lSuGRzGXx9y9L7IlQiJY7gPAUy8RSpeJJgBd_Vru2pcUNEtzs833gT4uv9WoUf_sdIB87-6swwUiz_M50c9zmj7-_oQMJYC9OPu-GJhn2S6oqQyPTbgo9ef4JFKD3QVWgfh3snsCzJ13LGldaFXQstWJHSUFz219y4mw198nMV7nXkEvUWnaoIJ0GISqLnw5TK9lNLeDiDwGjiEnIaDbKB7GsBQFGouinshkE5TWwyVGT1_m2qM2Eo',
-    ),
-  ];
+  /// Camera vừa bấm chạy AI, còn chờ tải model (hiệu ứng loading).
+  final _starting = <String>{};
+
+  bool _isLoading(AiCamera? cam) =>
+      cam != null && (_starting.contains(cam.key) || cam.loading);
 
   @override
   void initState() {
@@ -101,31 +105,224 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       _fallController.startAiHudPolling();
       unawaited(_fallController.loadDemoVideos());
     });
+    _refresh = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      _tick++;
+      final cams = ref.read(aiCamerasProvider).valueOrNull?.cameras ?? [];
+      // Đang tải model -> cập nhật mỗi giây; bình thường mỗi 3 giây.
+      if (_starting.isNotEmpty ||
+          cams.any((c) => c.loading) ||
+          _tick % 3 == 0) {
+        ref.invalidate(aiCamerasProvider);
+      }
+      if (_tick % 12 == 0) ref.invalidate(cameraEventsProvider);
+    });
   }
 
   @override
   void dispose() {
+    _refresh?.cancel();
     _fallController.stopAiHudPolling();
     _pulseCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _snapshot(AiCamera? cam) async {
+    final key = ref.read(selectedCameraKeyProvider);
+    unawaited(HapticFeedback.mediumImpact());
+    try {
+      final bytes = await ref.read(perceptionClientProvider).snapshot(key);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.memory(bytes, fit: BoxFit.contain),
+              ListTile(
+                title: Text(cam?.name ?? 'Ảnh chụp'),
+                subtitle: Text(
+                  DateFormat('HH:mm:ss • dd/MM').format(DateTime.now()),
+                ),
+                trailing: TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Đóng'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } on PerceptionException catch (e) {
+      if (mounted) aiToast(context, e.message);
+    }
+  }
+
+  /// Bấm một camera: xem camera đó và chạy AI; hiện loading tới khi AI tải xong model (có khung hình đầu).
+  Future<void> _runAi(AiCamera cam, List<AiCamera> all) async {
+    ref.read(selectedCameraKeyProvider.notifier).state = cam.key;
+    if (cam.running || _starting.contains(cam.key)) return;
+    setState(() => _starting.add(cam.key));
+    final ok = await startAiCamera(context, ref, cam, all);
+    if (ok) {
+      final client = ref.read(perceptionClientProvider);
+      final deadline = DateTime.now().add(const Duration(seconds: 90));
+      while (mounted && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        try {
+          final status = await client.camera(cam.key, log: 0);
+          if (status.ready) break;
+          if (!status.running) {
+            if (mounted) {
+              aiToast(
+                context,
+                'Không bật được ${cam.name}'
+                '${status.lastExitCode != null ? ' (mã ${status.lastExitCode})' : ''} — xem Nhật ký',
+              );
+            }
+            break;
+          }
+        } on PerceptionException {
+          // mạng chập chờn: thử lại vòng sau
+        }
+      }
+    }
+    if (!mounted) return;
+    setState(() => _starting.remove(cam.key));
+    ref.invalidate(aiCamerasProvider);
+  }
+
+  /// Tablet: khung camera đúng tỉ lệ ảnh (không viền đen) + cột camera AI bên phải cao bằng khung.
+  /// Điện thoại: khung camera trên, dãy camera AI cuộn ngang bên dưới.
+  Widget _feedAndCameras({
+    required AsyncValue<AiCameraList> camerasAsync,
+    required List<AiCamera> cameras,
+    required AiCamera? selected,
+    required String selectedKey,
+    required String streamUrl,
+  }) {
+    final feed = _MainFeedPlayer(
+      name: selected?.name ?? 'Camera',
+      streamUrl: streamUrl,
+      aiRunning: selected?.running ?? false,
+      loading: _isLoading(selected),
+      purpose: selected?.purpose,
+      pulseAnimation: _pulseCtrl,
+      onFrameSize: (size) {
+        final aspect = size.width / size.height;
+        if ((aspect - _aspect).abs() > 0.01 && mounted) {
+          setState(() => _aspect = aspect);
+        }
+      },
+    );
+
+    Widget tile(AiCamera cam, {required bool compact}) => _AiCameraTile(
+      camera: cam,
+      selected: cam.key == selectedKey,
+      loading: _isLoading(cam),
+      compact: compact,
+      onTap: () => _runAi(cam, cameras),
+    );
+
+    Widget status(Widget whenReady) {
+      if (camerasAsync.hasError && cameras.isEmpty) {
+        return _ServerOffline(
+          message: camerasAsync.error.toString(),
+          onRetry: () => ref.invalidate(aiCamerasProvider),
+        );
+      }
+      if (cameras.isEmpty) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return whenReady;
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 720) {
+          const side = 250.0;
+          final maxHeight = MediaQuery.sizeOf(context).height * 0.64;
+          final feedWidth = math.min(
+            maxHeight * _aspect,
+            constraints.maxWidth - side - AppSpacing.md,
+          );
+          final feedHeight = feedWidth / _aspect;
+          return AnimatedSize(
+            duration: GlassTokens.durationMed,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              height: feedHeight,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: feedWidth, child: feed),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: status(
+                      Column(
+                        children: [
+                          for (var i = 0; i < cameras.length; i++) ...[
+                            if (i > 0) const SizedBox(height: AppSpacing.sm),
+                            Expanded(child: tile(cameras[i], compact: true)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            AspectRatio(aspectRatio: _aspect, child: feed),
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              height: 96,
+              child: status(
+                ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  itemCount: cameras.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(width: AppSpacing.sm),
+                  itemBuilder: (context, index) =>
+                      tile(cameras[index], compact: false),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final feed = _feeds[_selectedFeed];
     final fallState = ref.watch(activeFallControllerProvider);
-    final liveStreamUrl = _selectedFeed == 0
-        ? _fallController.videoFeedUrl
-        : '';
+    final camerasAsync = ref.watch(aiCamerasProvider);
+    final cameras = camerasAsync.valueOrNull?.cameras ?? const <AiCamera>[];
+    final selectedKey = ref.watch(selectedCameraKeyProvider);
+    AiCamera? selected;
+    for (final c in cameras) {
+      if (c.key == selectedKey) selected = c;
+    }
+    final streamUrl = ref
+        .watch(perceptionClientProvider)
+        .streamUrl(selectedKey);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            pinned: true,
+            pinned: false,
             elevation: 0,
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
@@ -133,8 +330,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
             toolbarHeight: 68,
             flexibleSpace: GlassAppBar(
               title: l10n.camera,
-              onBack: () => Navigator.of(context).maybePop(),
+              subtitle: 'Hesta AI',
               actions: [
+                GlassIconButton(
+                  icon: Icons.dns_rounded,
+                  tooltip: 'Máy chủ camera AI',
+                  onTap: () => showServerUrlDialog(context, ref),
+                ),
                 GlassIconButton(
                   icon: Icons.notifications_outlined,
                   tooltip: l10n.notifications,
@@ -152,36 +354,85 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
             ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                _MainFeedPlayer(
-                  feed: feed,
-                  pulseAnimation: _pulseCtrl,
-                  isRecording: _isRecording,
-                  streamUrl: liveStreamUrl,
-                  reloadSignal: _streamReloadSignal,
+                _feedAndCameras(
+                  camerasAsync: camerasAsync,
+                  cameras: cameras,
+                  selected: selected,
+                  selectedKey: selectedKey,
+                  streamUrl: streamUrl,
                 ),
                 const SizedBox(height: AppSpacing.md),
-
-                // Hàng thumbnail chuyển camera.
-                SizedBox(
-                  height: 72,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    itemCount: _feeds.length,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(width: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      return _FeedThumbnail(
-                        feed: _feeds[index],
-                        selected: index == _selectedFeed,
-                        onTap: () => setState(() => _selectedFeed = index),
-                      );
-                    },
+                if (selected != null) ...[
+                  _AiPanel(
+                    camera: selected,
+                    loading: _isLoading(selected),
+                    onStart: () => _runAi(selected!, cameras),
                   ),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+
+                // Cụm nút điều khiển kính.
+                Row(
+                  children: [
+                    Expanded(
+                      child: _CameraAction(
+                        icon: Icons.photo_camera_outlined,
+                        label: l10n.snapshot,
+                        onTap: () => _snapshot(selected),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _CameraAction(
+                        icon: Icons.fullscreen_rounded,
+                        label: 'Toàn màn hình',
+                        onTap: () => _openFullscreen(
+                          context,
+                          streamUrl,
+                          selected?.name ?? 'Camera',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _CameraAction(
+                        icon: Icons.face_rounded,
+                        label: 'Khuôn mặt',
+                        onTap: () => context.push('/camera/faces'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _CameraAction(
+                        icon: Icons.stop_circle_outlined,
+                        label: 'Dừng tất cả',
+                        activeColor: AppColors.auroraError,
+                        active: cameras.any((c) => c.running),
+                        onTap: () async {
+                          final ok = await aiConfirm(
+                            context,
+                            title: 'Dừng tất cả AI?',
+                            message:
+                                'Các camera đang chạy AI sẽ dừng nhận diện '
+                                '(vẫn xem được hình trực tiếp).',
+                            confirmLabel: 'Dừng tất cả',
+                            destructive: true,
+                          );
+                          if (!ok || !context.mounted) return;
+                          await aiRun(
+                            context,
+                            () => ref.read(perceptionClientProvider).stopAll(),
+                            success: 'Đã dừng tất cả AI',
+                          );
+                          ref.invalidate(aiCamerasProvider);
+                        },
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.md),
 
-                // AI Vision HUD & Demo Trigger
+                // AI phát hiện té ngã (YOLOv8-Pose).
                 _AiVisionHud(
                   aiStatus: fallState.aiStatus,
                   demoVideos: fallState.demoVideos,
@@ -191,10 +442,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                     if (!context.mounted) {
                       return;
                     }
-                    setState(() {
-                      _selectedFeed = 0;
-                      _streamReloadSignal++;
-                    });
                     if (!ok) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -211,83 +458,48 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
-                // Cụm nút điều khiển kính.
-                Row(
-                  children: [
-                    Expanded(
-                      child: _CameraAction(
-                        icon: Icons.photo_camera_outlined,
-                        label: l10n.snapshot,
-                        onTap: () => HapticFeedback.mediumImpact(),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: _CameraAction(
-                        icon: _isRecording
-                            ? Icons.stop_circle_outlined
-                            : Icons.fiber_manual_record_rounded,
-                        label: l10n.record,
-                        active: _isRecording,
-                        activeColor: AppColors.auroraError,
-                        onTap: () =>
-                            setState(() => _isRecording = !_isRecording),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: _CameraAction(
-                        icon: _isMicOn
-                            ? Icons.mic_rounded
-                            : Icons.mic_none_rounded,
-                        label: l10n.talk,
-                        active: _isMicOn,
-                        onTap: () => setState(() => _isMicOn = !_isMicOn),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: _CameraAction(
-                        icon: _isLightOn
-                            ? Icons.flashlight_on_rounded
-                            : Icons.flashlight_off_rounded,
-                        label: l10n.spotlight,
-                        active: _isLightOn,
-                        activeColor: AppColors.auroraWarning,
-                        onTap: () => setState(() => _isLightOn = !_isLightOn),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-
                 // Timeline sự kiện.
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      l10n.cameraEvents,
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                    GestureDetector(
-                      onTap: () {},
-                      child: Text(
-                        l10n.viewAll,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                Text(l10n.cameraEvents, style: theme.textTheme.headlineMedium),
                 const SizedBox(height: AppSpacing.md),
-                ..._historyEvents.map(
-                  (event) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: _EventCard(event: event),
-                  ),
-                ),
+                ...ref
+                    .watch(cameraEventsProvider)
+                    .when(
+                      skipLoadingOnRefresh: true,
+                      loading: () => const [
+                        Center(child: CircularProgressIndicator()),
+                      ],
+                      error: (_, __) => const [
+                        AiInfoCard(text: 'Chưa tải được sự kiện camera.'),
+                      ],
+                      data: (events) => events.isEmpty
+                          ? const [
+                              AiInfoCard(
+                                icon: Icons.history_rounded,
+                                text:
+                                    'Chưa có sự kiện. Báo cáo giám sát con và xe ra vào garage '
+                                    'sẽ hiện ở đây.',
+                              ),
+                            ]
+                          : [
+                              for (final event in events)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
+                                  ),
+                                  child: _EventCard(
+                                    event: event,
+                                    onTap: () =>
+                                        ref
+                                                .read(
+                                                  selectedCameraKeyProvider
+                                                      .notifier,
+                                                )
+                                                .state =
+                                            event.cameraKey,
+                                  ),
+                                ),
+                            ],
+                    ),
               ]),
             ),
           ),
@@ -297,96 +509,152 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   }
 }
 
+void _openFullscreen(BuildContext context, String url, String name) {
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  Navigator.of(context, rootNavigator: true)
+      .push(
+        MaterialPageRoute<void>(
+          builder: (ctx) => Scaffold(
+            backgroundColor: Colors.black,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                MjpegView(url: url),
+                Positioned(
+                  top: AppSpacing.lg,
+                  left: AppSpacing.lg,
+                  child: GlassIconButton(
+                    icon: Icons.close_rounded,
+                    iconColor: Colors.white,
+                    onTap: () => Navigator.of(ctx).pop(),
+                  ),
+                ),
+                Positioned(
+                  top: AppSpacing.lg + 6,
+                  right: AppSpacing.lg,
+                  child: Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      shadows: [Shadow(blurRadius: 6)],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      )
+      .whenComplete(
+        () => SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
+      );
+}
+
 // ─────────────────────────────────────────────────────────────────────
-// Khung feed live: bo góc lớn + overlay kính (LIVE, timestamp, tên)
+// Khung feed live: bo góc lớn + overlay kính (LIVE / AI, timestamp, tên)
 // ─────────────────────────────────────────────────────────────────────
-class _MainFeedPlayer extends StatelessWidget {
+class _MainFeedPlayer extends StatefulWidget {
   const _MainFeedPlayer({
-    required this.feed,
+    required this.name,
+    required this.streamUrl,
+    required this.aiRunning,
+    required this.loading,
     required this.pulseAnimation,
-    required this.isRecording,
-    this.streamUrl = '',
-    this.reloadSignal = 0,
+    this.purpose,
+    this.onFrameSize,
   });
 
-  final _CameraFeed feed;
-  final Animation<double> pulseAnimation;
-  final bool isRecording;
+  final String name;
   final String streamUrl;
-  final int reloadSignal;
+  final bool aiRunning;
+  final bool loading;
+  final String? purpose;
+  final Animation<double> pulseAnimation;
+  final ValueChanged<Size>? onFrameSize;
+
+  @override
+  State<_MainFeedPlayer> createState() => _MainFeedPlayerState();
+}
+
+class _MainFeedPlayerState extends State<_MainFeedPlayer> {
+  Timer? _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final timestamp = DateFormat('HH:mm:ss • dd/MM').format(DateTime.now());
-    final fallbackImage = CachedNetworkImage(
-      key: ValueKey(feed.imageUrl),
-      imageUrl: feed.imageUrl,
-      fit: BoxFit.cover,
-      placeholder: (_, __) => const ColoredBox(color: Colors.black),
-      errorWidget: (_, __, ___) => ColoredBox(
-        color: Colors.black,
-        child: Icon(
-          Icons.videocam_off_outlined,
-          color: Colors.white.withValues(alpha: 0.3),
-          size: 40,
-        ),
+    final badgeColor = widget.aiRunning && !widget.loading
+        ? AppColors.auroraMint
+        : AppColors.auroraError;
+
+    Widget glassPill(Widget child) => GlassContainer(
+      radius: AppRadius.pill,
+      blur: GlassTokens.blurSm,
+      fill: Colors.black.withValues(alpha: 0.4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
       ),
+      child: child,
     );
 
     return GlassContainer(
       radius: AppRadius.hero,
       padding: EdgeInsets.zero,
       shadows: GlassTokens.shadowSoft,
-      child: AspectRatio(
-        aspectRatio: 16 / 10,
+      child: SizedBox.expand(
         child: Stack(
           fit: StackFit.expand,
           children: [
-            AnimatedSwitcher(
-              duration: GlassTokens.durationMed,
-              child: streamUrl.isNotEmpty
-                  ? MjpegLivePlayer(
-                      key: ValueKey('mjpeg-$streamUrl'),
-                      streamUrl: streamUrl,
-                      reloadSignal: reloadSignal,
-                      fallback: fallbackImage,
-                    )
-                  : fallbackImage,
+            // Khung đã đúng tỉ lệ ảnh nên cover không cắt hình, không viền đen.
+            MjpegView(
+              url: widget.streamUrl,
+              fit: BoxFit.cover,
+              onFrameSize: widget.onFrameSize,
             ),
-            // LIVE badge (kính).
+            // LIVE / AI badge (kính).
             Positioned(
               top: AppSpacing.md,
               left: AppSpacing.md,
-              child: GlassContainer(
-                radius: AppRadius.pill,
-                blur: GlassTokens.blurSm,
-                fill: Colors.black.withValues(alpha: 0.4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm + 2,
-                  vertical: AppSpacing.xs,
-                ),
-                child: Row(
+              child: glassPill(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     AnimatedBuilder(
-                      animation: pulseAnimation,
+                      animation: widget.pulseAnimation,
                       builder: (context, child) => Opacity(
-                        opacity: 0.5 + pulseAnimation.value * 0.5,
+                        opacity: 0.5 + widget.pulseAnimation.value * 0.5,
                         child: child,
                       ),
                       child: Container(
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.auroraError,
+                        decoration: BoxDecoration(
+                          color: badgeColor,
                           shape: BoxShape.circle,
                         ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Text(
-                      'LIVE • 4K',
+                      widget.loading
+                          ? 'LIVE • đang tải AI'
+                          : (widget.aiRunning ? 'LIVE • AI đang chạy' : 'LIVE'),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: Colors.white,
                       ),
@@ -399,16 +667,9 @@ class _MainFeedPlayer extends StatelessWidget {
             Positioned(
               top: AppSpacing.md,
               right: AppSpacing.md,
-              child: GlassContainer(
-                radius: AppRadius.pill,
-                blur: GlassTokens.blurSm,
-                fill: Colors.black.withValues(alpha: 0.4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.xs,
-                ),
-                child: Text(
-                  feed.name,
+              child: glassPill(
+                Text(
+                  widget.name,
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: Colors.white,
                   ),
@@ -423,41 +684,41 @@ class _MainFeedPlayer extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  GlassContainer(
-                    radius: AppRadius.pill,
-                    blur: GlassTokens.blurSm,
-                    fill: Colors.black.withValues(alpha: 0.4),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.xs,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isRecording) ...[
-                          const Icon(
-                            Icons.fiber_manual_record_rounded,
-                            color: AppColors.auroraError,
-                            size: 12,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                        ],
-                        Text(
-                          timestamp,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.white,
-                          ),
+                  Flexible(
+                    child: glassPill(
+                      Text(
+                        timestamp,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: Colors.white,
                         ),
-                      ],
+                      ),
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.sm),
                   GlassIconButton(
                     icon: Icons.fullscreen_rounded,
                     size: 36,
                     iconColor: Colors.white,
-                    onTap: () {},
+                    onTap: () =>
+                        _openFullscreen(context, widget.streamUrl, widget.name),
                   ),
                 ],
+              ),
+            ),
+            // Đang tải model AI.
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: !widget.loading,
+                child: AnimatedOpacity(
+                  opacity: widget.loading ? 1 : 0,
+                  duration: GlassTokens.durationMed,
+                  child: _AiLoadingOverlay(
+                    name: widget.name,
+                    purpose: widget.purpose,
+                  ),
+                ),
               ),
             ),
           ],
@@ -467,61 +728,560 @@ class _MainFeedPlayer extends StatelessWidget {
   }
 }
 
-class _FeedThumbnail extends StatelessWidget {
-  const _FeedThumbnail({
-    required this.feed,
+/// Lớp phủ mờ + vòng quay trong lúc tiến trình AI nạp model và mở camera.
+class _AiLoadingOverlay extends StatelessWidget {
+  const _AiLoadingOverlay({required this.name, this.purpose});
+
+  final String name;
+  final String? purpose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: ColoredBox(
+          color: Colors.black.withValues(alpha: 0.45),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 3.5,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Đang đổi Camera…',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    name,
+                    if (purpose != null && purpose!.isNotEmpty) purpose!,
+                  ].join(' • '),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.white70,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SizedBox(
+                  width: 180,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    child: LinearProgressIndicator(
+                      minHeight: 4,
+                      color: AppColors.auroraMint,
+                      backgroundColor: Colors.white.withValues(alpha: 0.18),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ô camera AI cạnh / dưới khung hình: bấm để xem camera đó và chạy AI tương ứng.
+class _AiCameraTile extends StatelessWidget {
+  const _AiCameraTile({
+    required this.camera,
     required this.selected,
+    required this.loading,
+    required this.compact,
     required this.onTap,
   });
 
-  final _CameraFeed feed;
+  final AiCamera camera;
   final bool selected;
+  final bool loading;
+
+  /// true: dạng hàng ngang (cột bên phải khung camera, co giãn theo chiều cao).
+  final bool compact;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = theme.colorScheme.primary;
+    final running = camera.running && !loading;
+    final statusColor = running
+        ? AppColors.auroraMint
+        : (camera.crashed
+              ? theme.colorScheme.error
+              : theme.colorScheme.onSurface.withValues(alpha: 0.35));
+    // Camera chưa chạy AI thì không ghi chú gì thêm dưới tên.
+    final statusText = loading
+        ? 'Đang đổi Camera…'
+        : (running
+              ? 'AI đang chạy'
+              : (camera.crashed ? 'Lỗi — bấm để chạy lại' : null));
+    final icon = Icon(
+      cameraModeIcon(camera.mode),
+      size: 20,
+      color: running
+          ? AppColors.auroraMintOnLight
+          : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+    );
+    final indicator = loading
+        ? const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: statusColor,
+              shape: BoxShape.circle,
+            ),
+          );
+    final name = Text(
+      camera.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+    );
+    final sub = statusText == null
+        ? null
+        : Text(
+            statusText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+            ),
+          );
 
     return GlassCard(
       onTap: onTap,
-      radius: AppRadius.lg,
-      padding: EdgeInsets.zero,
-      active: selected,
+      radius: compact ? AppRadius.lg : AppRadius.lg,
+      padding: EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 4,
+        vertical: compact ? 4 : AppSpacing.sm + 2,
+      ),
+      active: selected || running,
       borderGradient: selected
           ? LinearGradient(colors: [accent, accent.withValues(alpha: 0.4)])
           : null,
       shadows: selected ? GlassTokens.glow(accent, intensity: 0.4) : null,
-      semanticLabel: feed.name,
-      child: SizedBox(
-        width: 104,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            CachedNetworkImage(
-              imageUrl: feed.imageUrl,
-              fit: BoxFit.cover,
-              placeholder: (_, __) => ColoredBox(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
-              ),
-              errorWidget: (_, __, ___) => ColoredBox(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+      semanticLabel: camera.name,
+      child: compact
+          ? Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: (running ? AppColors.auroraMint : accent).withValues(
+                      alpha: 0.12,
+                    ),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Center(child: icon),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [name, if (sub != null) sub],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                indicator,
+              ],
+            )
+          : SizedBox(
+              width: 150,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(children: [icon, const Spacer(), indicator]),
+                  name,
+                  sub ?? const SizedBox.shrink(),
+                ],
               ),
             ),
-            Positioned(
-              left: AppSpacing.xs + 2,
-              bottom: AppSpacing.xs + 2,
-              child: Text(
-                feed.name,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 10,
-                  color: Colors.white,
-                  shadows: const [Shadow(color: Colors.black, blurRadius: 6)],
+    );
+  }
+}
+
+/// Bảng điều khiển AI của camera đang chọn: bật / tắt AI, các nút thay phím (A, D, G...), chạy thử,
+/// mở màn quản lý, nhật ký.
+class _AiPanel extends ConsumerStatefulWidget {
+  const _AiPanel({
+    required this.camera,
+    required this.loading,
+    required this.onStart,
+  });
+
+  final AiCamera camera;
+  final bool loading;
+  final Future<void> Function() onStart;
+
+  @override
+  ConsumerState<_AiPanel> createState() => _AiPanelState();
+}
+
+class _AiPanelState extends ConsumerState<_AiPanel> {
+  bool _busy = false;
+
+  /// Trạng thái vừa bấm của các nút bật / tắt, hiện ngay trước khi máy chủ
+  /// xác nhận (camera đọc phím sau ~0,1–1 giây).
+  final _pending = <String, ({bool on, DateTime at})>{};
+
+  bool _isOn(AiCameraAction action) {
+    final p = _pending[action.key];
+    if (p == null) return action.on;
+    if (p.on == action.on ||
+        DateTime.now().difference(p.at) > const Duration(seconds: 4)) {
+      _pending.remove(action.key);
+      return action.on;
+    }
+    return p.on;
+  }
+
+  Future<void> _toggle(bool on) async {
+    setState(() => _busy = true);
+    if (on) {
+      await widget.onStart();
+    } else {
+      await stopAiCamera(context, ref, widget.camera);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _press(AiCameraAction action) async {
+    unawaited(HapticFeedback.selectionClick());
+    final next = !_isOn(action);
+    if (action.toggle) {
+      setState(() => _pending[action.key] = (on: next, at: DateTime.now()));
+    }
+    final ok = await aiRun(
+      context,
+      () => ref
+          .read(perceptionClientProvider)
+          .sendKey(widget.camera.key, action.key),
+      success: action.toggle
+          ? '${action.label}: ${next ? 'đã bật' : 'đã tắt'}'
+          : null,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _pending.remove(action.key));
+      return;
+    }
+    // Lấy trạng thái thật từ máy chủ sau khi camera đã đọc phím.
+    for (final ms in const [500, 1500]) {
+      unawaited(
+        Future<void>.delayed(Duration(milliseconds: ms), () {
+          if (mounted) ref.invalidate(aiCamerasProvider);
+        }),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cam = widget.camera;
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
+    final manage = cameraManageRoute(cam.mode);
+    final child = cam.options['child'];
+    final canPress = cam.running && !widget.loading;
+    bool enabled(AiCameraAction a) => a.offline || canPress;
+    // Camera giám sát con (tv): chỉ giữ nút bật / tắt giám sát, bỏ các nút
+    // ± phút (đã chỉnh ở màn "Giám sát con").
+    final actions = cam.mode == 'tv'
+        ? cam.actions.where((a) => a.key == 'g').toList()
+        : cam.actions;
+    return GlassContainer(
+      radius: AppRadius.card,
+      active: cam.running,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                cameraModeIcon(cam.mode),
+                color: cam.running
+                    ? AppColors.auroraMintOnLight
+                    : theme.colorScheme.primary,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cam.purpose.isEmpty ? cam.name : cam.purpose,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      '${cam.sourceLabel}'
+                      '${child != null ? ' · đếm giờ của $child' : ''}'
+                      '${cam.options['dryRun'] == true ? ' · chạy thử' : ''}',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
                 ),
               ),
+              if (_busy || widget.loading)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                GlassToggle(value: cam.running, onChanged: _toggle),
+            ],
+          ),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final action in actions)
+                  if (action.toggle)
+                    _ToggleActionButton(
+                      icon: _actionIcon(action.key),
+                      label: action.label,
+                      on: _isOn(action),
+                      onTap: enabled(action) ? () => _press(action) : null,
+                    )
+                  else
+                    ActionChip(
+                      avatar: Icon(_actionIcon(action.key), size: 18),
+                      label: Text(action.label),
+                      onPressed: enabled(action) ? () => _press(action) : null,
+                    ),
+              ],
             ),
+            if (!cam.running && actions.any((a) => !a.offline))
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Bật AI để dùng các nút trên.',
+                  style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                ),
+              ),
           ],
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (manage != null)
+                OutlinedButton.icon(
+                  onPressed: () => openCameraManage(context, cam.mode),
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: Text(cameraManageLabel(cam.mode)),
+                ),
+              TextButton.icon(
+                onPressed: () => showCameraLog(context, cam),
+                icon: const Icon(Icons.terminal_rounded, size: 18),
+                label: const Text('Nhật ký'),
+              ),
+              FilterChip(
+                label: const Text('Chạy thử'),
+                tooltip:
+                    'Nhận diện nhưng không mở cửa / điều khiển thiết bị thật '
+                    '(áp dụng khi bật AI)',
+                selected: ref.watch(aiDryRunProvider),
+                onSelected: (v) =>
+                    ref.read(aiDryRunProvider.notifier).state = v,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static IconData _actionIcon(String key) => switch (key) {
+    'd' => Icons.layers_rounded,
+    'a' => Icons.verified_user_rounded,
+    'g' => Icons.shield_rounded,
+    'u' => Icons.notifications_active_rounded,
+    'r' => Icons.replay_rounded,
+    '+' || ']' => Icons.add_rounded,
+    '-' || '[' => Icons.remove_rounded,
+    _ => Icons.touch_app_rounded,
+  };
+}
+
+/// Nút bật / tắt của camera AI: BẬT = nền xanh + nhãn "BẬT", TẮT = viền xám +
+/// nhãn "TẮT"; đổi trạng thái có hiệu ứng chuyển màu / đổi biểu tượng.
+class _ToggleActionButton extends StatelessWidget {
+  const _ToggleActionButton({
+    required this.icon,
+    required this.label,
+    required this.on,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool on;
+  final VoidCallback? onTap;
+
+  static const _duration = Duration(milliseconds: 220);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    const onColor = AppColors.auroraMintOnLight;
+    final offColor = onSurface.withValues(alpha: 0.55);
+    return Semantics(
+      button: true,
+      toggled: on,
+      label: label,
+      child: AnimatedOpacity(
+        duration: _duration,
+        opacity: onTap == null ? 0.45 : 1,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: AnimatedContainer(
+              duration: _duration,
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+              decoration: BoxDecoration(
+                color: on
+                    ? onColor.withValues(alpha: 0.16)
+                    : onSurface.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: on
+                      ? onColor.withValues(alpha: 0.8)
+                      : onSurface.withValues(alpha: 0.18),
+                  width: on ? 1.6 : 1,
+                ),
+                boxShadow: on
+                    ? [
+                        BoxShadow(
+                          color: onColor.withValues(alpha: 0.25),
+                          blurRadius: 10,
+                        ),
+                      ]
+                    : const [],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSwitcher(
+                    duration: _duration,
+                    transitionBuilder: (child, anim) =>
+                        ScaleTransition(scale: anim, child: child),
+                    child: Icon(
+                      on ? icon : _offIcon(icon),
+                      key: ValueKey(on),
+                      size: 18,
+                      color: on ? onColor : offColor,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  AnimatedDefaultTextStyle(
+                    duration: _duration,
+                    style: (theme.textTheme.labelMedium ?? const TextStyle())
+                        .copyWith(
+                          color: on ? onColor : onSurface,
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                    child: Text(label),
+                  ),
+                  const SizedBox(width: 8),
+                  AnimatedContainer(
+                    duration: _duration,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: on ? onColor : onSurface.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text(
+                      on ? 'BẬT' : 'TẮT',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: on ? Colors.white : offColor,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
+      ),
+    );
+  }
+
+  static IconData _offIcon(IconData icon) {
+    if (icon == Icons.notifications_active_rounded) {
+      return Icons.notifications_off_rounded;
+    }
+    if (icon == Icons.shield_rounded || icon == Icons.verified_user_rounded) {
+      return Icons.remove_moderator_rounded;
+    }
+    if (icon == Icons.layers_rounded) return Icons.layers_clear_rounded;
+    return icon;
+  }
+}
+
+class _ServerOffline extends ConsumerWidget {
+  const _ServerOffline({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return GlassContainer(
+      radius: AppRadius.card,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
+        children: [
+          Icon(Icons.videocam_off_rounded, color: theme.colorScheme.error),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              '$message\nMáy chủ: ${ref.watch(perceptionBaseUrlProvider)}',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
+          TextButton(
+            onPressed: () => showServerUrlDialog(context, ref),
+            child: const Text('Đổi'),
+          ),
+        ],
       ),
     );
   }
@@ -580,10 +1340,31 @@ class _CameraAction extends StatelessWidget {
   }
 }
 
-class _EventCard extends StatelessWidget {
-  const _EventCard({required this.event});
+class _CameraEvent {
+  const _CameraEvent({
+    required this.title,
+    required this.location,
+    required this.time,
+    required this.icon,
+    required this.color,
+    required this.cameraKey,
+    this.highlighted = false,
+  });
 
-  final _HistoryEvent event;
+  final String title;
+  final String location;
+  final DateTime? time;
+  final IconData icon;
+  final Color color;
+  final String cameraKey;
+  final bool highlighted;
+}
+
+class _EventCard extends StatelessWidget {
+  const _EventCard({required this.event, required this.onTap});
+
+  final _CameraEvent event;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -591,7 +1372,7 @@ class _EventCard extends StatelessWidget {
     final accent = theme.colorScheme.primary;
 
     return GlassCard(
-      onTap: () {},
+      onTap: onTap,
       radius: AppRadius.card,
       padding: const EdgeInsets.all(AppSpacing.sm),
       active: event.highlighted,
@@ -601,22 +1382,14 @@ class _EventCard extends StatelessWidget {
       semanticLabel: event.title,
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: SizedBox(
-              width: 88,
-              height: 60,
-              child: CachedNetworkImage(
-                imageUrl: event.imageUrl,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => ColoredBox(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
-                ),
-                errorWidget: (_, __, ___) => ColoredBox(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
-                ),
-              ),
+          Container(
+            width: 60,
+            height: 52,
+            decoration: BoxDecoration(
+              color: event.color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
+            child: Icon(event.icon, color: event.color),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -642,7 +1415,7 @@ class _EventCard extends StatelessWidget {
             ),
           ),
           Text(
-            event.time,
+            timeAgo(event.time),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
             ),
@@ -651,29 +1424,6 @@ class _EventCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _CameraFeed {
-  const _CameraFeed({required this.name, required this.imageUrl});
-
-  final String name;
-  final String imageUrl;
-}
-
-class _HistoryEvent {
-  const _HistoryEvent({
-    required this.title,
-    required this.location,
-    required this.time,
-    required this.imageUrl,
-    this.highlighted = false,
-  });
-
-  final String title;
-  final String location;
-  final String time;
-  final String imageUrl;
-  final bool highlighted;
 }
 
 class _AiVisionHud extends StatelessWidget {
@@ -698,8 +1448,8 @@ class _AiVisionHud extends StatelessWidget {
     final accent = theme.colorScheme.primary;
     final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
     final danger = isDark ? AppColors.auroraError : AppColors.error;
-    final isOnline = aiStatus?.isOnline ?? true;
-    final fps = aiStatus?.fps ?? 30;
+    final isOnline = aiStatus?.isOnline ?? false;
+    final fps = aiStatus?.fps ?? 0;
     final stateStr = aiStatus?.state ?? 'STANDING';
     final isFallen = stateStr == 'FALLEN';
     final metrics = aiStatus?.metrics ?? const FallMetrics();
@@ -727,32 +1477,37 @@ class _AiVisionHud extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  'YOLOv8-Pose AI Engine ($fps FPS)',
+                  isOnline
+                      ? 'Phát hiện té ngã (YOLOv8-Pose, $fps FPS)'
+                      : 'Phát hiện té ngã (YOLOv8-Pose) — chưa kết nối',
                   style: theme.textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm + 2,
-                  vertical: AppSpacing.xs,
-                ),
-                decoration: BoxDecoration(
-                  color: (isFallen ? danger : accent).withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  border: Border.all(
-                    color: (isFallen ? danger : accent).withValues(alpha: 0.35),
+              if (isOnline)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm + 2,
+                    vertical: AppSpacing.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (isFallen ? danger : accent).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(
+                      color: (isFallen ? danger : accent).withValues(
+                        alpha: 0.35,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    isFallen ? 'NGHI VẤN NGÃ' : 'BÌNH THƯỜNG',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: isFallen ? danger : accent,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                child: Text(
-                  isFallen ? 'NGHI VẤN NGÃ' : 'BÌNH THƯỜNG',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: isFallen ? danger : accent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm + 4),

@@ -109,12 +109,46 @@ class Device {
     return 'cổng';
   }
 
+  /// Cửa cuốn / cổng (ROLLING_DOOR, GATE...). Khác với cửa ra vào (DOOR) dù cả hai
+  /// đều điều khiển kiểu mở / đóng / dừng ([isGate]).
+  bool get isRollingDoor {
+    if (!isGate) return false;
+    final raw = (rawType ?? '').toUpperCase();
+    final n = name.toLowerCase();
+    final i = id.toLowerCase();
+    if (raw.contains('CURTAIN')) return false;
+    if (raw.contains('ROLLING') ||
+        raw.contains('SHUTTER') ||
+        raw.contains('GATE') ||
+        n.contains('cửa cuốn') ||
+        n.contains('rolling') ||
+        n.contains('cổng') ||
+        n.contains('gate') ||
+        i.contains('rolling') ||
+        i.contains('gate')) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Cửa ra vào (DOOR, MAIN_DOOR...): không phải cửa cuốn, không phải rèm.
+  bool get isDoor {
+    if (!isGate || isRollingDoor) return false;
+    return (rawType ?? '').toUpperCase().contains('DOOR') ||
+        name.toLowerCase().contains('cửa');
+  }
+
   /// Tên gọi tiếng Việt cho cổng / cửa / cửa cuốn / rèm (dùng trong nhãn nút).
   String get gateNoun {
     final raw = (rawType ?? '').toUpperCase();
-    if (raw.contains('ROLLING')) return 'cửa cuốn';
     if (raw.contains('CURTAIN')) return 'rèm';
-    if (raw.contains('DOOR')) return 'cửa';
+    if (isRollingDoor) {
+      final n = name.toLowerCase();
+      return raw.contains('GATE') || n.contains('cổng') || n.contains('gate')
+          ? 'cổng'
+          : 'cửa cuốn';
+    }
+    if (isDoor) return 'cửa';
     return 'cổng';
   }
 

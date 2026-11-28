@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/theme/app_colors.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../app/theme/app_radius.dart';
@@ -35,7 +36,11 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
   @override
   void didUpdateWidget(ColorSpectrumSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.currentColor != widget.currentColor) {
+    // Màu truyền vào đã khớp hue đang chọn thì giữ nguyên (preset ấm/trắng có
+    // hue khác hẳn vị trí thumb nên vẫn cập nhật).
+    if (oldWidget.currentColor.toARGB32() != widget.currentColor.toARGB32() &&
+        widget.currentColor.toARGB32() !=
+            HSVColor.fromAHSV(1.0, _hue, 1.0, 1.0).toColor().toARGB32()) {
       _hue = HSVColor.fromColor(widget.currentColor).hue;
     }
   }
@@ -91,7 +96,7 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                     Text(
                       'DẢI MÀU RGB',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: AppColors.ink.withValues(alpha: 0.7),
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.2,
                       ),
@@ -104,17 +109,17 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
+                    color: AppColors.ink.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.15),
+                      color: AppColors.ink.withValues(alpha: 0.15),
                       width: 1,
                     ),
                   ),
                   child: Text(
                     'Hue: ${_hue.round()}°',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.85),
+                      color: AppColors.ink.withValues(alpha: 0.85),
                       fontWeight: FontWeight.w600,
                       fontSize: 11,
                     ),
@@ -133,7 +138,8 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                 _handleTouch(details.localPosition.dx, width);
               },
               onHorizontalDragEnd: (details) {
-                _handleTouch(thumbX, width, isEnd: true);
+                // Dùng đúng hue đang chọn (thumbX bị kẹp mép nên lệch màu).
+                _handleTouch(width * (_hue / 360.0), width, isEnd: true);
               },
               onTapDown: (details) {
                 _handleTouch(details.localPosition.dx, width, isEnd: true);
@@ -162,7 +168,7 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                           ],
                         ),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.25),
+                          color: AppColors.ink.withValues(alpha: 0.25),
                           width: 1.5,
                         ),
                         boxShadow: [

@@ -1106,6 +1106,18 @@ abstract class AppLocalizations {
   /// **'Dùng thiết bị Edge trong mạng LAN trước, cloud khi cần'**
   String get edgeFirstSubtitle;
 
+  /// No description provided for @gestureControlTitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Cử chỉ điều khiển'**
+  String get gestureControlTitle;
+
+  /// No description provided for @gestureControlSubtitle.
+  ///
+  /// In vi, this message translates to:
+  /// **'Cử chỉ mặc định và cử chỉ riêng cho thiết bị, kịch bản (Gesture AI)'**
+  String get gestureControlSubtitle;
+
   /// No description provided for @privacyAndData.
   ///
   /// In vi, this message translates to:

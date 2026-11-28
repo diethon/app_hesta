@@ -49,10 +49,13 @@ dependencies:
   json_annotation: ^4.9.0
   logger: ^2.5.0
   model_viewer_plus: ^1.9.3
+  webview_flutter: ^4.10.0
+  path_provider: ^2.1.5
   shared_preferences: ^2.5.3
   mobile_scanner: ^7.4.2
   flutter_blue_plus: ^2.3.14
   flutter_dotenv: ^6.0.1
+  camera: ^0.12.0+1
   google_sign_in: ^7.2.0
   lucide_icons_flutter: 4.0.3
 
@@ -91,7 +94,9 @@ flutter:
     - config/
     - assets/branding/
     - assets/models/
+    - assets/models/devices/
     - assets/images/devices/
+    - assets/images/backgrounds/
     - assets/images/rooms/horizontal_room/
     - assets/images/rooms/vertical_room/
     - assets/images/room_devices/livingroom_devices/

@@ -175,6 +175,8 @@
   "notifGoodNight": "Good Night scene completed",
   "edgeFirstTitle": "Use local Edge backend first",
   "edgeFirstSubtitle": "Prefer the LAN edge device, cloud when needed",
+  "gestureControlTitle": "Gesture control",
+  "gestureControlSubtitle": "Default gestures and your own gestures for devices and scenes (Gesture AI)",
   "privacyAndData": "Privacy and data",
   "privacyAndDataSubtitle": "Delete account and clear local data supported",
   "splashTagline": "Atmospheric Intelligence",

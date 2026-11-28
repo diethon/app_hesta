@@ -162,7 +162,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
         child: CustomScrollView(
           slivers: [
             SliverAppBar(
-              pinned: true,
+              pinned: false,
               elevation: 0,
               backgroundColor: Colors.transparent,
               surfaceTintColor: Colors.transparent,

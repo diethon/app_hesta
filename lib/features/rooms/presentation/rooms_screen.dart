@@ -29,7 +29,7 @@ class RoomsScreen extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            pinned: true,
+            pinned: false,
             elevation: 0,
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
@@ -59,17 +59,14 @@ class RoomsScreen extends ConsumerWidget {
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screen,
+              AppSpacing.xl,
               AppSpacing.lg,
-              AppSpacing.screen,
+              AppSpacing.xl,
               AppSpacing.navClearance,
             ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                Text(
-                  l10n.yourRooms,
-                  style: theme.textTheme.headlineSmall?.copyWith(fontSize: 26),
-                ),
+                Text(l10n.yourRooms, style: theme.textTheme.displaySmall),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   l10n.totalDevicesConnected(totalDevices),
@@ -79,15 +76,26 @@ class RoomsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
-                // Card an ninh: lối vào Camera.
-                _SecurityCameraCard(onTap: () => context.push('/camera')),
-                const SizedBox(height: AppSpacing.md),
-
-                ...rooms.map(
-                  (room) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                    child: _RoomCard(room: room),
-                  ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = constraints.maxWidth >= 1000
+                        ? 3
+                        : (constraints.maxWidth >= 600 ? 2 : 1);
+                    final width =
+                        (constraints.maxWidth - AppSpacing.md * (cols - 1)) /
+                        cols;
+                    return Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.md,
+                      children: [
+                        for (final room in rooms)
+                          SizedBox(
+                            width: width,
+                            child: _RoomCard(room: room),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ]),
             ),
@@ -300,77 +308,6 @@ class RoomsScreen extends ConsumerWidget {
   }
 }
 
-/// Thẻ kính an ninh — lối vào màn Camera từ tab Rooms.
-class _SecurityCameraCard extends StatelessWidget {
-  const _SecurityCameraCard({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final isDark = theme.brightness == Brightness.dark;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-
-    return GlassCard(
-      onTap: onTap,
-      radius: AppRadius.card,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      semanticLabel: l10n.securityCameras,
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              color: mint.withValues(alpha: 0.15),
-              boxShadow: GlassTokens.glow(mint, intensity: 0.35),
-            ),
-            child: Icon(Icons.videocam_rounded, color: mint, size: 24),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.securityCameras, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: mint,
-                        boxShadow: GlassTokens.glow(mint, intensity: 0.6),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      l10n.camerasLive,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.6,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _RoomCard extends StatelessWidget {
   const _RoomCard({required this.room});
   final Room room;
@@ -413,7 +350,7 @@ class _RoomCard extends StatelessWidget {
       shadows: hasActive ? GlassTokens.glow(tint, intensity: 0.25) : null,
       semanticLabel: room.name,
       child: SizedBox(
-        height: 188,
+        height: 220,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.card),
           child: Stack(
