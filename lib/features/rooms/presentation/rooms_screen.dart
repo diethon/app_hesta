@@ -121,6 +121,7 @@ class RoomsScreen extends ConsumerWidget {
     ];
 
     final confirmed = await showModalBottomSheet<bool>(
+      useRootNavigator: true,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,

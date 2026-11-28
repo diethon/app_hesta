@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Bộ màu riêng cho Scene / Automation / Recommendation: trắng + xanh dương,
 /// một màu nhấn duy nhất; xanh lá/đỏ chỉ dùng cho trạng thái.
@@ -242,36 +243,37 @@ class StudioTag extends StatelessWidget {
   }
 }
 
-/// SnackBar thống nhất cho 3 tính năng.
-void showStudioSnack(
+/// Hộp thoại thông báo kết quả thống nhất cho 3 tính năng.
+///
+/// Mở trên root navigator, nên gọi được ngay sau `Navigator.pop` của màn
+/// hiện tại (context vẫn còn hợp lệ trong cùng frame).
+void showStudioAlert(
   BuildContext context,
   String message, {
   bool success = true,
 }) {
-  final c = StudioColors.of(context);
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Row(
-        children: [
-          Icon(
-            success ? Icons.check_circle_rounded : Icons.info_outline_rounded,
-            color: Colors.white,
-            size: 20,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
+  final root = Navigator.of(context, rootNavigator: true).context;
+  final c = StudioColors.of(root);
+  showStudioDialog<void>(
+    root,
+    title: success ? 'Thành công' : 'Không thành công',
+    message: message,
+    icon: success ? LucideIcons.circleCheck : LucideIcons.circleAlert,
+    iconColor: success ? c.on : c.danger,
+    actions: (ctx) => [
+      StudioButton(
+        onPressed: () => Navigator.of(ctx).pop(),
+        label: success ? 'Đóng' : 'Đã hiểu',
       ),
-      backgroundColor: success ? c.text : c.danger,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-    ),
+    ],
   );
+}
+
+/// Đóng đúng màn hiện tại kể cả khi đang có hộp thoại (vd. [showStudioAlert])
+/// nằm trên cùng — `Navigator.pop` lúc đó sẽ đóng nhầm hộp thoại.
+void closeStudioScreen(BuildContext context, [Object? result]) {
+  final route = ModalRoute.of(context);
+  if (route != null) Navigator.of(context).removeRoute(route, result);
 }
 
 /// "TURN_ON" + {brightness: 80} → "Bật · Độ sáng 80%". Mã lạ giữ nguyên
@@ -286,7 +288,7 @@ String describeAction(
     'POWER_ON': 'Bật',
     'TURN_OFF': 'Tắt',
     'POWER_OFF': 'Tắt',
-    'TOGGLE': 'Đảo bật/tắt',
+    'TOGGLE': 'Đổi bật ⇄ tắt',
     'SET_POWER': 'Bật/tắt nguồn',
     'SET_BRIGHTNESS': 'Chỉnh độ sáng',
     'SET_TEMPERATURE': 'Đặt nhiệt độ',
@@ -514,3 +516,399 @@ String describeTrigger(String type) => switch (type.toUpperCase()) {
   'EVENT' => 'Sự kiện',
   _ => 'Cảm biến',
 };
+
+/// Icon Lucide theo loại thiết bị (LIGHT, AIR_CONDITIONER…) hoặc theo tên khi
+/// không có loại — dùng cho chip thiết bị trong 3 tính năng.
+IconData studioDeviceIcon(String? type, [String? name]) {
+  final s = '${type ?? ''} ${name ?? ''}'.toLowerCase();
+  bool has(List<String> keys) => keys.any(s.contains);
+  if (has(['rgb', 'led'])) return LucideIcons.palette;
+  if (has(['light', 'đèn', 'den '])) return LucideIcons.lightbulb;
+  if (has(['air', 'ac', 'thermo', 'điều hòa', 'điều hoà', 'lạnh'])) {
+    return LucideIcons.snowflake;
+  }
+  if (has(['fan', 'quạt'])) return LucideIcons.fan;
+  if (has(['curtain', 'blind', 'rèm'])) return LucideIcons.blinds;
+  if (has(['lock', 'khóa', 'khoá'])) return LucideIcons.lock;
+  if (has(['gate', 'door', 'cửa', 'cổng'])) return LucideIcons.doorOpen;
+  if (has(['camera'])) return LucideIcons.cctv;
+  if (has(['speaker', 'loa'])) return LucideIcons.speaker;
+  if (has(['tv', 'tivi'])) return LucideIcons.tv;
+  if (has(['pump', 'bơm'])) return LucideIcons.droplets;
+  if (has(['sensor', 'cảm biến'])) return LucideIcons.radio;
+  return LucideIcons.power;
+}
+
+/// Biến thể nút theo shadcn/ui: default (primary), secondary, outline, ghost,
+/// destructive (danger).
+enum StudioButtonKind { primary, secondary, outline, ghost, danger }
+
+/// Nút kiểu shadcn: phẳng, bo 10, chữ 14/600, bấm thì đậm lên + lún nhẹ,
+/// vòng focus khi dùng bàn phím, mờ 50% khi tắt.
+class StudioButton extends StatefulWidget {
+  const StudioButton({
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.kind = StudioButtonKind.primary,
+    this.small = false,
+    this.expand = false,
+    this.loading = false,
+    this.semanticsLabel,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final StudioButtonKind kind;
+  final bool small;
+  final bool expand;
+  final bool loading;
+  final String? semanticsLabel;
+
+  @override
+  State<StudioButton> createState() => _StudioButtonState();
+}
+
+/// (nền, nền khi bấm, chữ, viền) của từng biến thể.
+(Color, Color, Color, Color?) _studioButtonColors(
+  StudioColors c,
+  StudioButtonKind kind,
+) => switch (kind) {
+  StudioButtonKind.primary => (
+    c.accent,
+    Color.lerp(c.accent, Colors.black, 0.12)!,
+    Colors.white,
+    null,
+  ),
+  StudioButtonKind.danger => (
+    c.danger,
+    Color.lerp(c.danger, Colors.black, 0.12)!,
+    Colors.white,
+    null,
+  ),
+  StudioButtonKind.secondary => (c.soft, c.border, c.text, null),
+  StudioButtonKind.outline => (c.card, c.soft, c.text, c.border),
+  StudioButtonKind.ghost => (Colors.transparent, c.soft, c.text, null),
+};
+
+class _StudioButtonState extends State<StudioButton> {
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudioColors.of(context);
+    final enabled = widget.onPressed != null && !widget.loading;
+    final radius = BorderRadius.circular(10);
+    final (bg, bgPressed, fg, border) = _studioButtonColors(c, widget.kind);
+    final raised =
+        widget.kind == StudioButtonKind.primary ||
+        widget.kind == StudioButtonKind.danger ||
+        widget.kind == StudioButtonKind.outline;
+
+    final iconSize = widget.small ? 15.0 : 17.0;
+    final content = Row(
+      mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (widget.loading)
+          SizedBox(
+            width: iconSize,
+            height: iconSize,
+            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+          )
+        else if (widget.icon != null)
+          Icon(widget.icon, size: iconSize, color: fg),
+        if (widget.loading || widget.icon != null) const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            widget.label,
+            semanticsLabel: widget.semanticsLabel,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: fg,
+              fontSize: widget.small ? 13 : 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return Opacity(
+      opacity: enabled ? 1 : 0.5,
+      child: AnimatedScale(
+        scale: _pressed ? 0.98 : 1,
+        duration: const Duration(milliseconds: 100),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(
+            color: _pressed ? bgPressed : bg,
+            borderRadius: radius,
+            border: _focused
+                ? Border.all(color: c.accent, width: 2)
+                : border == null
+                ? null
+                : Border.all(color: border),
+            boxShadow: raised && enabled
+                ? const [
+                    BoxShadow(
+                      color: Color(0x0F000000),
+                      blurRadius: 2,
+                      offset: Offset(0, 1),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: enabled ? widget.onPressed : null,
+              onHighlightChanged: (v) => setState(() => _pressed = v),
+              onFocusChange: (v) => setState(() => _focused = v),
+              borderRadius: radius,
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              hoverColor: fg.withValues(alpha: 0.06),
+              focusColor: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: widget.small ? 36 : 44,
+                  minWidth: widget.small ? 0 : 64,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.small ? 12 : 16,
+                    vertical: 8,
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: content,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nút chỉ có icon (shadcn `size="icon"`): ô 36 trong vùng chạm 44,
+/// tooltip là tên đọc cho trình đọc màn hình.
+class StudioIconButton extends StatelessWidget {
+  const StudioIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.kind = StudioButtonKind.ghost,
+    this.color,
+    super.key,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final StudioButtonKind kind;
+
+  /// Màu icon riêng (vd. đỏ cho nút xoá); mặc định theo biến thể.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudioColors.of(context);
+    final (bg, bgPressed, fg, border) = _studioButtonColors(c, kind);
+    final radius = BorderRadius.circular(10);
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox.square(
+        dimension: 44,
+        child: Center(
+          child: Opacity(
+            opacity: onPressed == null ? 0.5 : 1,
+            child: Material(
+              color: bg,
+              shape: RoundedRectangleBorder(
+                borderRadius: radius,
+                side: border == null
+                    ? BorderSide.none
+                    : BorderSide(color: border),
+              ),
+              child: InkWell(
+                onTap: onPressed,
+                borderRadius: radius,
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: bgPressed,
+                child: SizedBox.square(
+                  dimension: 36,
+                  child: Icon(
+                    icon,
+                    size: 17,
+                    color:
+                        color ??
+                        (kind == StudioButtonKind.ghost ? c.muted : fg),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Khung hộp thoại kiểu shadcn AlertDialog: icon tròn, tiêu đề, mô tả,
+/// nội dung tuỳ chọn và hàng nút ở dưới. Hiện ra bằng fade + phóng 95→100%.
+Future<T?> showStudioDialog<T>(
+  BuildContext context, {
+  required String title,
+  required List<Widget> Function(BuildContext ctx) actions,
+  String? message,
+  Widget? content,
+  IconData? icon,
+  Color? iconColor,
+  bool dismissible = true,
+}) {
+  final theme = studioTheme(context);
+  return showGeneralDialog<T>(
+    context: context,
+    useRootNavigator: true,
+    barrierDismissible: dismissible,
+    barrierLabel: 'Đóng',
+    barrierColor: Colors.black.withValues(alpha: 0.45),
+    transitionDuration: const Duration(milliseconds: 160),
+    transitionBuilder: (ctx, anim, _, child) {
+      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween(begin: 0.95, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+    pageBuilder: (ctx, _, _) => Theme(
+      data: theme,
+      child: Builder(
+        builder: (ctx) {
+          final c = StudioColors.of(ctx);
+          final tint = iconColor ?? c.accent;
+          final buttons = actions(ctx);
+          return SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Material(
+                    color: c.card,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: c.border),
+                    ),
+                    elevation: 12,
+                    shadowColor: Colors.black.withValues(alpha: 0.25),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (icon != null) ...[
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: tint.withValues(alpha: 0.12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(icon, color: tint, size: 22),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: c.text,
+                              ),
+                            ),
+                          ),
+                          if (message != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              message,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.5,
+                                color: c.muted,
+                              ),
+                            ),
+                          ],
+                          if (content != null) ...[
+                            const SizedBox(height: 16),
+                            content,
+                          ],
+                          const SizedBox(height: 24),
+                          Row(
+                            children: [
+                              for (var i = 0; i < buttons.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 8),
+                                Expanded(child: buttons[i]),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
+/// Hộp thoại xác nhận (Huỷ / hành động). Trả `true` khi người dùng đồng ý.
+Future<bool> showStudioConfirm(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = 'Huỷ',
+  bool destructive = false,
+  IconData? icon,
+}) async {
+  final c = StudioColors.of(context);
+  final ok = await showStudioDialog<bool>(
+    context,
+    title: title,
+    message: message,
+    icon: icon ?? (destructive ? LucideIcons.trash2 : LucideIcons.circleHelp),
+    iconColor: destructive ? c.danger : c.accent,
+    actions: (ctx) => [
+      StudioButton(
+        onPressed: () => Navigator.of(ctx).pop(false),
+        label: cancelLabel,
+        kind: StudioButtonKind.outline,
+      ),
+      StudioButton(
+        onPressed: () => Navigator.of(ctx).pop(true),
+        label: confirmLabel,
+        kind: destructive ? StudioButtonKind.danger : StudioButtonKind.primary,
+      ),
+    ],
+  );
+  return ok ?? false;
+}

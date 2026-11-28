@@ -87,6 +87,7 @@ class _MaintenanceDetailScreenState
     var slots = [defaultSlot()];
     final note = TextEditingController();
     final ok = await showModalBottomSheet<bool>(
+      useRootNavigator: true,
       context: context,
       isScrollControlled: true,
       builder: (context) => StatefulBuilder(

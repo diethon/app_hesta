@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
@@ -73,7 +74,7 @@ class SceneHistoryScreen extends ConsumerWidget {
                         return const SliverFillRemaining(
                           child: EmptyView(
                             message: 'Kịch bản này chưa chạy lần nào.',
-                            icon: Icons.history_rounded,
+                            icon: LucideIcons.history,
                           ),
                         );
                       }
@@ -94,8 +95,8 @@ class SceneHistoryScreen extends ConsumerWidget {
                                     children: [
                                       Icon(
                                         ok
-                                            ? Icons.check_circle_rounded
-                                            : Icons.error_rounded,
+                                            ? LucideIcons.circleCheck
+                                            : LucideIcons.circleAlert,
                                         size: 20,
                                         color: ok ? c.on : c.danger,
                                       ),
@@ -154,8 +155,8 @@ class SceneHistoryScreen extends ConsumerWidget {
                                                 children: [
                                                   Icon(
                                                     d.success
-                                                        ? Icons.check_rounded
-                                                        : Icons.close_rounded,
+                                                        ? LucideIcons.check
+                                                        : LucideIcons.x,
                                                     size: 15,
                                                     color: d.success
                                                         ? c.on

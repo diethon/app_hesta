@@ -207,12 +207,10 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
                                       ),
                                       borderGradient: LinearGradient(
                                         colors: [
-                                          AppColors.auroraMintOnLight.withValues(
-                                            alpha: 0.65,
-                                          ),
-                                          AppColors.auroraMintOnLight.withValues(
-                                            alpha: 0.16,
-                                          ),
+                                          AppColors.auroraMintOnLight
+                                              .withValues(alpha: 0.65),
+                                          AppColors.auroraMintOnLight
+                                              .withValues(alpha: 0.16),
                                         ],
                                       ),
                                       child: Row(
@@ -231,8 +229,8 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
                                             'Bật cả phòng',
                                             style: theme.textTheme.labelMedium
                                                 ?.copyWith(
-                                                  color:
-                                                      AppColors.auroraMintOnLight,
+                                                  color: AppColors
+                                                      .auroraMintOnLight,
                                                   fontWeight: FontWeight.w700,
                                                 ),
                                           ),
@@ -424,6 +422,7 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
 
   void _showRoomOptionsSheet(BuildContext context, String currentName) {
     showModalBottomSheet<void>(
+      useRootNavigator: true,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,

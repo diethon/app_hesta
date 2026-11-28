@@ -3,16 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
+import '../../../core/utils/search_text.dart';
 import '../../../core/widgets/glass/glass_filter_chip.dart';
-import '../../../core/widgets/glass/glass_toggle.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../core/widgets/studio.dart';
 import '../data/scene_providers.dart';
 import '../domain/scene.dart';
 import 'scene_detail_screen.dart';
+import 'scene_history_screen.dart';
 import 'scene_editor_screen.dart';
 import 'scene_icons.dart';
 import 'scene_timer.dart';
@@ -28,7 +30,11 @@ class ScenesScreen extends ConsumerStatefulWidget {
 
 class _ScenesScreenState extends ConsumerState<ScenesScreen> {
   String _selectedFilter = 'all'; // all, enabled, disabled
+  String _query = '';
   String? _executingSceneId;
+
+  /// Ô vừa chạy xong hiện dấu "Đã chạy" trong chốc lát.
+  String? _doneSceneId;
 
   Future<void> _executeScene(Scene scene) async {
     await HapticFeedback.mediumImpact();
@@ -40,11 +46,91 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
         .executeScene(scene.id);
 
     if (!mounted) return;
-    setState(() => _executingSceneId = null);
-    showStudioSnack(
+    setState(() {
+      _executingSceneId = null;
+      _doneSceneId = error == null ? scene.id : null;
+    });
+    showStudioAlert(
       context,
       error ?? 'Đã chạy "${scene.name}"',
       success: error == null,
+    );
+    if (error == null) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (mounted && _doneSceneId == scene.id) {
+        setState(() => _doneSceneId = null);
+      }
+    }
+  }
+
+  Future<void> _openDetail(Scene scene) async {
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(MaterialPageRoute(builder: (_) => SceneDetailScreen(scene: scene)));
+    if (mounted) unawaited(ref.read(scenesListProvider.notifier).refresh());
+  }
+
+  Future<void> _runLater(Scene scene) async {
+    final seconds = await showRunLaterSheet(context);
+    if (seconds == null || !mounted) return;
+    final error = await ref
+        .read(scenesListProvider.notifier)
+        .runLater(scene.id, seconds);
+    if (mounted) {
+      showStudioAlert(
+        context,
+        error ?? 'Đã hẹn giờ "${scene.name}"',
+        success: error == null,
+      );
+    }
+  }
+
+  Future<void> _cancelRunLater(Scene scene) async {
+    final error = await ref
+        .read(scenesListProvider.notifier)
+        .cancelRunLater(scene.id);
+    if (mounted) {
+      showStudioAlert(
+        context,
+        error ?? 'Đã huỷ hẹn giờ',
+        success: error == null,
+      );
+    }
+  }
+
+  Future<void> _openHistory(Scene scene) => Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push(MaterialPageRoute(builder: (_) => SceneHistoryScreen(scene: scene)));
+
+  Future<void> _editScene(Scene scene) async {
+    await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(builder: (_) => SceneEditorScreen(scene: scene)),
+    );
+    if (mounted) unawaited(ref.read(scenesListProvider.notifier).refresh());
+  }
+
+  Future<void> _deleteScene(Scene scene) async {
+    final ok = await showStudioConfirm(
+      context,
+      title: 'Xoá kịch bản?',
+      message:
+          '"${scene.name}" sẽ bị xoá cùng lịch hẹn giờ của nó. Không thể hoàn tác.',
+      confirmLabel: 'Xoá kịch bản',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    final deleted = await ref
+        .read(scenesListProvider.notifier)
+        .deleteScene(scene.id);
+    if (!mounted) return;
+    showStudioAlert(
+      context,
+      deleted
+          ? 'Đã xoá "${scene.name}"'
+          : 'Không xoá được kịch bản. Thử lại sau.',
+      success: deleted,
     );
   }
 
@@ -56,6 +142,22 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
     if (mounted) unawaited(ref.read(scenesListProvider.notifier).refresh());
   }
 
+  Future<void> _toggle(Scene scene) async {
+    final ok = await ref
+        .read(scenesListProvider.notifier)
+        .toggleScene(scene.id);
+    if (!mounted) return;
+    showStudioAlert(
+      context,
+      !ok
+          ? 'Không đổi được trạng thái kịch bản. Thử lại sau.'
+          : scene.enabled
+          ? 'Đã tạm dừng "${scene.name}"'
+          : 'Đã dùng lại "${scene.name}"',
+      success: ok,
+    );
+  }
+
   Widget _buildContent(
     BuildContext context,
     AsyncValue<List<Scene>> scenesAsync,
@@ -64,82 +166,89 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
     final allScenes = scenesAsync.valueOrNull ?? [];
     final enabledCount = allScenes.where((s) => s.enabled).length;
     final disabledCount = allScenes.where((s) => !s.enabled).length;
-    final quickScenes = allScenes.where((s) => s.enabled).take(4).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Quick 1-Tap Scene Spotlight Carousel
-        if (quickScenes.isNotEmpty) ...[
+        if (allScenes.isNotEmpty || _query.isNotEmpty) ...[
+          // Tìm kiếm (giống web): theo tên, mô tả hoặc thiết bị trong kịch bản.
+          TextField(
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(LucideIcons.search),
+              hintText: 'Tìm kịch bản',
+              filled: true,
+              fillColor: c.card,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: c.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: c.border),
+              ),
+            ),
+            onChanged: (v) => setState(() => _query = foldForSearch(v)),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        if (allScenes.isNotEmpty) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                GlassFilterChip(
+                  label: 'Tất cả (${allScenes.length})',
+                  selected: _selectedFilter == 'all',
+                  onTap: () => setState(() => _selectedFilter = 'all'),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                GlassFilterChip(
+                  label: 'Đang dùng ($enabledCount)',
+                  selected: _selectedFilter == 'enabled',
+                  onTap: () => setState(() => _selectedFilter = 'enabled'),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                GlassFilterChip(
+                  label: 'Tạm dừng ($disabledCount)',
+                  selected: _selectedFilter == 'disabled',
+                  onTap: () => setState(() => _selectedFilter = 'disabled'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (allScenes.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Text(
-              'Chạy nhanh',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: c.text,
-              ),
+              'Chạm vào thẻ để xem chi tiết. Công tắc bật/tắt kịch bản, các nút dưới thẻ để hẹn giờ, xem lịch sử, sửa hoặc xoá.',
+              style: TextStyle(fontSize: 12.5, color: c.muted),
             ),
           ),
-          SizedBox(
-            height: 128,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              itemCount: quickScenes.length,
-              separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
-              itemBuilder: (context, idx) {
-                final sc = quickScenes[idx];
-                return _QuickSceneCard(
-                  scene: sc,
-                  isRunning: _executingSceneId == sc.id,
-                  onTap: () => _executeScene(sc),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 20),
-        ],
-
-        // Filter Chips
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              GlassFilterChip(
-                label: 'Tất cả (${allScenes.length})',
-                selected: _selectedFilter == 'all',
-                onTap: () => setState(() => _selectedFilter = 'all'),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              GlassFilterChip(
-                label: 'Đang bật ($enabledCount)',
-                selected: _selectedFilter == 'enabled',
-                onTap: () => setState(() => _selectedFilter = 'enabled'),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              GlassFilterChip(
-                label: 'Đã tắt ($disabledCount)',
-                selected: _selectedFilter == 'disabled',
-                onTap: () => setState(() => _selectedFilter = 'disabled'),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
 
         // Scenes List
         scenesAsync.when(
           data: (scenes) {
-            final filtered = scenes.where((s) {
-              if (_selectedFilter == 'enabled') return s.enabled;
-              if (_selectedFilter == 'disabled') return !s.enabled;
-              return true;
+            final matched = scenes.where((s) {
+              if (_selectedFilter == 'enabled' && !s.enabled) return false;
+              if (_selectedFilter == 'disabled' && s.enabled) return false;
+              if (_query.isEmpty) return true;
+              return [
+                s.name,
+                s.description ?? '',
+                ...s.actions.map((a) => a.targetDeviceName),
+              ].any((t) => foldForSearch(t).contains(_query));
             }).toList();
+            // Enabled first; split instead of sort to keep the server order within each group.
+            final filtered = [
+              ...matched.where((s) => s.enabled),
+              ...matched.where((s) => !s.enabled),
+            ];
 
             if (filtered.isEmpty) {
-              final isFiltered = _selectedFilter != 'all';
+              final isFiltered = _selectedFilter != 'all' || _query.isNotEmpty;
               return Padding(
                 padding: const EdgeInsets.only(top: 36, bottom: 44),
                 child: Center(
@@ -147,24 +256,21 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       EmptyView(
-                        message: isFiltered
+                        message: _query.isNotEmpty
+                            ? 'Không tìm thấy kịch bản phù hợp.'
+                            : isFiltered
                             ? (_selectedFilter == 'enabled'
-                                  ? 'Không có kịch bản nào đang bật.'
-                                  : 'Không có kịch bản nào đang tắt.')
+                                  ? 'Không có kịch bản nào đang dùng.'
+                                  : 'Không có kịch bản nào đang tạm dừng.')
                             : 'Chưa có kịch bản nào.\nTạo một kịch bản để điều khiển nhiều thiết bị chỉ với một chạm.',
-                        icon: Icons.layers_outlined,
+                        icon: LucideIcons.layers,
                       ),
                       if (!isFiltered) ...[
                         const SizedBox(height: 16),
-                        FilledButton.icon(
+                        StudioButton(
                           onPressed: _openEditor,
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Tạo kịch bản'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: c.accent,
-                            foregroundColor: Colors.white,
-                            shape: const StadiumBorder(),
-                          ),
+                          icon: LucideIcons.plus,
+                          label: 'Tạo kịch bản',
                         ),
                       ],
                     ],
@@ -174,41 +280,29 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
             }
 
             return Column(
-              children: filtered
-                  .map(
-                    (scene) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _SceneListItem(
-                        scene: scene,
-                        isExecuting: _executingSceneId == scene.id,
-                        onTap: () async {
-                          await Navigator.of(context, rootNavigator: true).push(
-                            MaterialPageRoute(
-                              builder: (_) => SceneDetailScreen(scene: scene),
-                            ),
-                          );
-                          if (mounted) {
-                            unawaited(
-                              ref.read(scenesListProvider.notifier).refresh(),
-                            );
-                          }
-                        },
-                        onToggle: () {
-                          HapticFeedback.selectionClick();
-                          unawaited(
-                            ref
-                                .read(scenesListProvider.notifier)
-                                .toggleScene(scene.id),
-                          );
-                        },
-                        onExecute: () => _executeScene(scene),
-                      ),
+              children: [
+                for (final scene in filtered)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: _SceneCard(
+                      scene: scene,
+                      isRunning: _executingSceneId == scene.id,
+                      isDone: _doneSceneId == scene.id,
+                      onTap: () => _openDetail(scene),
+                      onRun: () => _executeScene(scene),
+                      onToggle: () => _toggle(scene),
+                      onTimer: scene.pendingRunAt == null
+                          ? () => _runLater(scene)
+                          : () => _cancelRunLater(scene),
+                      onHistory: () => _openHistory(scene),
+                      onEdit: () => _editScene(scene),
+                      onDelete: () => _deleteScene(scene),
                     ),
-                  )
-                  .toList(),
+                  ),
+              ],
             );
           },
-          loading: () => const GlassListSkeleton(itemCount: 3, itemHeight: 140),
+          loading: () => const GlassListSkeleton(itemCount: 3, itemHeight: 240),
           error: (e, _) => Padding(
             padding: const EdgeInsets.only(top: 30),
             child: ErrorView(
@@ -230,7 +324,6 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
     return StudioBackground(
       child: Builder(
         builder: (context) {
-          final c = StudioColors.of(context);
           return Scaffold(
             backgroundColor: Colors.transparent,
             floatingActionButton: Padding(
@@ -238,16 +331,10 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
               padding: EdgeInsets.only(
                 bottom: AppSpacing.md + MediaQuery.paddingOf(context).bottom,
               ),
-              child: FloatingActionButton.extended(
+              child: StudioButton(
                 onPressed: _openEditor,
-                backgroundColor: c.accent,
-                foregroundColor: Colors.white,
-                elevation: 2,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text(
-                  'Thêm kịch bản',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+                icon: LucideIcons.plus,
+                label: 'Thêm kịch bản',
               ),
             ),
             body: CustomScrollView(
@@ -261,10 +348,13 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
                   toolbarHeight: 68,
                   flexibleSpace: GlassAppBar(
                     title: 'Kịch bản',
-                    onBack: () => Navigator.of(context).maybePop(),
+                    // Là tab gốc của thanh điều hướng thì không có gì để quay lại.
+                    onBack: Navigator.of(context).canPop()
+                        ? () => Navigator.of(context).maybePop()
+                        : null,
                     actions: [
                       GlassIconButton(
-                        icon: Icons.refresh_rounded,
+                        icon: LucideIcons.refreshCw,
                         tooltip: 'Làm mới',
                         onTap: () => unawaited(
                           ref.read(scenesListProvider.notifier).refresh(),
@@ -295,262 +385,304 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
   }
 }
 
-/// Ô "Chạy nhanh": chạm là chạy ngay.
-class _QuickSceneCard extends StatelessWidget {
-  const _QuickSceneCard({
+/// Thẻ kịch bản giống web: đầu thẻ (icon, tên, số lệnh, trạng thái, công tắc),
+/// mô tả, chuỗi thiết bị, chân thẻ (nút chạy + hẹn giờ/lịch sử/sửa/xoá).
+class _SceneCard extends StatelessWidget {
+  const _SceneCard({
     required this.scene,
     required this.isRunning,
+    required this.isDone,
     required this.onTap,
+    required this.onRun,
+    required this.onToggle,
+    required this.onTimer,
+    required this.onHistory,
+    required this.onEdit,
+    required this.onDelete,
   });
+
+  static const _maxChips = 3;
 
   final Scene scene;
   final bool isRunning;
+  final bool isDone;
   final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = StudioColors.of(context);
-    return SizedBox(
-      width: 140,
-      child: StudioCard(
-        onTap: isRunning ? null : onTap,
-        radius: 18,
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                StudioIconTile(
-                  icon: SceneIcons.getAtmosphere(scene.icon).icon,
-                  size: 38,
-                ),
-                isRunning
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: c.accent,
-                        ),
-                      )
-                    : Icon(Icons.play_circle_fill_rounded, color: c.accent),
-              ],
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  scene.name,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: c.text,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${scene.actions.length} thiết bị',
-                  style: TextStyle(fontSize: 12, color: c.muted),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SceneListItem extends StatelessWidget {
-  const _SceneListItem({
-    required this.scene,
-    required this.onTap,
-    required this.onToggle,
-    required this.onExecute,
-    required this.isExecuting,
-  });
-
-  final Scene scene;
-  final VoidCallback onTap;
+  final VoidCallback onRun;
   final VoidCallback onToggle;
-  final VoidCallback onExecute;
-  final bool isExecuting;
-
-  static IconData deviceIcon(String? type, String name) {
-    final n = name.toLowerCase();
-    final t = (type ?? '').toLowerCase();
-    if (n.contains('đèn') || t.contains('light')) {
-      return Icons.lightbulb_outline_rounded;
-    }
-    if (n.contains('lạnh') ||
-        n.contains('điều hòa') ||
-        t.contains('climate') ||
-        t.contains('ac')) {
-      return Icons.ac_unit_rounded;
-    }
-    if (n.contains('rèm') || t.contains('curtain')) {
-      return Icons.curtains_rounded;
-    }
-    if (n.contains('khóa') || t.contains('lock')) {
-      return Icons.lock_outline_rounded;
-    }
-    if (n.contains('quạt') || t.contains('fan')) return Icons.air_rounded;
-    return Icons.devices_other_rounded;
-  }
+  final VoidCallback onTimer;
+  final VoidCallback onHistory;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final c = StudioColors.of(context);
     final on = scene.enabled;
-    final devices = scene.actions.length;
+    final actions = [...scene.actions]
+      ..sort((a, b) => a.order.compareTo(b.order));
+    final pending = scene.pendingRunAt;
+    final description = scene.description?.trim() ?? '';
 
     return StudioCard(
       onTap: onTap,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.zero,
+      color: on ? null : c.soft,
+      borderColor: isDone ? c.on : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              StudioIconTile(
-                icon: SceneIcons.getAtmosphere(scene.icon).icon,
-                active: on,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      scene.name,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: on ? c.text : c.muted,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$devices thiết bị · ${on ? 'Đang bật' : 'Đã tắt'}',
-                      style: TextStyle(fontSize: 12.5, color: c.muted),
-                    ),
-                    if (scene.pendingRunAt != null)
-                      SceneCountdown(
-                        runAt: scene.pendingRunAt!,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StudioIconTile(
+                  icon: SceneIcons.getAtmosphere(scene.icon).icon,
+                  active: on,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        scene.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: c.accent,
+                          fontSize: 16,
+                          height: 1.25,
+                          fontWeight: FontWeight.w700,
+                          color: on ? c.text : c.muted,
                         ),
                       ),
-                  ],
-                ),
-              ),
-              Semantics(
-                label: on ? 'Tắt kịch bản' : 'Bật kịch bản',
-                child: GlassToggle(value: on, onChanged: (_) => onToggle()),
-              ),
-            ],
-          ),
-          if (scene.description != null && scene.description!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              scene.description!,
-              style: TextStyle(fontSize: 13, height: 1.4, color: c.muted),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-          if (devices > 0) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final act in scene.actions.take(3))
-                  _DeviceChip(
-                    icon: deviceIcon(
-                      act.targetDeviceType,
-                      act.targetDeviceName,
-                    ),
-                    label:
-                        '${act.targetDeviceName}: ${describeAction(act.action, value: act.value)}',
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          StudioTag(
+                            label: '${actions.length} lệnh',
+                            icon: LucideIcons.zap,
+                          ),
+                          StudioTag(
+                            label: !on
+                                ? 'Tạm tắt'
+                                : actions.isEmpty
+                                ? 'Chưa có thiết bị'
+                                : 'Sẵn sàng',
+                            icon: LucideIcons.dot,
+                            color: !on
+                                ? null
+                                : actions.isEmpty
+                                ? c.warn
+                                : c.on,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                if (devices > 3)
-                  StudioTag(label: '+${devices - 3} khác', color: c.accent),
+                ),
+                Semantics(
+                  label: on
+                      ? 'Tắt kịch bản ${scene.name}'
+                      : 'Bật kịch bản ${scene.name}',
+                  child: Switch(value: on, onChanged: (_) => onToggle()),
+                ),
               ],
             ),
-          ],
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              // The backend refuses to run a switched-off scene, so do not offer it.
-              onPressed: isExecuting || !on || devices == 0 ? null : onExecute,
-              icon: isExecuting
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: c.accent,
-                      ),
-                    )
-                  : const Icon(Icons.play_arrow_rounded, size: 18),
-              label: Text(isExecuting ? 'Đang chạy…' : 'Chạy'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: c.accent,
-                side: BorderSide(
-                  color: on ? c.accent.withValues(alpha: 0.4) : c.border,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text(
+              description.isEmpty
+                  ? 'Chạy một lần để điều khiển ${actions.length} thiết bị cùng lúc.'
+                  : description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, height: 1.45, color: c.muted),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'CHUỖI THIẾT BỊ (${actions.length})',
+                  style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w700,
+                    color: c.faint,
+                  ),
                 ),
-                shape: const StadiumBorder(),
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-              ),
+                const SizedBox(height: 8),
+                if (actions.isEmpty)
+                  Text(
+                    'Chưa gán thiết bị nào cho kịch bản này.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontStyle: FontStyle.italic,
+                      color: c.faint,
+                    ),
+                  )
+                else
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final a in actions.take(_maxChips))
+                        _DeviceChip(
+                          icon: studioDeviceIcon(
+                            a.targetDeviceType,
+                            a.targetDeviceName,
+                          ),
+                          name: a.targetDeviceName,
+                          action: describeAction(a.action, value: a.value),
+                        ),
+                      if (actions.length > _maxChips)
+                        StudioTag(
+                          label: '+${actions.length - _maxChips} lệnh nữa',
+                          color: c.accent,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: c.border),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+            child: Row(
+              children: [
+                Expanded(child: _runControl(c, pending)),
+                const SizedBox(width: 4),
+                StudioIconButton(
+                  icon: pending == null
+                      ? LucideIcons.timer
+                      : LucideIcons.timerOff,
+                  tooltip: pending == null
+                      ? 'Hẹn chạy sau ${scene.name}'
+                      : 'Huỷ hẹn giờ ${scene.name}',
+                  onPressed: on && actions.isNotEmpty ? onTimer : null,
+                ),
+                StudioIconButton(
+                  icon: LucideIcons.history,
+                  tooltip: 'Lịch sử ${scene.name}',
+                  onPressed: onHistory,
+                ),
+                StudioIconButton(
+                  icon: LucideIcons.pencil,
+                  tooltip: 'Sửa ${scene.name}',
+                  onPressed: onEdit,
+                ),
+                StudioIconButton(
+                  icon: LucideIcons.trash2,
+                  tooltip: 'Xoá ${scene.name}',
+                  onPressed: onDelete,
+                  color: c.danger,
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+
+  /// Nút chạy, hoặc đồng hồ đếm ngược khi đã hẹn giờ.
+  Widget _runControl(StudioColors c, DateTime? pending) {
+    if (pending != null && !isRunning) {
+      return Row(
+        children: [
+          Icon(LucideIcons.timer, size: 16, color: c.accent),
+          const SizedBox(width: 6),
+          Flexible(
+            child: SceneCountdown(
+              runAt: pending,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: c.accent,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return StudioButton(
+      onPressed: scene.enabled && scene.actions.isNotEmpty && !isRunning
+          ? onRun
+          : null,
+      loading: isRunning,
+      icon: isDone ? LucideIcons.check : LucideIcons.play,
+      label: isRunning
+          ? 'Đang chạy…'
+          : isDone
+          ? 'Đã chạy'
+          : 'Kích hoạt ngay',
+      semanticsLabel: 'Kích hoạt ${scene.name}',
+      small: true,
+      expand: true,
+    );
+  }
 }
 
 class _DeviceChip extends StatelessWidget {
-  const _DeviceChip({required this.icon, required this.label});
+  const _DeviceChip({
+    required this.icon,
+    required this.name,
+    required this.action,
+  });
 
   final IconData icon;
-  final String label;
+  final String name;
+  final String action;
 
   @override
   Widget build(BuildContext context) {
     final c = StudioColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: c.soft,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: c.muted),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 12, color: c.text),
-              overflow: TextOverflow.ellipsis,
+    return Tooltip(
+      message: '$name: $action',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: c.soft,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: c.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: c.accent),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.text,
+                ),
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
+              child: Text(
+                action,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

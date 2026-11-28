@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_spacing.dart';
@@ -133,7 +134,7 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
         children: [
           if (onBack != null)
             GlassIconButton(
-              icon: Icons.arrow_back_rounded,
+              icon: LucideIcons.arrowLeft,
               onTap: onBack,
               tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             )

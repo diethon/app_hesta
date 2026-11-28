@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -75,6 +76,7 @@ class _SceneCountdownState extends State<SceneCountdown> {
 /// Asks how long to wait; returns the delay in seconds, or null if dismissed.
 Future<int?> showRunLaterSheet(BuildContext context) {
   return showModalBottomSheet<int>(
+    useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -116,7 +118,12 @@ class _RunLaterSheetState extends State<_RunLaterSheet> {
         20,
         0,
         20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+        // Keyboard height when typing, otherwise the system gesture bar.
+        20 +
+            max(
+              MediaQuery.viewInsetsOf(context).bottom,
+              MediaQuery.viewPaddingOf(context).bottom,
+            ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -141,14 +148,11 @@ class _RunLaterSheetState extends State<_RunLaterSheet> {
             runSpacing: 8,
             children: [
               for (final (label, value) in kRunLaterPresets)
-                OutlinedButton(
+                StudioButton(
                   onPressed: () => Navigator.of(context).pop(value),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: c.accent,
-                    side: BorderSide(color: c.border),
-                    shape: const StadiumBorder(),
-                  ),
-                  child: Text(label),
+                  label: label,
+                  kind: StudioButtonKind.outline,
+                  small: true,
                 ),
             ],
           ),
@@ -184,16 +188,12 @@ class _RunLaterSheetState extends State<_RunLaterSheet> {
                 onChanged: (v) => setState(() => _unit = v ?? _unit),
               ),
               const SizedBox(width: 8),
-              FilledButton(
+              StudioButton(
                 onPressed: seconds == null
                     ? null
                     : () => Navigator.of(context).pop(seconds),
-                style: FilledButton.styleFrom(
-                  backgroundColor: c.accent,
-                  foregroundColor: Colors.white,
-                  shape: const StadiumBorder(),
-                ),
-                child: const Text('Hẹn giờ'),
+                label: 'Hẹn giờ',
+                small: true,
               ),
             ],
           ),

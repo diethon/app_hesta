@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
@@ -29,7 +30,6 @@ class AutomationScreen extends ConsumerStatefulWidget {
 
 class _AutomationScreenState extends ConsumerState<AutomationScreen> {
   late int _selectedTab;
-  bool _isGeneratingAI = false;
 
   @override
   void initState() {
@@ -49,25 +49,6 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
     }
   }
 
-  Future<void> _triggerAIGenerate() async {
-    await HapticFeedback.mediumImpact();
-    if (!mounted) return;
-    setState(() => _isGeneratingAI = true);
-
-    final count = await ref
-        .read(recommendationsListProvider.notifier)
-        .generate();
-
-    if (!mounted) return;
-    setState(() => _isGeneratingAI = false);
-    showStudioSnack(
-      context,
-      count > 0
-          ? 'Tìm thấy $count gợi ý mới cho bạn.'
-          : 'Chưa thấy thói quen nào lặp lại đủ rõ. Thử lại sau vài ngày nhé.',
-    );
-  }
-
   Future<void> _openEditor(
     Widget editor,
     Future<void> Function() refresh,
@@ -79,14 +60,10 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
     if (mounted) unawaited(refresh());
   }
 
-  Widget _buildFAB(Color accent) {
-    final (
-      IconData icon,
-      String label,
-      VoidCallback? onTap,
-    ) = switch (_selectedTab) {
+  /// Tab Gợi ý không có nút nổi: gợi ý tự xuất hiện khi hệ thống thấy thói quen.
+  Widget? _buildFAB(Color accent) {
+    final (String label, VoidCallback onTap)? fab = switch (_selectedTab) {
       0 => (
-        Icons.add_rounded,
         'Tạo quy tắc',
         () => _openEditor(
           const AutomationRuleEditorScreen(),
@@ -94,40 +71,24 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
         ),
       ),
       1 => (
-        Icons.add_rounded,
         'Thêm kịch bản',
         () => _openEditor(
           const SceneEditorScreen(),
           ref.read(scenesListProvider.notifier).refresh,
         ),
       ),
-      _ => (
-        Icons.auto_awesome_outlined,
-        _isGeneratingAI ? 'Đang tìm…' : 'Tìm gợi ý mới',
-        _isGeneratingAI ? null : _triggerAIGenerate,
-      ),
+      _ => null,
     };
+    if (fab == null) return null;
     return Padding(
       // A nested Scaffold ignores the shell's floating nav bar; its height is in padding.bottom.
       padding: EdgeInsets.only(
         bottom: AppSpacing.md + MediaQuery.paddingOf(context).bottom,
       ),
-      child: FloatingActionButton.extended(
-        onPressed: onTap,
-        backgroundColor: accent,
-        foregroundColor: Colors.white,
-        elevation: 2,
-        icon: _selectedTab == 2 && _isGeneratingAI
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : Icon(icon),
-        label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+      child: StudioButton(
+        onPressed: fab.$2,
+        icon: LucideIcons.plus,
+        label: fab.$1,
       ),
     );
   }
@@ -165,7 +126,7 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
                 onBack: () => Navigator.of(context).maybePop(),
                 actions: [
                   GlassIconButton(
-                    icon: Icons.refresh_rounded,
+                    icon: LucideIcons.refreshCw,
                     tooltip: 'Làm mới',
                     onTap: _handleRefresh,
                   ),
@@ -190,17 +151,17 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
                     segments: [
                       GlassSegment(
                         label: 'Quy tắc ($rulesCount)',
-                        icon: Icons.alt_route_rounded,
+                        icon: LucideIcons.split,
                       ),
                       GlassSegment(
                         label: 'Kịch bản ($scenesCount)',
-                        icon: Icons.layers_rounded,
+                        icon: LucideIcons.layers,
                       ),
                       GlassSegment(
                         label: pendingRecsCount > 0
                             ? 'Gợi ý ($pendingRecsCount)'
                             : 'Gợi ý',
-                        icon: Icons.auto_awesome_rounded,
+                        icon: LucideIcons.sparkles,
                       ),
                     ],
                   ),
