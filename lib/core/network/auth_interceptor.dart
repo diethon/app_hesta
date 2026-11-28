@@ -1,10 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
 import '../../features/authentication/domain/auth_repository.dart';
 import '../storage/token_storage.dart';
 
+/// Gắn Bearer token và tự làm mới phiên đăng nhập.
+///
+/// Access token của backend_hesta chỉ sống 1 giờ. Interceptor:
+/// - làm mới TRƯỚC khi gửi nếu token sắp hết hạn (≤ 60 giây), để lệnh điều
+///   khiển không bị từ chối giữa chừng;
+/// - nếu vẫn nhận 401 thì làm mới rồi gửi lại request đúng một lần.
 class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required TokenStore tokenStorage,
@@ -16,12 +23,25 @@ class AuthInterceptor extends Interceptor {
   final AuthRepository _authRepository;
   Completer<void>? _refreshCompleter;
 
+  static const _refreshMargin = Duration(seconds: 60);
+
   @override
   void onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    final accessToken = await _tokenStorage.readAccessToken();
+    var accessToken = await _tokenStorage.readAccessToken();
+    if (accessToken != null &&
+        accessToken.isNotEmpty &&
+        !_isAuthEndpoint(options) &&
+        _expiresSoon(accessToken)) {
+      try {
+        await _refreshTokenOnce();
+        accessToken = await _tokenStorage.readAccessToken();
+      } catch (_) {
+        // Không làm mới được: cứ gửi, server trả 401 thì onError xử lý.
+      }
+    }
     if (accessToken != null && accessToken.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $accessToken';
     }
@@ -32,7 +52,9 @@ class AuthInterceptor extends Interceptor {
   void onError(DioException err, ErrorInterceptorHandler handler) async {
     final statusCode = err.response?.statusCode;
     final alreadyRetried = err.requestOptions.extra['tokenRetried'] == true;
-    if (statusCode != 401 || alreadyRetried) {
+    if (statusCode != 401 ||
+        alreadyRetried ||
+        _isAuthEndpoint(err.requestOptions)) {
       handler.next(err);
       return;
     }
@@ -45,9 +67,33 @@ class AuthInterceptor extends Interceptor {
       request.headers['Authorization'] = 'Bearer $accessToken';
       final response = await dio.fetch<dynamic>(request);
       handler.resolve(response);
+    } on DioException catch (retryError) {
+      handler.next(retryError);
     } catch (_) {
       await _tokenStorage.clear();
       handler.next(err);
+    }
+  }
+
+  bool _isAuthEndpoint(RequestOptions options) =>
+      options.path.contains('/api/v1/auth/');
+
+  /// Đọc `exp` trong payload JWT (không cần xác thực chữ ký ở client).
+  static bool _expiresSoon(String jwt) {
+    try {
+      final parts = jwt.split('.');
+      if (parts.length != 3) return false;
+      final payload =
+          jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+              )
+              as Map<String, dynamic>;
+      final exp = payload['exp'];
+      if (exp is! num) return false;
+      final expiry = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000);
+      return DateTime.now().add(_refreshMargin).isAfter(expiry);
+    } catch (_) {
+      return false;
     }
   }
 

@@ -3,6 +3,7 @@ import 'package:model_viewer_plus/model_viewer_plus.dart';
 
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/glass_tokens.dart';
+import '../../../devices/presentation/widgets/device_model_view.dart';
 
 /// Mô hình 3D ngôi nhà isometric trong hero card của Home.
 ///
@@ -21,6 +22,7 @@ class _HeroHouseModelState extends State<HeroHouseModel> {
   @override
   void initState() {
     super.initState();
+    if (!DeviceModelView.isSupported) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _ready = true);
     });
@@ -42,6 +44,7 @@ class _HeroHouseModelState extends State<HeroHouseModel> {
                 backgroundColor: Colors.transparent,
                 cameraOrbit: '45deg 60deg auto',
                 interactionPrompt: InteractionPrompt.none,
+                debugLogging: false,
               )
             : const _ShimmerPlaceholder(key: ValueKey('house-shimmer')),
       ),
@@ -80,7 +83,7 @@ class _ShimmerPlaceholderState extends State<_ShimmerPlaceholder>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final base = isDark
         ? Colors.white.withValues(alpha: 0.06)
-        : Colors.black.withValues(alpha: 0.05);
+        : Colors.white.withValues(alpha: 0.35);
     final highlight = isDark
         ? Colors.white.withValues(alpha: 0.12)
         : Colors.black.withValues(alpha: 0.1);

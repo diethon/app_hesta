@@ -24,7 +24,7 @@ enum AppEnvironment {
     ),
     AppEnvironment.production => const String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: 'https://api.example.com',
+      defaultValue: 'https://api.hesta.homes',
     ),
   };
 
@@ -40,7 +40,7 @@ enum AppEnvironment {
     ),
     AppEnvironment.production => const String.fromEnvironment(
       'WS_URL',
-      defaultValue: 'wss://api.example.com/ws',
+      defaultValue: 'wss://api.hesta.homes/ws',
     ),
   };
 

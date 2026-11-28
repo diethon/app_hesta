@@ -311,17 +311,26 @@ class DeviceDto {
       'AC' || 'THERMOSTAT' || 'AIR_CONDITIONER' => DeviceType.thermostat,
       'LOCK' || 'DOOR' => DeviceType.lock,
       'FAN' || 'SMART_FAN' => DeviceType.fan,
-      'TV' || 'SMART_TV' => DeviceType.tv,
       'WATER_PUMP' || 'PUMP' || 'MOTOR' || 'WATERPUMP' => DeviceType.waterPump,
       'SENSOR' ||
       'TEMP_SENSOR' ||
       'MOTION_SENSOR' ||
       'TEMP_HUMID_SENSOR' ||
       'SMOKE_SENSOR' ||
+      'GAS_SENSOR' ||
+      'DOOR_SENSOR' ||
+      'CONTACT_SENSOR' ||
+      'RADAR_SENSOR' ||
+      'PRESENCE_SENSOR' ||
+      'LIGHT_SENSOR' ||
+      'LUX_SENSOR' ||
       'FLAME_SENSOR' ||
-      'LUX_SENSOR' => DeviceType.sensor,
+      'FIRE_SENSOR' ||
+      'ENERGY_METER' ||
+      'POWER_METER' => DeviceType.sensor,
       'CAMERA' || 'CAMERA_AI' => DeviceType.camera,
       'SPEAKER' || 'SOCKET' || 'SMART_PLUG' => DeviceType.speaker,
+      'TV' || 'SMART_TV' || 'TELEVISION' || 'IR_TV' => DeviceType.tv,
       _ =>
         DeviceType.values.asNameMap()[raw.toLowerCase()] ?? DeviceType.sensor,
     };

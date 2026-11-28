@@ -77,6 +77,18 @@ class MockDeviceRepository implements DeviceRepository {
       subtitle: 'Off',
     ),
     const Device(
+      id: 'living-tv',
+      name: 'Smart TV',
+      roomId: 'living-room',
+      type: DeviceType.tv,
+      status: DeviceStatus.online,
+      isOn: false,
+      energyWatts: 95,
+      subtitle: 'Living room • 55"',
+      isFavorite: true,
+      rawType: 'SMART_TV',
+    ),
+    const Device(
       id: 'living-motion',
       name: 'Motion Sensor',
       roomId: 'living-room',
@@ -98,6 +110,40 @@ class MockDeviceRepository implements DeviceRepository {
       humidity: 68,
       energyWatts: 0.1,
       subtitle: '26°C - 68%',
+    ),
+    const Device(
+      id: 'kitchen-gas',
+      name: 'Gas Sensor MQ-135',
+      roomId: 'kitchen',
+      type: DeviceType.sensor,
+      rawType: 'GAS_SENSOR',
+      status: DeviceStatus.online,
+      isOn: true,
+      energyWatts: 0.8,
+      subtitle: 'Không khí sạch',
+    ),
+    const Device(
+      id: 'entry-door-sensor',
+      name: 'Door Sensor',
+      roomId: 'entry',
+      type: DeviceType.sensor,
+      rawType: 'DOOR_SENSOR',
+      status: DeviceStatus.online,
+      isOn: true,
+      gateState: 'CLOSED',
+      energyWatts: 0.1,
+      subtitle: 'Cửa đang đóng',
+    ),
+    const Device(
+      id: 'living-energy-meter',
+      name: 'Energy Meter',
+      roomId: 'living-room',
+      type: DeviceType.sensor,
+      rawType: 'ENERGY_METER',
+      status: DeviceStatus.online,
+      isOn: true,
+      energyWatts: 1250,
+      subtitle: 'Tổng công suất',
     ),
     const Device(
       id: 'bedroom-ac',
@@ -483,5 +529,15 @@ class MockDeviceRepository implements DeviceRepository {
   @override
   Future<Device> updateDeviceWattage(String id, double wattage) async {
     return updateDeviceConfig(id, wattage: wattage);
+  }
+
+  @override
+  Future<Device> setFavorite(String id, bool favorite) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final index = _devices.indexWhere((d) => d.id == id);
+    if (index == -1) throw StateError('Device not found: $id');
+    final updated = _devices[index].copyWith(isFavorite: favorite);
+    _devices[index] = updated;
+    return updated;
   }
 }

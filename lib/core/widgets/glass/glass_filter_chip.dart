@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/glass_tokens.dart';
 import 'glass_container.dart';
 
-/// Chip lọc kính; active → fill accent + chữ đậm, animate mượt.
+/// Chip lọc kính; active → pill trắng đặc + chữ mực, animate mượt.
 class GlassFilterChip extends StatelessWidget {
   const GlassFilterChip({
     required this.label,
@@ -25,10 +26,9 @@ class GlassFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final accent = theme.colorScheme.primary;
     final foreground = selected
-        ? (isDark ? Colors.black : Colors.white)
-        : theme.colorScheme.onSurface;
+        ? (isDark ? Colors.black : AppColors.ink)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.6);
 
     return Semantics(
       button: true,
@@ -41,14 +41,18 @@ class GlassFilterChip extends StatelessWidget {
         child: GlassContainer(
           radius: AppRadius.pill,
           blur: GlassTokens.blurSm,
-          fill: selected ? accent : null,
-          shadows: selected ? GlassTokens.glow(accent, intensity: 0.6) : null,
+          fill: selected
+              ? Colors.white
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : Colors.white.withValues(alpha: 0.38)),
+          shadows: selected ? GlassTokens.shadowSoft : null,
           child: AnimatedContainer(
             duration: GlassTokens.durationFast,
             curve: GlassTokens.curve,
             padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
+              horizontal: AppSpacing.md + 4,
+              vertical: AppSpacing.sm + 3,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

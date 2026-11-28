@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -141,9 +143,11 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) {
       // The name field may be scrolled off screen; bring it back and say why.
-      Scrollable.ensureVisible(
-        _formKey.currentContext!,
-        duration: const Duration(milliseconds: 250),
+      unawaited(
+        Scrollable.ensureVisible(
+          _formKey.currentContext!,
+          duration: const Duration(milliseconds: 250),
+        ),
       );
       showStudioSnack(context, 'Vui lòng nhập tên kịch bản.', success: false);
       return;
@@ -311,7 +315,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
           child: CustomScrollView(
             slivers: [
               SliverAppBar(
-                pinned: true,
+                pinned: false,
                 elevation: 0,
                 backgroundColor: Colors.transparent,
                 surfaceTintColor: Colors.transparent,

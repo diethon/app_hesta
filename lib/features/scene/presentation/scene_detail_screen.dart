@@ -126,7 +126,7 @@ class _SceneDetailScreenState extends ConsumerState<SceneDetailScreen> {
             body: CustomScrollView(
               slivers: [
                 SliverAppBar(
-                  pinned: true,
+                  pinned: false,
                   elevation: 0,
                   backgroundColor: Colors.transparent,
                   surfaceTintColor: Colors.transparent,

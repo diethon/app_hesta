@@ -218,7 +218,7 @@ class _AirConditionerControlsState
                                 ? 'ĐIỀU HÒA • $currentMode'
                                 : 'ĐIỀU HÒA • ĐÃ TẮT',
                             style: theme.textTheme.labelMedium?.copyWith(
-                              color: isOn ? activeAccent : Colors.white54,
+                              color: isOn ? activeAccent : AppColors.ink54,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 1.1,
                             ),
@@ -228,7 +228,7 @@ class _AirConditionerControlsState
                                 ? 'Quạt: $currentFan • Đảo gió: ${isSwing ? "Bật" : "Tắt"}'
                                 : 'Nhấn nút nguồn để khởi động',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.5),
+                              color: AppColors.ink.withValues(alpha: 0.5),
                               fontSize: 11,
                             ),
                           ),
@@ -247,11 +247,11 @@ class _AirConditionerControlsState
                         shape: BoxShape.circle,
                         color: isOn
                             ? activeAccent.withValues(alpha: 0.25)
-                            : GlassTokens.fillDark,
+                            : AppColors.ink.withValues(alpha: 0.05),
                         border: Border.all(
                           color: isOn
                               ? activeAccent
-                              : Colors.white.withValues(alpha: 0.2),
+                              : AppColors.ink.withValues(alpha: 0.2),
                           width: 2,
                         ),
                         boxShadow: isOn
@@ -260,7 +260,7 @@ class _AirConditionerControlsState
                       ),
                       child: Icon(
                         Icons.power_settings_new_rounded,
-                        color: isOn ? Colors.white : Colors.white54,
+                        color: isOn ? AppColors.ink : AppColors.ink54,
                         size: 26,
                       ),
                     ),
@@ -291,7 +291,7 @@ class _AirConditionerControlsState
                         style: theme.textTheme.displayLarge?.copyWith(
                           fontSize: 64,
                           fontWeight: FontWeight.w300,
-                          color: isOn ? Colors.white : Colors.white38,
+                          color: isOn ? AppColors.ink : AppColors.ink38,
                           shadows: isOn
                               ? [
                                   Shadow(
@@ -305,7 +305,7 @@ class _AirConditionerControlsState
                       Text(
                         'Nhiệt độ mục tiêu',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.5),
+                          color: AppColors.ink.withValues(alpha: 0.5),
                           fontSize: 12,
                         ),
                       ),
@@ -331,7 +331,7 @@ class _AirConditionerControlsState
                   Text(
                     '20°',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.5),
+                      color: AppColors.ink.withValues(alpha: 0.5),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -340,7 +340,8 @@ class _AirConditionerControlsState
                       value: ((currentTemp - 20) / 10.0).clamp(0.0, 1.0),
                       leadingIcon: Icons.ac_unit_rounded,
                       trailingIcon: Icons.wb_sunny_rounded,
-                      onChanged: (val) {
+                      onChanged: (_) {},
+                      onChangeEnd: (val) {
                         final next = 20 + (val * 10).round();
                         if (next != currentTemp) {
                           _setTemp(next);
@@ -352,7 +353,7 @@ class _AirConditionerControlsState
                   Text(
                     '30°',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.5),
+                      color: AppColors.ink.withValues(alpha: 0.5),
                     ),
                   ),
                 ],
@@ -375,7 +376,7 @@ class _AirConditionerControlsState
                 child: Text(
                   'CHẾ ĐỘ (MODE)',
                   style: theme.textTheme.labelSmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: AppColors.ink.withValues(alpha: 0.6),
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1.2,
                   ),
@@ -433,7 +434,7 @@ class _AirConditionerControlsState
                     Text(
                       'TỐC ĐỘ GIÓ (FAN)',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.6),
+                        color: AppColors.ink.withValues(alpha: 0.6),
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.2,
                       ),
@@ -441,7 +442,7 @@ class _AirConditionerControlsState
                     Text(
                       'ĐẢO GIÓ',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.6),
+                        color: AppColors.ink.withValues(alpha: 0.6),
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.2,
                       ),
@@ -478,12 +479,12 @@ class _AirConditionerControlsState
                         decoration: BoxDecoration(
                           color: isSwing
                               ? activeAccent.withValues(alpha: 0.25)
-                              : Colors.white.withValues(alpha: 0.05),
+                              : AppColors.ink.withValues(alpha: 0.05),
                           borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(
                             color: isSwing
                                 ? activeAccent
-                                : Colors.white.withValues(alpha: 0.15),
+                                : AppColors.ink.withValues(alpha: 0.15),
                             width: 1.5,
                           ),
                           boxShadow: isSwing
@@ -494,14 +495,16 @@ class _AirConditionerControlsState
                           children: [
                             Icon(
                               Icons.air_rounded,
-                              color: isSwing ? Colors.white : Colors.white54,
+                              color: isSwing ? AppColors.ink : AppColors.ink54,
                               size: 20,
                             ),
                             const SizedBox(height: 2),
                             Text(
                               isSwing ? 'BẬT' : 'TẮT',
                               style: theme.textTheme.labelSmall?.copyWith(
-                                color: isSwing ? Colors.white : Colors.white54,
+                                color: isSwing
+                                    ? AppColors.ink
+                                    : AppColors.ink54,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 10,
                               ),
@@ -536,7 +539,7 @@ class _AirConditionerControlsState
                         Icons.timer_outlined,
                         color: isTimerActive
                             ? AppColors.auroraMint
-                            : Colors.white.withValues(alpha: 0.6),
+                            : AppColors.ink.withValues(alpha: 0.6),
                         size: 20,
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -546,7 +549,7 @@ class _AirConditionerControlsState
                           Text(
                             'HẸN GIỜ TẮT',
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.7),
+                              color: AppColors.ink.withValues(alpha: 0.7),
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -557,7 +560,7 @@ class _AirConditionerControlsState
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: isTimerActive
                                   ? AppColors.auroraMint
-                                  : Colors.white.withValues(alpha: 0.45),
+                                  : AppColors.ink.withValues(alpha: 0.45),
                               fontSize: 11,
                             ),
                           ),
@@ -599,16 +602,16 @@ class _AirConditionerControlsState
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.1),
+                          color: AppColors.ink.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(AppRadius.sm),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.2),
+                            color: AppColors.ink.withValues(alpha: 0.2),
                           ),
                         ),
                         child: Text(
                           _showTimerSheet ? 'ĐÓNG' : 'CÀI ĐẶT',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.white,
+                            color: AppColors.ink,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -620,7 +623,7 @@ class _AirConditionerControlsState
               // Bảng cài đặt giờ mở rộng khi bấm "CÀI ĐẶT"
               if (_showTimerSheet && !isTimerActive) ...[
                 const SizedBox(height: AppSpacing.md),
-                Divider(color: Colors.white.withValues(alpha: 0.08)),
+                Divider(color: AppColors.ink.withValues(alpha: 0.08)),
                 const SizedBox(height: AppSpacing.sm),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -628,7 +631,7 @@ class _AirConditionerControlsState
                     Text(
                       'Thời gian hẹn giờ:',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: AppColors.ink.withValues(alpha: 0.7),
                       ),
                     ),
                     Text(
@@ -659,15 +662,13 @@ class _AirConditionerControlsState
                             decoration: BoxDecoration(
                               color: selected
                                   ? activeAccent
-                                  : Colors.white.withValues(alpha: 0.08),
+                                  : AppColors.ink.withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(AppRadius.sm),
                             ),
                             child: Text(
                               '${h}h',
                               style: theme.textTheme.labelSmall?.copyWith(
-                                color: selected
-                                    ? AppColors.auroraCanvasTop
-                                    : Colors.white,
+                                color: selected ? Colors.white : AppColors.ink,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -685,7 +686,7 @@ class _AirConditionerControlsState
                     Text(
                       'Cộng thêm 30 phút',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: AppColors.ink.withValues(alpha: 0.7),
                       ),
                     ),
                     GlassToggle(
@@ -702,7 +703,7 @@ class _AirConditionerControlsState
                     onPressed: _applyTimer,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: activeAccent,
-                      foregroundColor: AppColors.auroraCanvasTop,
+                      foregroundColor: AppColors.ink,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
@@ -716,7 +717,7 @@ class _AirConditionerControlsState
               ],
 
               const SizedBox(height: AppSpacing.md),
-              Divider(color: Colors.white.withValues(alpha: 0.08)),
+              Divider(color: AppColors.ink.withValues(alpha: 0.08)),
               const SizedBox(height: AppSpacing.xs),
 
               // Hàng tính năng thực tế: TURBO, ECO, SLEEP
@@ -754,10 +755,10 @@ class _AirConditionerControlsState
           decoration: BoxDecoration(
             color: isSelected
                 ? color.withValues(alpha: 0.28)
-                : Colors.white.withValues(alpha: 0.05),
+                : AppColors.ink.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(
-              color: isSelected ? color : Colors.white.withValues(alpha: 0.12),
+              color: isSelected ? color : AppColors.ink.withValues(alpha: 0.12),
               width: 1.5,
             ),
             boxShadow: isSelected
@@ -769,7 +770,9 @@ class _AirConditionerControlsState
             children: [
               Icon(
                 icon,
-                color: isSelected ? color : Colors.white.withValues(alpha: 0.6),
+                color: isSelected
+                    ? color
+                    : AppColors.ink.withValues(alpha: 0.6),
                 size: 22,
               ),
               const SizedBox(height: 4),
@@ -778,7 +781,7 @@ class _AirConditionerControlsState
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? Colors.white : Colors.white70,
+                  color: isSelected ? AppColors.ink : AppColors.ink70,
                 ),
               ),
             ],
@@ -798,13 +801,13 @@ class _AirConditionerControlsState
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
             color: isSelected
-                ? Colors.white.withValues(alpha: 0.22)
-                : Colors.white.withValues(alpha: 0.05),
+                ? AppColors.ink.withValues(alpha: 0.22)
+                : AppColors.ink.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(AppRadius.sm),
             border: Border.all(
               color: isSelected
-                  ? Colors.white
-                  : Colors.white.withValues(alpha: 0.12),
+                  ? AppColors.ink
+                  : AppColors.ink.withValues(alpha: 0.12),
               width: 1,
             ),
           ),
@@ -814,7 +817,7 @@ class _AirConditionerControlsState
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? Colors.white : Colors.white60,
+                color: isSelected ? AppColors.ink : AppColors.ink60,
               ),
             ),
           ),
@@ -830,14 +833,14 @@ class _AirConditionerControlsState
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
+            color: AppColors.ink.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            border: Border.all(color: AppColors.ink.withValues(alpha: 0.12)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 14, color: Colors.white70),
+              Icon(icon, size: 14, color: AppColors.ink70),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
@@ -846,7 +849,7 @@ class _AirConditionerControlsState
                   style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: AppColors.ink,
                   ),
                 ),
               ),

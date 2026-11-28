@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 import '../../../app/localization/l10n_extensions.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
-import '../../../app/theme/app_shadows.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/glass_tokens.dart';
 import '../../../core/services/backend_resolver.dart';
@@ -15,140 +14,154 @@ import '../../../core/widgets/state_views.dart';
 import '../../authentication/presentation/auth_controller.dart';
 import '../../devices/data/device_providers.dart';
 import '../../devices/domain/device.dart';
-import '../../devices/presentation/device_visuals.dart';
+import '../../devices/presentation/widgets/device_tile_card.dart';
+import '../../groups/presentation/device_group_strip.dart';
+import '../../rooms/data/room_providers.dart';
 import '../../scene/data/scene_providers.dart';
 import '../../scene/domain/scene.dart';
 import '../../scene/presentation/scene_icons.dart';
-import '../../groups/presentation/device_group_strip.dart';
 import 'widgets/hero_house_model.dart';
 
-class HomeScreen extends ConsumerWidget {
+/// Bộ lọc thiết bị trên Home: yêu thích / tất cả / theo phòng.
+const _filterFavorites = '__favorites';
+const _filterAll = '__all';
+
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  String _filter = _filterFavorites;
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
     final devices = ref.watch(devicesControllerProvider);
     final mode = ref.watch(connectionModeControllerProvider);
     final session = ref.watch(authControllerProvider).session;
+    final rooms = ref.watch(roomsProvider);
     final date = DateFormat(
       'EEEE, d MMMM',
       l10n.localeName,
     ).format(DateTime.now());
-    final theme = Theme.of(context);
+
+    final items = devices.valueOrNull ?? const <Device>[];
+    final sensor = items.cast<Device?>().firstWhere(
+      (d) => d?.rawType?.toUpperCase() == 'TEMP_HUMID_SENSOR',
+      orElse: () => items.cast<Device?>().firstWhere(
+        (d) =>
+            d?.type == DeviceType.sensor &&
+            (d?.temperature != null || d?.humidity != null),
+        orElse: () => null,
+      ),
+    );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            elevation: 0,
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            automaticallyImplyLeading: false,
-            toolbarHeight: 68,
-            flexibleSpace: GlassAppBar(
-              centerTitle: false,
-              leading: GlassContainer(
-                shape: BoxShape.circle,
-                blur: GlassTokens.blurSm,
-                child: SizedBox.square(
-                  dimension: 40,
-                  child: Icon(
-                    Icons.person_rounded,
-                    size: 22,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 900;
+          final hPad = constraints.maxWidth >= AppSpacing.tabletBreakpoint
+              ? 32.0
+              : 20.0;
+
+          final header = _Header(
+            date: date,
+            name: session?.name ?? 'Alex',
+            temperature: sensor?.temperature,
+            humidity: sensor?.humidity,
+            mode: mode,
+          );
+
+          final chips = _RoomChips(
+            selected: _filter,
+            rooms: [for (final r in rooms) (r.id, r.name)],
+            onSelected: (value) => setState(() => _filter = value),
+          );
+
+          final deviceSection = devices.when(
+            data: (list) => _DeviceSection(devices: list, filter: _filter),
+            loading: () => const SizedBox(height: 420, child: LoadingView()),
+            error: (error, _) => SizedBox(
+              height: 420,
+              child: ErrorView(
+                message: error.toString(),
+                onRetry: () =>
+                    ref.read(devicesControllerProvider.notifier).load(),
+              ),
+            ),
+          );
+
+          final sidePanel = _SidePanel(devices: items, stacked: !isWide);
+
+          return CustomScrollView(
+            slivers: [
+              SliverSafeArea(
+                bottom: false,
+                sliver: SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    AppSpacing.lg,
+                    hPad,
+                    AppSpacing.navClearance,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        const SizedBox(height: AppSpacing.lg),
+                        chips,
+                        const SizedBox(height: AppSpacing.lg),
+                        if (isWide)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: deviceSection),
+                              const SizedBox(width: AppSpacing.lg),
+                              SizedBox(width: 360, child: sidePanel),
+                            ],
+                          )
+                        else ...[
+                          if (items.isNotEmpty) ...[
+                            _HomeHeroCard(devices: items, compact: false),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
+                          deviceSection,
+                          const SizedBox(height: AppSpacing.lg),
+                          sidePanel,
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-              title: l10n.appName,
-              actions: [
-                GlassIconButton(
-                  icon: Icons.add_rounded,
-                  tooltip: 'Add Device',
-                  onTap: () => context.push('/add-device'),
-                ),
-                GlassIconButton(
-                  icon: Icons.notifications_outlined,
-                  tooltip: l10n.notifications,
-                  onTap: () => context.go('/profile/notifications'),
-                ),
-              ],
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screen,
-                  AppSpacing.sm,
-                  AppSpacing.screen,
-                  AppSpacing.navClearance,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _ConnectionBanner(mode: mode),
-                    const SizedBox(height: AppSpacing.lg),
-                    Builder(
-                      builder: (context) {
-                        final items = devices.valueOrNull ?? const <Device>[];
-                        final sensor = items.cast<Device?>().firstWhere(
-                          (d) =>
-                              d?.rawType?.toUpperCase() == 'TEMP_HUMID_SENSOR',
-                          orElse: () => items.cast<Device?>().firstWhere(
-                            (d) =>
-                                d?.type == DeviceType.sensor &&
-                                (d?.temperature != null || d?.humidity != null),
-                            orElse: () => null,
-                          ),
-                        );
-                        return _GreetingHeader(
-                          date: date,
-                          name: session?.name ?? 'Alex',
-                          temperature: sensor?.temperature,
-                          humidity: sensor?.humidity,
-                        );
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    devices.when(
-                      data: (items) => _DashboardContent(devices: items),
-                      loading: () =>
-                          const SizedBox(height: 420, child: LoadingView()),
-                      error: (error, _) => SizedBox(
-                        height: 420,
-                        child: ErrorView(
-                          message: error.toString(),
-                          onRetry: () => ref
-                              .read(devicesControllerProvider.notifier)
-                              .load(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-class _GreetingHeader extends StatelessWidget {
-  const _GreetingHeader({
+// ─────────────────────────────────────────────────────────────────────
+// Header: ngày + lời chào lớn nét mảnh, thời tiết, nút nhanh, avatar
+// ─────────────────────────────────────────────────────────────────────
+class _Header extends StatelessWidget {
+  const _Header({
     required this.date,
     required this.name,
+    required this.mode,
     this.temperature,
     this.humidity,
   });
 
   final String date;
   final String name;
+  final ConnectionMode mode;
   final int? temperature;
   final int? humidity;
 
@@ -156,204 +169,373 @@ class _GreetingHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
+
+    final greeting = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                _capitalize(date),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            _ConnectionDot(mode: mode),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          // Same 12h / 18h split as the web dashboard.
+          switch (DateTime.now().hour) {
+            < 12 => l10n.goodMorning(name),
+            < 18 => l10n.goodAfternoon(name),
+            _ => l10n.goodEvening(name),
+          },
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.displaySmall,
+        ),
+      ],
+    );
+
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _WeatherPill(temperature: temperature, humidity: humidity),
+        const SizedBox(width: AppSpacing.sm),
+        GlassIconButton(
+          icon: Icons.add_rounded,
+          tooltip: 'Thêm thiết bị',
+          size: 48,
+          onTap: () => context.push('/add-device'),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        GlassIconButton(
+          icon: Icons.notifications_none_rounded,
+          tooltip: l10n.notifications,
+          size: 48,
+          onTap: () => context.go('/profile/notifications'),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        _Avatar(name: name, onTap: () => context.go('/profile')),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 620) {
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                date.toUpperCase(),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-                ),
+              Align(alignment: Alignment.centerRight, child: actions),
+              const SizedBox(height: AppSpacing.md),
+              greeting,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(child: greeting),
+            const SizedBox(width: AppSpacing.md),
+            actions,
+          ],
+        );
+      },
+    );
+  }
+
+  static String _capitalize(String s) =>
+      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+}
+
+class _ConnectionDot extends StatelessWidget {
+  const _ConnectionDot({required this.mode});
+
+  final ConnectionMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final (label, color) = switch (mode) {
+      ConnectionMode.edge => (l10n.localMode, AppColors.auroraMintOnLight),
+      ConnectionMode.cloud => (l10n.cloudMode, AppColors.auroraMintOnLight),
+      ConnectionMode.offline => (l10n.offline, AppColors.error),
+    };
+    return Flexible(
+      child: Tooltip(
+        message: label,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                // Same 12h / 18h split as the web dashboard.
-                switch (DateTime.now().hour) {
-                  < 12 => l10n.goodMorning(name),
-                  < 18 => l10n.goodAfternoon(name),
-                  _ => l10n.goodEvening(name),
-                },
-                style: theme.textTheme.headlineSmall?.copyWith(fontSize: 26),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(color: color),
+                ),
               ),
             ],
           ),
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.thermostat_rounded,
-                  color: AppColors.auroraWarning,
-                  size: 20,
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  temperature != null ? '$temperature°C' : '--°C',
-                  style: theme.textTheme.headlineSmall,
-                ),
-              ],
+      ),
+    );
+  }
+}
+
+class _WeatherPill extends StatelessWidget {
+  const _WeatherPill({this.temperature, this.humidity});
+
+  final int? temperature;
+  final int? humidity;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GlassContainer(
+      radius: AppRadius.pill,
+      blur: GlassTokens.blurSm,
+      fill: Colors.white.withValues(alpha: 0.9),
+      shadows: GlassTokens.shadowSoft,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.wb_sunny_rounded,
+            size: 18,
+            color: AppColors.primary,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            temperature != null ? '$temperature°C' : '--°C',
+            style: theme.textTheme.titleSmall,
+          ),
+          if (humidity != null) ...[
+            const SizedBox(width: 10),
+            Icon(
+              Icons.water_drop_outlined,
+              size: 15,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
             ),
-            if (humidity != null) ...[
-              const SizedBox(height: 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.water_drop_rounded,
-                    color: AppColors.orbTeal,
-                    size: 14,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '$humidity%',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+            const SizedBox(width: 2),
+            Text(
+              '$humidity%',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
               ),
-            ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.name, required this.onTap});
+
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    return Semantics(
+      button: true,
+      label: name,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF5A5A63), AppColors.primary],
+            ),
+            border: Border.all(color: Colors.white, width: 2.5),
+            boxShadow: GlassTokens.shadowSoft,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            initial,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Chip lọc phòng (Yêu thích / Tất cả / từng phòng)
+// ─────────────────────────────────────────────────────────────────────
+class _RoomChips extends StatelessWidget {
+  const _RoomChips({
+    required this.selected,
+    required this.rooms,
+    required this.onSelected,
+  });
+
+  final String selected;
+  final List<(String, String)> rooms;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final entries = <(String, String, IconData?)>[
+      (_filterFavorites, l10n.favoriteDevices, Icons.star_rounded),
+      (_filterAll, l10n.filterAll, null),
+      for (final room in rooms) (room.$1, room.$2, null),
+    ];
+
+    return SizedBox(
+      height: 46,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        itemCount: entries.length,
+        separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
+        itemBuilder: (context, index) {
+          final entry = entries[index];
+          return GlassFilterChip(
+            label: entry.$2,
+            icon: entry.$3,
+            selected: selected == entry.$1,
+            onTap: () => onSelected(entry.$1),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Lưới thiết bị bento
+// ─────────────────────────────────────────────────────────────────────
+class _DeviceSection extends StatelessWidget {
+  const _DeviceSection({required this.devices, required this.filter});
+
+  final List<Device> devices;
+  final String filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final shown = switch (filter) {
+      _filterFavorites => devices.where((d) => d.isFavorite).toList(),
+      _filterAll => devices,
+      _ => devices.where((d) => d.roomId == filter).toList(),
+    };
+    final active = shown.where((d) => d.isOn).length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              filter == _filterFavorites ? l10n.favoriteDevices : 'Thiết bị',
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              '$active/${shown.length}',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () => context.go('/rooms'),
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              label: Text(l10n.viewAll),
+            ),
           ],
         ),
+        const SizedBox(height: AppSpacing.md),
+        if (shown.isEmpty)
+          GlassContainer(
+            radius: AppRadius.card,
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: EmptyView(message: l10n.emptyTitle),
+          )
+        else
+          DeviceMasonryGrid(
+            devices: shown,
+            onOpen: (device) => context.go('/home/devices/${device.id}'),
+          ),
       ],
     );
   }
 }
 
-class _DashboardContent extends ConsumerWidget {
-  const _DashboardContent({required this.devices});
+// ─────────────────────────────────────────────────────────────────────
+// Cột phụ (tablet) / phần dưới (điện thoại)
+// ─────────────────────────────────────────────────────────────────────
+class _SidePanel extends StatelessWidget {
+  const _SidePanel({required this.devices, required this.stacked});
+
   final List<Device> devices;
 
+  /// true → hiển thị dưới lưới thiết bị (đã có hero card ở trên).
+  final bool stacked;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final favorites = devices.where((d) => d.isFavorite).toList();
+    final tv = devices.where((d) => d.type == DeviceType.tv).firstOrNull;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (devices.isNotEmpty) ...[
-          _HomeHeroCard(devices: devices),
+        if (!stacked && devices.isNotEmpty) ...[
+          _HomeHeroCard(devices: devices, compact: true),
           const SizedBox(height: AppSpacing.md),
+        ],
+        if (devices.isNotEmpty) ...[
           _StatusPillsRow(devices: devices),
           const SizedBox(height: AppSpacing.lg),
         ],
-
-        // Lối vào Automation, Recommendation, Scenes, Camera.
+        _RemoteShortcut(tv: tv),
+        const SizedBox(height: AppSpacing.lg),
         _SectionLabel(label: l10n.quickAccess),
         const SizedBox(height: AppSpacing.md),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final tileWidth = (constraints.maxWidth - AppSpacing.md) / 2;
-            return Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.md,
-              children: [
-                SizedBox(
-                  width: tileWidth,
-                  child: GlassIconTile(
-                    icon: Icons.auto_awesome_rounded,
-                    label: l10n.automations,
-                    subtitle: l10n.automationsSubtitle,
-                    onTap: () => context.push('/automation'),
-                  ),
-                ),
-                SizedBox(
-                  width: tileWidth,
-                  child: GlassIconTile(
-                    icon: Icons.psychology_rounded,
-                    label: 'Gợi ý AI',
-                    subtitle: 'Phân tích thói quen',
-                    color: AppColors.orbViolet,
-                    onTap: () => context.push('/recommendations'),
-                  ),
-                ),
-                SizedBox(
-                  width: tileWidth,
-                  child: GlassIconTile(
-                    icon: Icons.layers_rounded,
-                    label: 'Kịch bản',
-                    subtitle: 'Kịch bản thiết bị',
-                    color: theme.colorScheme.primary,
-                    onTap: () => context.push('/scenes'),
-                  ),
-                ),
-                SizedBox(
-                  width: tileWidth,
-                  child: GlassIconTile(
-                    icon: Icons.videocam_rounded,
-                    label: l10n.camera,
-                    subtitle: l10n.cameraSubtitle,
-                    color: AppColors.orbTeal,
-                    onTap: () => context.push('/camera'),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
+        const _QuickAccessGrid(),
         const SizedBox(height: AppSpacing.lg),
-
         _SectionLabel(label: l10n.quickScenes),
         const SizedBox(height: AppSpacing.md),
         const _QuickScenes(),
         const SizedBox(height: AppSpacing.lg),
-
         const DeviceGroupStrip(),
-
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _SectionLabel(label: l10n.favoriteDevices),
-            GestureDetector(
-              onTap: () => context.go('/rooms'),
-              child: Text(
-                l10n.viewAll,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (favorites.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-            child: EmptyView(message: l10n.emptyTitle),
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cols = constraints.maxWidth > 560 ? 3 : 2;
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: favorites.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: cols,
-                  crossAxisSpacing: AppSpacing.md,
-                  mainAxisSpacing: AppSpacing.md,
-                  childAspectRatio: 0.92,
-                ),
-                itemBuilder: (context, index) =>
-                    DeviceCard(device: favorites[index]),
-              );
-            },
-          ),
-        const SizedBox(height: AppSpacing.lg),
-
         _SectionLabel(label: l10n.recentActivity),
         const SizedBox(height: AppSpacing.md),
         const _ActivityList(),
@@ -368,113 +550,250 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Text(label, style: Theme.of(context).textTheme.titleMedium);
+  }
+}
+
+class _QuickAccessGrid extends StatelessWidget {
+  const _QuickAccessGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tiles = [
+      GlassIconTile(
+        icon: Icons.auto_awesome_rounded,
+        label: l10n.automations,
+        subtitle: l10n.automationsSubtitle,
+        onTap: () => context.push('/automation'),
+      ),
+      GlassIconTile(
+        icon: Icons.psychology_rounded,
+        label: 'Gợi ý AI',
+        subtitle: 'Phân tích thói quen',
+        color: AppColors.orbViolet,
+        onTap: () => context.push('/recommendations'),
+      ),
+      GlassIconTile(
+        icon: Icons.layers_rounded,
+        label: 'Kịch bản',
+        subtitle: 'Kịch bản thiết bị',
+        color: AppColors.orbAzure,
+        onTap: () => context.push('/scenes'),
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth > 560 ? 4 : 2;
+        final w = (constraints.maxWidth - AppSpacing.md * (cols - 1)) / cols;
+        return Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.md,
+          children: [for (final t in tiles) SizedBox(width: w, child: t)],
+        );
+      },
+    );
+  }
+}
+
+/// Thẻ mực đen nổi bật mở giao diện Remote TV.
+class _RemoteShortcut extends StatelessWidget {
+  const _RemoteShortcut({required this.tv});
+
+  final Device? tv;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Text(
-      label.toUpperCase(),
-      style: theme.textTheme.labelSmall?.copyWith(
-        color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-        letterSpacing: 0.8,
+    final tv = this.tv;
+
+    return GlassCard(
+      onTap: () {
+        if (tv == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Chưa có TV nào trong nhà — hãy thêm thiết bị TV.'),
+            ),
+          );
+          return;
+        }
+        context.push('/remote/${tv.id}');
+      },
+      fill: AppColors.ink,
+      borderGradient: const LinearGradient(
+        colors: [Color(0x33FFFFFF), Color(0x05FFFFFF)],
+      ),
+      shadows: GlassTokens.glow(Colors.black, intensity: 0.8),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      semanticLabel: 'Remote TV',
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withValues(
+                alpha: (tv?.isOn ?? false) ? 0.3 : 0.1,
+              ),
+            ),
+            child: const Icon(
+              Icons.settings_remote_rounded,
+              color: Colors.white,
+              size: 26,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Điều khiển TV',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tv == null
+                      ? 'Chưa kết nối TV'
+                      : '${tv.name} • ${tv.isOn ? 'Đang bật' : 'Đang tắt'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.6),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white,
+            ),
+            child: const Icon(
+              Icons.arrow_forward_rounded,
+              color: AppColors.ink,
+              size: 20,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Hero card: trạng thái nhà + mô hình 3D isometric tràn nhẹ ra mép
+// Hero card: trạng thái an ninh + mô hình 3D ngôi nhà
 // ─────────────────────────────────────────────────────────────────────
 class _HomeHeroCard extends StatelessWidget {
-  const _HomeHeroCard({required this.devices});
+  const _HomeHeroCard({required this.devices, required this.compact});
   final List<Device> devices;
+
+  /// compact = cột phụ tablet (xếp dọc: chữ trên, mô hình dưới).
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    final isDark = theme.brightness == Brightness.dark;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
+    const mint = AppColors.auroraMintOnLight;
 
     final locks = devices.where((d) => d.type == DeviceType.lock);
     final allSecured = locks.isNotEmpty && locks.every((d) => d.isOn);
 
-    return Stack(
-      clipBehavior: Clip.none,
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        GlassContainer(
-          radius: AppRadius.hero,
-          blur: GlassTokens.blurLg,
-          shadows: GlassTokens.shadowSoft,
-          padding: const EdgeInsets.all(AppSpacing.lg),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: (allSecured ? mint : AppColors.warning).withValues(
+              alpha: 0.12,
+            ),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                flex: 5,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: mint.withValues(alpha: 0.15),
-                        boxShadow: GlassTokens.glow(mint, intensity: 0.4),
-                      ),
-                      child: Icon(
-                        allSecured
-                            ? Icons.verified_user_rounded
-                            : Icons.gpp_maybe_rounded,
-                        color: allSecured ? mint : AppColors.auroraWarning,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      allSecured ? l10n.homeSecure : l10n.homeAttention,
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      allSecured
-                          ? l10n.homeSecureSubtitle
-                          : l10n.homeAttentionSubtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.6,
-                        ),
-                      ),
-                    ),
-                  ],
+              Icon(
+                allSecured
+                    ? Icons.verified_user_rounded
+                    : Icons.gpp_maybe_rounded,
+                color: allSecured ? mint : AppColors.warning,
+                size: 16,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  allSecured ? 'Cửa đã khoá' : 'Có cửa đang mở',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: allSecured ? mint : AppColors.warning,
+                  ),
                 ),
               ),
-              // Chừa chỗ cho mô hình 3D tràn ra mép phải.
-              const Expanded(flex: 4, child: SizedBox(height: 170)),
             ],
           ),
         ),
-        // Mô hình 3D nổi phía trên, tràn nhẹ khỏi mép thẻ.
-        Positioned(
-          right: -AppSpacing.md,
-          top: -AppSpacing.md,
-          bottom: -AppSpacing.xs,
-          width: 190,
-          child: IgnorePointer(
-            ignoring: false,
-            child: Container(
-              decoration: BoxDecoration(
-                boxShadow: AppShadows.heroModel(theme.brightness),
-                borderRadius: BorderRadius.circular(AppRadius.hero),
-              ),
-              child: const HeroHouseModel(),
-            ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          allSecured ? l10n.homeSecure : l10n.homeAttention,
+          style: theme.textTheme.headlineLarge,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          allSecured ? l10n.homeSecureSubtitle : l10n.homeAttentionSubtitle,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
           ),
         ),
       ],
+    );
+
+    return GlassContainer(
+      radius: AppRadius.hero,
+      blur: GlassTokens.blurLg,
+      active: true,
+      shadows: GlassTokens.shadowSoft,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                info,
+                const SizedBox(height: 200, child: HeroHouseModel()),
+              ],
+            )
+          : SizedBox(
+              height: 200,
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(width: 220, child: info),
+                    ),
+                  ),
+                  const Expanded(flex: 4, child: HeroHouseModel()),
+                ],
+              ),
+            ),
     );
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// 3 pill số liệu thật bên dưới hero
+// Pill số liệu thật
 // ─────────────────────────────────────────────────────────────────────
 class _StatusPillsRow extends StatelessWidget {
   const _StatusPillsRow({required this.devices});
@@ -483,8 +802,7 @@ class _StatusPillsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
+    const mint = AppColors.auroraMintOnLight;
 
     final locks = devices.where((d) => d.type == DeviceType.lock).toList();
     final openLocks = locks.where((d) => !d.isOn).length;
@@ -493,35 +811,31 @@ class _StatusPillsRow extends StatelessWidget {
     final cameras = devices.where((d) => d.type == DeviceType.camera);
     final armed = cameras.isNotEmpty && cameras.every((d) => d.isOn);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      child: Row(
-        children: [
-          GlassStatusPill(
-            icon: Icons.door_front_door_outlined,
-            value: '$openLocks/${locks.length}',
-            label: l10n.doorsOpen,
-            color: openLocks == 0 ? mint : AppColors.auroraWarning,
-            onTap: () => context.go('/rooms'),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          GlassStatusPill(
-            icon: Icons.lightbulb_outline_rounded,
-            value: '$lightsOn/${lights.length}',
-            label: l10n.lightsOn,
-            color: AppColors.auroraWarning,
-            onTap: () => context.go('/rooms'),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          GlassStatusPill(
-            icon: Icons.shield_outlined,
-            label: armed ? l10n.systemArmed : l10n.systemDisarmed,
-            color: armed ? mint : AppColors.auroraWarning,
-            onTap: () => context.push('/camera'),
-          ),
-        ],
-      ),
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        GlassStatusPill(
+          icon: Icons.door_front_door_outlined,
+          value: '$openLocks/${locks.length}',
+          label: l10n.doorsOpen,
+          color: openLocks == 0 ? mint : AppColors.warning,
+          onTap: () => context.go('/rooms'),
+        ),
+        GlassStatusPill(
+          icon: Icons.lightbulb_outline_rounded,
+          value: '$lightsOn/${lights.length}',
+          label: l10n.lightsOn,
+          color: AppColors.primary,
+          onTap: () => context.go('/rooms'),
+        ),
+        GlassStatusPill(
+          icon: Icons.shield_outlined,
+          label: armed ? l10n.systemArmed : l10n.systemDisarmed,
+          color: armed ? mint : AppColors.warning,
+          onTap: () => context.go('/camera'),
+        ),
+      ],
     );
   }
 }
@@ -724,329 +1038,6 @@ class _AddSceneButton extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Device Card (favorites)
-// ─────────────────────────────────────────────────────────────────────
-class DeviceCard extends ConsumerWidget {
-  const DeviceCard({required this.device, super.key});
-  final Device device;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-    final accent = DeviceVisuals.accent(device.type, theme.brightness);
-
-    return GlassCard(
-      onTap: () => context.go('/home/devices/${device.id}'),
-      active: device.isOn,
-      shadows: device.isOn ? GlassTokens.glow(accent, intensity: 0.25) : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _DeviceThumb(device: device, accent: accent),
-              if (device.type == DeviceType.lock)
-                Text(
-                  device.isGate
-                      ? (device.gateState == 'OPENING'
-                            ? 'Đang mở'
-                            : (device.gateState == 'CLOSING'
-                                  ? 'Đang đóng'
-                                  : (device.gateState == 'CLOSED' ||
-                                            (device.gateState == null &&
-                                                device.isOn)
-                                        ? 'Đã đóng'
-                                        : 'Đang mở')))
-                      : (device.isOn ? l10n.locked : l10n.unlocked),
-                  style: theme.textTheme.labelSmall?.copyWith(color: accent),
-                )
-              else
-                GlassToggle(
-                  value: device.isOn,
-                  onChanged: device.status == DeviceStatus.offline
-                      ? null
-                      : (value) {
-                          ref
-                              .read(devicesControllerProvider.notifier)
-                              .updateDevice(
-                                device.id,
-                                DeviceCommand(isOn: value),
-                              );
-                        },
-                ),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                device.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                device.subtitle ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-                ),
-              ),
-              if (device.isOverrideActive) ...[
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(
-                      color: Colors.amber.withValues(alpha: 0.35),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.lock_clock_rounded,
-                        size: 11,
-                        color: Colors.amber,
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        device.formattedOverrideTime,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.amber,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              _DeviceCardFooter(device: device, accent: accent),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Thumbnail ảnh sản phẩm cho card yêu thích; OFF thì desaturate + mờ.
-/// Chưa có asset thì fallback về icon tile tròn như cũ.
-class _DeviceThumb extends StatelessWidget {
-  const _DeviceThumb({required this.device, required this.accent});
-
-  final Device device;
-  final Color accent;
-
-  static const _size = 48.0;
-  static const _greyscale = ColorFilter.matrix(<double>[
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0, 0, 0, 1, 0, //
-  ]);
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final image = DeviceVisuals.productImage(device);
-    final isOn = device.isOn;
-
-    if (image == null) {
-      return Container(
-        width: _size,
-        height: _size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: isOn
-              ? accent.withValues(alpha: 0.15)
-              : theme.colorScheme.onSurface.withValues(alpha: 0.06),
-        ),
-        child: Icon(
-          DeviceVisuals.icon(device.type),
-          color: isOn
-              ? accent
-              : theme.colorScheme.onSurface.withValues(alpha: 0.5),
-          size: 22,
-        ),
-      );
-    }
-
-    return Container(
-      width: _size,
-      height: _size,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        color: (isOn || device.type == DeviceType.lock)
-            ? accent.withValues(alpha: 0.12)
-            : theme.colorScheme.onSurface.withValues(alpha: 0.06),
-      ),
-      child: ColorFiltered(
-        colorFilter: (isOn || device.type == DeviceType.lock)
-            ? const ColorFilter.mode(Colors.transparent, BlendMode.dst)
-            : _greyscale,
-        child: AnimatedOpacity(
-          duration: GlassTokens.durationMed,
-          opacity: (isOn || device.type == DeviceType.lock) ? 1.0 : 0.55,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            child: Image.asset(
-              image,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => Icon(
-                DeviceVisuals.icon(device.type),
-                size: 22,
-                color: isOn
-                    ? accent
-                    : theme.colorScheme.onSurface.withValues(alpha: 0.5),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DeviceCardFooter extends ConsumerWidget {
-  const _DeviceCardFooter({required this.device, required this.accent});
-
-  final Device device;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final l10n = context.l10n;
-
-    if (device.type == DeviceType.light && device.brightness != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: LinearProgressIndicator(
-          value: device.brightness! / 100,
-          minHeight: 6,
-          backgroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.08),
-          valueColor: AlwaysStoppedAnimation(accent),
-        ),
-      );
-    }
-
-    if (device.type == DeviceType.thermostat && device.temperature != null) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          _TempButton(
-            icon: Icons.remove,
-            onPressed: () => ref
-                .read(devicesControllerProvider.notifier)
-                .updateDevice(
-                  device.id,
-                  DeviceCommand(
-                    temperature: ((device.temperature ?? 20) - 1).clamp(16, 30),
-                  ),
-                ),
-          ),
-          Text('${device.temperature}°', style: theme.textTheme.titleMedium),
-          _TempButton(
-            icon: Icons.add,
-            onPressed: () => ref
-                .read(devicesControllerProvider.notifier)
-                .updateDevice(
-                  device.id,
-                  DeviceCommand(
-                    temperature: ((device.temperature ?? 20) + 1).clamp(16, 30),
-                  ),
-                ),
-          ),
-        ],
-      );
-    }
-
-    if (device.type == DeviceType.lock) {
-      if (device.isGate) {
-        final isClosed =
-            device.gateState == 'CLOSED' ||
-            (device.gateState == null && device.isOn);
-        final isOpening = device.gateState == 'OPENING';
-        final isClosing = device.gateState == 'CLOSING';
-        return GlassStatusPill(
-          icon: isClosed
-              ? Icons.door_front_door_rounded
-              : Icons.meeting_room_rounded,
-          label: isOpening
-              ? 'Đang mở'
-              : (isClosing ? 'Đang đóng' : (isClosed ? 'Đã đóng' : 'Đang mở')),
-          color: isClosed
-              ? AppColors.auroraMint
-              : (isOpening || isClosing
-                    ? AppColors.auroraWarning
-                    : AppColors.orbTeal),
-        );
-      }
-      return GlassStatusPill(
-        icon: device.isOn ? Icons.lock_rounded : Icons.lock_open_rounded,
-        label: device.isOn ? l10n.secured : l10n.unlocked,
-        color: accent,
-      );
-    }
-
-    return Text(
-      device.status == DeviceStatus.offline
-          ? l10n.deviceOffline
-          : (device.isOn ? l10n.deviceOn : l10n.deviceOff),
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-      ),
-    );
-  }
-}
-
-class _TempButton extends StatelessWidget {
-  const _TempButton({required this.icon, required this.onPressed});
-  final IconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onPressed,
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.25),
-          ),
-        ),
-        child: Icon(
-          icon,
-          size: 16,
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────
 // Recent Activity
 // ─────────────────────────────────────────────────────────────────────
 class _ActivityList extends StatelessWidget {
@@ -1101,57 +1092,6 @@ class _ActivityList extends StatelessWidget {
               ],
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────
-// Connection Banner
-// ─────────────────────────────────────────────────────────────────────
-class _ConnectionBanner extends StatelessWidget {
-  const _ConnectionBanner({required this.mode});
-  final ConnectionMode mode;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final text = switch (mode) {
-      ConnectionMode.edge => l10n.localMode,
-      ConnectionMode.cloud => l10n.cloudMode,
-      ConnectionMode.offline => l10n.offline,
-    };
-    final icon = switch (mode) {
-      ConnectionMode.edge => Icons.router_rounded,
-      ConnectionMode.cloud => Icons.cloud_done_rounded,
-      ConnectionMode.offline => Icons.cloud_off_rounded,
-    };
-    final color = switch (mode) {
-      ConnectionMode.offline => theme.colorScheme.error,
-      _ => theme.colorScheme.primary,
-    };
-
-    return GlassContainer(
-      radius: AppRadius.lg,
-      blur: GlassTokens.blurSm,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-          ),
         ],
       ),
     );
