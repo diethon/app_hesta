@@ -11,6 +11,7 @@ import '../../../core/widgets/glass/glass.dart';
 import '../../home/data/home_providers.dart';
 import '../data/security_repository.dart';
 import '../domain/security_models.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 /// Trung tâm an ninh: sự kiện an ninh + bất thường thiết bị (như web SecurityCenterPage).
 class SecurityCenterScreen extends ConsumerStatefulWidget {
@@ -305,7 +306,7 @@ class _AsyncList<T> extends StatelessWidget {
     return value.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => _Message(error.toString()),
-      data: (items) => RefreshIndicator(
+      data: (items) => AppPullToRefresh(
         onRefresh: onRefresh,
         child: items.isEmpty
             ? ListView(

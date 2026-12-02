@@ -6,6 +6,7 @@ import '../../../core/widgets/glass/glass.dart';
 import '../data/gesture_providers.dart';
 import '../domain/gesture_models.dart';
 import 'gesture_common.dart';
+import 'gesture_glyph.dart';
 
 /// Result of the gesture picker: a gesture, or [remove] = delete the current gesture.
 class GesturePick {
@@ -235,6 +236,10 @@ class _GesturePickerSheetState extends State<GesturePickerSheet> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             enabled: reason == null,
+            leading: Opacity(
+              opacity: reason == null ? 1 : 0.4,
+              child: GestureGlyph(gesture: g.code, hand: hand, size: 30),
+            ),
             title: Text(g.nameVi),
             subtitle: Text(
               reason ?? g.descriptionVi,

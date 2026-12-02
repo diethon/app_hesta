@@ -180,12 +180,17 @@ void main() {
         'Tay trái 1 ngón · tay phải hình chữ L để đổi đèn',
       );
       expect(
-        state.defaultGestureFor(device(state, 'dev-curtain-living')),
+        state.defaultGestureFor(device(state, 'dev-tv-living')),
         'Tay trái 5 ngón',
       );
       expect(
-        state.defaultGestureFor(device(state, 'dev-rolling-door')),
+        state.defaultGestureFor(device(state, 'dev-curtain-living')),
         'Tay trái 4 ngón',
+      );
+      // 4 ngón is now the curtain: the rolling door is reached with a shortcut
+      expect(
+        state.defaultGestureFor(device(state, 'dev-rolling-door')),
+        isNull,
       );
       // The water pump has no finger: it gets a shortcut like any non-default device
       expect(state.defaultGestureFor(device(state, 'dev-pump')), isNull);
@@ -195,10 +200,14 @@ void main() {
     test('default and system gestures are blocked', () async {
       final state = await loaded(container(MockGestureRepository()));
       expect(state.blockedReason(kHandLeft, 'POINTING'), 'Mặc định: chọn Đèn');
-      expect(state.blockedReason(kHandLeft, 'OPEN_PALM'), 'Mặc định: chọn Rèm');
+      expect(state.blockedReason(kHandLeft, 'OPEN_PALM'), 'Mặc định: chọn TV');
+      expect(
+        state.blockedReason(kHandLeft, 'SHAKA'),
+        'Mặc định: 2 tay SHAKA để bật/tắt điều khiển cử chỉ',
+      );
       expect(
         state.blockedReason(kHandLeft, 'FOUR_FINGERS'),
-        'Mặc định: chọn Cửa cuốn',
+        'Mặc định: chọn Rèm',
       );
       expect(
         state.blockedReason(kHandRight, 'SWIPE_RIGHT'),
@@ -334,6 +343,114 @@ void main() {
       expect(await notifier.resetAll(), isFalse);
     });
 
+    test('parses gesture settings and the gestureEnabled flag', () {
+      final settings = GestureDto.settingsFromJson({
+        'canEdit': true,
+        'idleTimeoutSeconds': 30,
+        'disabledDeviceIds': ['d1'],
+      });
+      expect(settings.idleTimeoutSeconds, 30);
+      expect(settings.disabledDeviceIds, {'d1'});
+      expect(
+        GestureDto.settingsFromJson(const {}).idleTimeoutSeconds,
+        GestureSettings.defaultIdleTimeoutSeconds,
+      );
+      expect(GestureDto.settingsRequest(idleTimeoutSeconds: 0), {
+        'idleTimeoutSeconds': 0,
+      });
+      expect(GestureDto.settingsRequest(disabledDeviceIds: {'d1'}), {
+        'disabledDeviceIds': ['d1'],
+      });
+      final targets = GestureDto.targetsFromJson({
+        'devices': [
+          {'id': 'a', 'gestureType': 'LIGHT', 'gestureEnabled': false},
+          {'id': 'b', 'gestureType': 'LIGHT'},
+        ],
+      });
+      expect(targets.devices.map((d) => d.gestureEnabled), [false, true]);
+      expect(idleTimeoutLabel(0), 'Không tự tắt');
+      expect(idleTimeoutLabel(30), '30 giây');
+      expect(idleTimeoutLabel(120), '2 phút');
+    });
+
+    test('idle timeout is saved', () async {
+      final c = container(MockGestureRepository());
+      final notifier = c.read(gestureSettingsControllerProvider.notifier);
+      final state = await loaded(c);
+      expect(
+        state.settings.idleTimeoutSeconds,
+        GestureSettings.defaultIdleTimeoutSeconds,
+      );
+      expect(await notifier.setIdleTimeout(30), isTrue);
+      expect(
+        c.read(gestureSettingsControllerProvider).settings.idleTimeoutSeconds,
+        30,
+      );
+    });
+
+    test(
+      'disabling devices: not default, next one becomes default, its shortcut is dropped',
+      () async {
+        final c = container(MockGestureRepository());
+        final notifier = c.read(gestureSettingsControllerProvider.notifier);
+        await loaded(c);
+        expect(
+          await notifier.assign(
+            action: 'SELECT_DEVICE',
+            target: 'dev-fan-bed',
+            hand: kHandRight,
+            gesture: 'ROCK',
+          ),
+          isTrue,
+        );
+
+        expect(
+          await notifier.setDeviceGestureEnabled('dev-fan-living', false),
+          isTrue,
+        );
+        var state = c.read(gestureSettingsControllerProvider);
+        expect(device(state, 'dev-fan-living').gestureEnabled, isFalse);
+        expect(device(state, 'dev-fan-living').defaultDevice, isFalse);
+        expect(device(state, 'dev-fan-bed').defaultDevice, isTrue);
+        expect(state.shortcuts, isEmpty); // fan-bed is now the default fan
+        expect(
+          state.defaultGestureFor(device(state, 'dev-fan-living')),
+          isNull,
+        );
+
+        // Lights: 1 of 2 left -> no "hình chữ L" hint, the last one cannot be switched off
+        expect(
+          await notifier.setDeviceGestureEnabled('dev-light-bed', false),
+          isTrue,
+        );
+        state = c.read(gestureSettingsControllerProvider);
+        expect(
+          state.defaultGestureFor(device(state, 'dev-light-ceiling')),
+          'Tay trái 1 ngón',
+        );
+        expect(
+          state.disableBlockedReason(device(state, 'dev-light-ceiling')),
+          'Phải giữ ít nhất một đèn được điều khiển bằng cử chỉ',
+        );
+        expect(state.canToggleGesture(device(state, 'dev-ac-bed')), isFalse);
+        expect(
+          await notifier.setDeviceGestureEnabled('dev-light-ceiling', false),
+          isFalse,
+        );
+        expect(
+          await notifier.setDeviceGestureEnabled('dev-light-bed', true),
+          isTrue,
+        );
+        expect(
+          device(
+            c.read(gestureSettingsControllerProvider),
+            'dev-light-bed',
+          ).gestureEnabled,
+          isTrue,
+        );
+      },
+    );
+
     test('mock repository validates like the backend', () {
       List<GestureShortcut> v(List<GestureShortcut> s) =>
           MockGestureRepository.validate(s);
@@ -440,12 +557,12 @@ void main() {
     expect(find.text('Bật / tắt nhóm thiết bị'), findsOneWidget);
     expect(find.text('Cử chỉ mặc định'), findsOneWidget);
     expect(
-      find.text('6 thiết bị có cử chỉ mặc định · 0/3 thiết bị khác đã gán'),
+      find.text('6 thiết bị có cử chỉ mặc định · 0/4 thiết bị khác đã gán'),
       findsOneWidget,
     );
     expect(find.text('0/2 kịch bản đã gán cử chỉ'), findsOneWidget);
-    expect(find.textContaining('5 ngón Rèm'), findsOneWidget);
-    expect(find.textContaining('4 ngón Cửa cuốn'), findsOneWidget);
+    expect(find.textContaining('5 ngón TV'), findsOneWidget);
+    expect(find.textContaining('4 ngón Rèm'), findsOneWidget);
   });
 
   testWidgets('devices: defaults are locked, other devices get a gesture', (
@@ -462,7 +579,7 @@ void main() {
     );
     expect(find.text('Tay trái 3 ngón'), findsWidgets);
     // Non-default devices can be assigned
-    expect(find.text('Chưa gán · chạm để gán'), findsNWidgets(3));
+    expect(find.text('Chưa gán · chạm để gán'), findsNWidgets(4));
 
     await tester.tap(find.text('Quạt phòng ngủ'));
     await tester.pumpAndSettle();
@@ -473,7 +590,7 @@ void main() {
     await tester.tap(inSheet('Tay trái'));
     await tester.pumpAndSettle();
     // Left hand: 1-5 fingers are the default selection gestures, no dynamic gestures
-    expect(inSheet('Mặc định: chọn Rèm'), findsOneWidget);
+    expect(inSheet('Mặc định: chọn TV'), findsOneWidget);
     expect(inSheet('Vuốt sang trái'), findsNothing);
     await tapInSheet(tester, inSheet('Dấu Rock'));
 
@@ -487,7 +604,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(
-      find.text('6 thiết bị có cử chỉ mặc định · 1/3 thiết bị khác đã gán'),
+      find.text('6 thiết bị có cử chỉ mặc định · 1/4 thiết bị khác đã gán'),
       findsOneWidget,
     );
   });
@@ -562,7 +679,7 @@ void main() {
 
     expect(find.text('TAY TRÁI – CHỌN THIẾT BỊ'), findsOneWidget);
     expect(find.text('5 ngón'), findsOneWidget);
-    expect(find.text('Rèm'), findsOneWidget);
+    expect(find.text('TV'), findsOneWidget);
     expect(find.text('Đèn tiếp theo'), findsOneWidget);
     expect(find.text('Hình chữ L / súng'), findsOneWidget);
     expect(find.text('Vuốt sang phải'), findsOneWidget); // AC (tốc độ quạt)
@@ -572,6 +689,46 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Dấu OK'), findsOneWidget);
+  });
+
+  testWidgets('settings: idle timeout can be changed', (tester) async {
+    await pumpHub(tester);
+    expect(find.text('Tự tắt khi không thấy cử chỉ'), findsOneWidget);
+    expect(find.text('1 phút'), findsOneWidget);
+
+    await tester.tap(find.text('Tự tắt khi không thấy cử chỉ'));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('30 giây'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('30 giây'), findsOneWidget);
+    expect(find.text('Tự tắt sau 30 giây không thấy cử chỉ'), findsOneWidget);
+  });
+
+  testWidgets('devices: switch off gesture control for one light', (
+    tester,
+  ) async {
+    await pumpHub(tester);
+    await tester.tap(find.text('Chọn thiết bị cụ thể'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tay trái 1 ngón · bật 2/2'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Điều khiển Đèn ngủ bằng cử chỉ'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Không điều khiển bằng cử chỉ'), findsOneWidget);
+    expect(find.text('Tay trái 1 ngón · bật 1/2'), findsOneWidget);
+    expect(find.text('Đã tắt điều khiển Đèn ngủ bằng cử chỉ'), findsOneWidget);
+
+    // The last light cannot be switched off
+    await tester.tap(
+      find.bySemanticsLabel('Điều khiển Đèn trần phòng khách bằng cử chỉ'),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Phải giữ ít nhất một đèn được điều khiển bằng cử chỉ'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('members see a read-only view', (tester) async {

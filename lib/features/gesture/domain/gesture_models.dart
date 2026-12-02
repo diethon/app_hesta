@@ -246,6 +246,7 @@ class GestureDeviceTarget {
     this.roomId,
     this.roomName,
     this.defaultDevice = false,
+    this.gestureEnabled = true,
   });
 
   final String id;
@@ -256,8 +257,42 @@ class GestureDeviceTarget {
   final String? roomId;
   final String? roomName;
 
-  /// Reachable with the default gestures (every light; the first device of the other types).
+  /// Reachable with the default gestures (every enabled light; the first enabled device of the other types).
   final bool defaultDevice;
+
+  /// false = the owner turned gesture control off for this device (see [GestureSettings]).
+  final bool gestureEnabled;
+}
+
+/// Gesture AI settings of a home.
+class GestureSettings {
+  const GestureSettings({
+    this.canEdit = false,
+    this.idleTimeoutSeconds = defaultIdleTimeoutSeconds,
+    this.disabledDeviceIds = const {},
+  });
+
+  static const defaultIdleTimeoutSeconds = 60;
+
+  /// Choices offered in the app (0 = never turn off).
+  static const idleTimeoutChoices = [15, 30, 60, 120, 300, 600, 0];
+
+  final bool canEdit;
+
+  /// After this many seconds without any recognized gesture, gesture control goes back to
+  /// "not activated" (both hands SHAKA to start again). 0 = never.
+  final int idleTimeoutSeconds;
+
+  /// Devices excluded from gesture control.
+  final Set<String> disabledDeviceIds;
+}
+
+/// "30 giây", "2 phút", "Không tự tắt".
+String idleTimeoutLabel(int seconds) {
+  if (seconds <= 0) return 'Không tự tắt';
+  if (seconds < 60) return '$seconds giây';
+  if (seconds % 60 == 0) return '${seconds ~/ 60} phút';
+  return '${seconds ~/ 60} phút ${seconds % 60} giây';
 }
 
 class GestureNamedTarget {

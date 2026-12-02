@@ -8,6 +8,7 @@ import '../domain/gesture_models.dart';
 import '../domain/gesture_repository.dart';
 import 'api_gesture_repository.dart';
 import 'mock_gesture_repository.dart';
+import '../../../core/refresh/app_data_refresh.dart';
 
 final gestureRepositoryProvider = Provider<GestureRepository>((ref) {
   if (kUseMockData) {
@@ -28,6 +29,7 @@ class GestureSettingsState {
     this.catalog,
     this.home,
     this.targets = const GestureTargets(),
+    this.settings = const GestureSettings(),
     this.isLoading = false,
     this.isSaving = false,
     this.errorMessage,
@@ -36,6 +38,7 @@ class GestureSettingsState {
   final GestureCatalog? catalog;
   final HomeGestureShortcuts? home;
   final GestureTargets targets;
+  final GestureSettings settings;
   final bool isLoading;
   final bool isSaving;
   final String? errorMessage;
@@ -64,14 +67,35 @@ class GestureSettingsState {
       targets.nameOf(targetKindOf(s.action), s.target) ??
       'không còn tồn tại';
 
+  /// Devices of the same gesture type as [device] (itself included).
+  List<GestureDeviceTarget> sameTypeAs(GestureDeviceTarget device) => targets
+      .devices
+      .where((d) => d.gestureType == device.gestureType)
+      .toList();
+
+  /// Gesture control can be switched on / off per device only for types with 2 or more devices.
+  bool canToggleGesture(GestureDeviceTarget device) =>
+      sameTypeAs(device).length >= 2;
+
+  /// Why [device] cannot be switched off (the last enabled device of its type); null = it can.
+  String? disableBlockedReason(GestureDeviceTarget device) {
+    if (!device.gestureEnabled) return null;
+    final othersEnabled = sameTypeAs(
+      device,
+    ).where((d) => d.id != device.id && d.gestureEnabled);
+    if (othersEnabled.isEmpty) {
+      final type = catalog?.deviceTypeName(device.gestureType).toLowerCase();
+      return 'Phải giữ ít nhất một ${type ?? 'thiết bị'} được điều khiển bằng cử chỉ';
+    }
+    return null;
+  }
+
   /// Default gesture text for a device reachable with the default gestures.
   String? defaultGestureFor(GestureDeviceTarget device) {
-    if (!device.defaultDevice) return null;
+    if (!device.defaultDevice || !device.gestureEnabled) return null;
     final select = catalog?.selectLabel(device.gestureType);
     if (select == null) return null;
-    final sameType = targets.devices.where(
-      (d) => d.gestureType == device.gestureType,
-    );
+    final sameType = sameTypeAs(device).where((d) => d.gestureEnabled);
     if (device.gestureType == 'LIGHT' && sameType.length > 1) {
       return '$select · tay phải hình chữ L để đổi đèn';
     }
@@ -141,6 +165,9 @@ class GestureSettingsState {
     if (code == 'MOVE_UP' || code == 'MOVE_DOWN') {
       return 'Mặc định: chỉnh độ sáng';
     }
+    if (hand == kHandLeft && code == 'SHAKA') {
+      return 'Mặc định: 2 tay SHAKA để bật/tắt điều khiển cử chỉ';
+    }
     return 'Mặc định: điều khiển thiết bị';
   }
 
@@ -148,6 +175,7 @@ class GestureSettingsState {
     GestureCatalog? catalog,
     HomeGestureShortcuts? home,
     GestureTargets? targets,
+    GestureSettings? settings,
     bool? isLoading,
     bool? isSaving,
     String? errorMessage,
@@ -157,6 +185,7 @@ class GestureSettingsState {
       catalog: catalog ?? this.catalog,
       home: home ?? this.home,
       targets: targets ?? this.targets,
+      settings: settings ?? this.settings,
       isLoading: isLoading ?? this.isLoading,
       isSaving: isSaving ?? this.isSaving,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -164,7 +193,11 @@ class GestureSettingsState {
   }
 }
 
-class GestureSettingsController extends StateNotifier<GestureSettingsState> {
+class GestureSettingsController extends StateNotifier<GestureSettingsState>
+    implements PullRefreshable {
+  @override
+  Future<void> pullRefresh() => load();
+
   GestureSettingsController(this._repository, this._homeId)
     : super(const GestureSettingsState()) {
     load();
@@ -190,6 +223,7 @@ class GestureSettingsController extends StateNotifier<GestureSettingsState> {
         catalog: results[0] as GestureCatalog,
         home: results[1] as HomeGestureShortcuts,
         targets: results[2] as GestureTargets,
+        settings: await _loadSettings(homeId),
         isLoading: false,
       );
     } catch (e) {
@@ -197,7 +231,69 @@ class GestureSettingsController extends StateNotifier<GestureSettingsState> {
     }
   }
 
+  /// Older backend without gesture settings: keep the defaults instead of failing the whole screen.
+  Future<GestureSettings> _loadSettings(String homeId) async {
+    try {
+      return await _repository.getSettings(homeId);
+    } catch (_) {
+      return state.settings;
+    }
+  }
+
   void clearError() => state = state.copyWith(clearError: true);
+
+  /// After how many seconds without a gesture the control goes back to "not activated" (0 = never).
+  Future<bool> setIdleTimeout(int seconds) =>
+      _saveSettings(idleTimeoutSeconds: seconds);
+
+  /// Turns gesture control on / off for one device. The backend may drop shortcuts of devices that are
+  /// no longer reachable by a shortcut, so the shortcuts and targets are reloaded.
+  Future<bool> setDeviceGestureEnabled(String deviceId, bool enabled) {
+    final disabled = {
+      for (final d in state.targets.devices)
+        if (!d.gestureEnabled) d.id,
+    };
+    if (enabled) {
+      disabled.remove(deviceId);
+    } else {
+      disabled.add(deviceId);
+    }
+    return _saveSettings(disabledDeviceIds: disabled);
+  }
+
+  Future<bool> _saveSettings({
+    int? idleTimeoutSeconds,
+    Set<String>? disabledDeviceIds,
+  }) async {
+    final homeId = _homeId;
+    if (homeId == null || !state.canEdit) return false;
+    state = state.copyWith(isSaving: true, clearError: true);
+    try {
+      final settings = await _repository.saveSettings(
+        homeId: homeId,
+        idleTimeoutSeconds: idleTimeoutSeconds,
+        disabledDeviceIds: disabledDeviceIds,
+      );
+      if (disabledDeviceIds == null) {
+        state = state.copyWith(settings: settings, isSaving: false);
+        return true;
+      }
+      final results = await Future.wait([
+        _repository.getShortcuts(homeId),
+        _repository.getTargets(homeId),
+      ]);
+      state = state.copyWith(
+        settings: settings,
+        home: results[0] as HomeGestureShortcuts,
+        targets: results[1] as GestureTargets,
+        isSaving: false,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(isSaving: false, errorMessage: e.toString());
+      return false;
+    }
+  }
 
   /// Gives ([action], [target]) the gesture [hand]:[gesture], replacing its previous gesture.
   Future<bool> assign({

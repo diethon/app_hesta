@@ -72,8 +72,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           final header = _Header(
             date: date,
             name: session?.name ?? 'Alex',
-            temperature: sensor?.temperature,
-            humidity: sensor?.humidity,
             mode: mode,
           );
 
@@ -96,7 +94,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           );
 
-          final sidePanel = _SidePanel(devices: items, stacked: !isWide);
+          final sidePanel = _SidePanel(
+            devices: items,
+            stacked: !isWide,
+            temperature: sensor?.temperature,
+            humidity: sensor?.humidity,
+          );
 
           return CustomScrollView(
             slivers: [
@@ -128,7 +131,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           )
                         else ...[
                           if (items.isNotEmpty) ...[
-                            _HomeHeroCard(devices: items, compact: false),
+                            _HomeHeroCard(
+                              devices: items,
+                              compact: false,
+                              temperature: sensor?.temperature,
+                              humidity: sensor?.humidity,
+                            ),
                             const SizedBox(height: AppSpacing.lg),
                           ],
                           deviceSection,
@@ -149,22 +157,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Header: ngày + lời chào lớn nét mảnh, thời tiết, nút nhanh, avatar
+// Header: ngày + lời chào lớn nét mảnh, nút nhanh, avatar
 // ─────────────────────────────────────────────────────────────────────
 class _Header extends StatelessWidget {
-  const _Header({
-    required this.date,
-    required this.name,
-    required this.mode,
-    this.temperature,
-    this.humidity,
-  });
+  const _Header({required this.date, required this.name, required this.mode});
 
   final String date;
   final String name;
   final ConnectionMode mode;
-  final int? temperature;
-  final int? humidity;
 
   @override
   Widget build(BuildContext context) {
@@ -207,8 +207,6 @@ class _Header extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _WeatherPill(temperature: temperature, humidity: humidity),
-        const SizedBox(width: AppSpacing.sm),
         GlassIconButton(
           icon: Icons.add_rounded,
           tooltip: 'Thêm thiết bị',
@@ -298,55 +296,6 @@ class _ConnectionDot extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _WeatherPill extends StatelessWidget {
-  const _WeatherPill({this.temperature, this.humidity});
-
-  final int? temperature;
-  final int? humidity;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return GlassContainer(
-      radius: AppRadius.pill,
-      blur: GlassTokens.blurSm,
-      fill: Colors.white.withValues(alpha: 0.9),
-      shadows: GlassTokens.shadowSoft,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.wb_sunny_rounded,
-            size: 18,
-            color: AppColors.primary,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            temperature != null ? '$temperature°C' : '--°C',
-            style: theme.textTheme.titleSmall,
-          ),
-          if (humidity != null) ...[
-            const SizedBox(width: 10),
-            Icon(
-              Icons.water_drop_outlined,
-              size: 15,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-            ),
-            const SizedBox(width: 2),
-            Text(
-              '$humidity%',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -503,9 +452,16 @@ class _DeviceSection extends StatelessWidget {
 // Cột phụ (tablet) / phần dưới (điện thoại)
 // ─────────────────────────────────────────────────────────────────────
 class _SidePanel extends StatelessWidget {
-  const _SidePanel({required this.devices, required this.stacked});
+  const _SidePanel({
+    required this.devices,
+    required this.stacked,
+    this.temperature,
+    this.humidity,
+  });
 
   final List<Device> devices;
+  final int? temperature;
+  final int? humidity;
 
   /// true → hiển thị dưới lưới thiết bị (đã có hero card ở trên).
   final bool stacked;
@@ -519,7 +475,12 @@ class _SidePanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!stacked && devices.isNotEmpty) ...[
-          _HomeHeroCard(devices: devices, compact: true),
+          _HomeHeroCard(
+            devices: devices,
+            compact: true,
+            temperature: temperature,
+            humidity: humidity,
+          ),
           const SizedBox(height: AppSpacing.md),
         ],
         if (devices.isNotEmpty) ...[
@@ -693,11 +654,20 @@ class _RemoteShortcut extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Hero card: trạng thái an ninh + mô hình 3D ngôi nhà
+// Hero card: trạng thái an ninh + khí hậu trong nhà + mô hình 3D ngôi nhà
 // ─────────────────────────────────────────────────────────────────────
 class _HomeHeroCard extends StatelessWidget {
-  const _HomeHeroCard({required this.devices, required this.compact});
+  const _HomeHeroCard({
+    required this.devices,
+    required this.compact,
+    this.temperature,
+    this.humidity,
+  });
   final List<Device> devices;
+
+  /// Từ cảm biến nhiệt-ẩm; null → ẩn chỉ số tương ứng.
+  final int? temperature;
+  final int? humidity;
 
   /// compact = cột phụ tablet (xếp dọc: chữ trên, mô hình dưới).
   final bool compact;
@@ -710,6 +680,7 @@ class _HomeHeroCard extends StatelessWidget {
 
     final locks = devices.where((d) => d.type == DeviceType.lock);
     final allSecured = locks.isNotEmpty && locks.every((d) => d.isOn);
+    final hasClimate = temperature != null || humidity != null;
 
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -748,9 +719,20 @@ class _HomeHeroCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        Text(
-          allSecured ? l10n.homeSecure : l10n.homeAttention,
-          style: theme.textTheme.headlineLarge,
+        // Tiêu đề + khí hậu trong nhà nằm cùng hàng, bên phải tiêu đề.
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                allSecured ? l10n.homeSecure : l10n.homeAttention,
+                style: theme.textTheme.headlineLarge,
+              ),
+            ),
+            if (hasClimate) ...[
+              const SizedBox(width: AppSpacing.md),
+              _ClimateReadout(temperature: temperature, humidity: humidity),
+            ],
+          ],
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
@@ -781,17 +763,142 @@ class _HomeHeroCard extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    flex: 5,
+                    flex: hasClimate ? 3 : 5,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: SizedBox(width: 220, child: info),
+                      // Rộng hơn khi có nhiệt độ/độ ẩm cạnh tiêu đề.
+                      child: SizedBox(
+                        width: hasClimate ? 270 : 220,
+                        child: info,
+                      ),
                     ),
                   ),
-                  const Expanded(flex: 4, child: HeroHouseModel()),
+                  Expanded(
+                    flex: hasClimate ? 2 : 4,
+                    child: const HeroHouseModel(),
+                  ),
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// Khí hậu trong nhà, đặt bên phải tiêu đề hero: hai dòng xếp dọc
+/// (nhiệt độ trên, độ ẩm dưới), ngăn với tiêu đề bởi một vạch mảnh.
+class _ClimateReadout extends StatelessWidget {
+  const _ClimateReadout({this.temperature, this.humidity});
+
+  final int? temperature;
+  final int? humidity;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final stats = <Widget>[
+      if (temperature != null)
+        _ClimateStat(
+          icon: Icons.thermostat_rounded,
+          tint: AppColors.lightGlow,
+          value: '$temperature',
+          unit: '°C',
+          label: 'Nhiệt độ',
+        ),
+      if (humidity != null)
+        _ClimateStat(
+          icon: Icons.water_drop_rounded,
+          tint: AppColors.orbAzure,
+          value: '$humidity',
+          unit: '%',
+          label: 'Độ ẩm',
+        ),
+    ];
+
+    return IntrinsicHeight(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          VerticalDivider(
+            width: 1,
+            thickness: 1,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < stats.length; i++) ...[
+                if (i > 0) const SizedBox(height: 6),
+                stats[i],
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClimateStat extends StatelessWidget {
+  const _ClimateStat({
+    required this.icon,
+    required this.tint,
+    required this.value,
+    required this.unit,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color tint;
+  final String value;
+  final String unit;
+
+  /// Chỉ dùng cho trình đọc màn hình — biểu tượng đã đủ nghĩa khi nhìn.
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.5);
+
+    return Semantics(
+      label: '$label $value$unit',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: tint.withValues(alpha: 0.16),
+            ),
+            child: Icon(icon, size: 13, color: tint),
+          ),
+          const SizedBox(width: 6),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: value,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    height: 1.1,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                TextSpan(
+                  text: unit,
+                  style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

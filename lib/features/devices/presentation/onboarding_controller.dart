@@ -95,13 +95,14 @@ class OnboardingController extends StateNotifier<OnboardingState> {
           isLoading: false,
           selectedBleDevice: null,
           errorMessage:
-              'Không tìm thấy thiết bị ESP32 (SYNA-ESP32S3). Hãy đảm bảo ESP32 đã cấp nguồn và ở gần điện thoại.',
+              'Không tìm thấy thiết bị (Smart Slug / SYNA-ESP32). Hãy đảm bảo thiết bị đã cấp nguồn, '
+              'ở gần điện thoại, chưa kết nối với app khác (VD: nRF Connect) và app đã được cấp quyền Vị trí + Thiết bị lân cận.',
         );
         return;
       }
 
       final target = devices.firstWhere(
-        (d) => d.name.contains('SYNA') || d.name.contains('ESP32'),
+        (d) => BleConstants.nameKeywords.any(d.name.toLowerCase().contains),
         orElse: () => devices.first,
       );
 
@@ -168,6 +169,8 @@ class OnboardingController extends StateNotifier<OnboardingState> {
       await _bleService.provisionWifi(
         ssid: ssid.trim(),
         password: password,
+        nodeId: state.preview?.nodeId,
+        deviceId: state.preview?.deviceId,
         onWifiConnected: () {
           if (!mounted) return;
           state = state.copyWith(
@@ -277,17 +280,14 @@ class OnboardingController extends StateNotifier<OnboardingState> {
     );
 
     try {
-      final nodeCode = state.selectedBleDevice?.name.contains('ESP') == true
-          ? 'esp32-001'
-          : 'esp32-001';
-
       await _repository.claimDevice(
         deviceId: preview.deviceId,
         token: token,
         homeId: homeId,
         roomId: roomId,
         name: state.customDeviceName ?? preview.name,
-        nodeCode: nodeCode,
+        // Không gửi nodeCode: giữ nguyên node admin đã tạo kèm QR (mỗi thiết bị 1 node riêng),
+        // tránh mọi thiết bị bị đổi về cùng "esp32-001" và trùng node_code trong một nhà.
       );
 
       if (!mounted) return;

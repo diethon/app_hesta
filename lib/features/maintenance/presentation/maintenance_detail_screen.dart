@@ -11,6 +11,7 @@ import '../data/maintenance_repository.dart';
 import '../domain/maintenance_ticket.dart';
 import 'maintenance_slot_editor.dart';
 import 'maintenance_status.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 final _time = DateFormat('HH:mm dd/MM/yyyy');
 final _money = NumberFormat.decimalPattern('vi');
@@ -220,7 +221,7 @@ class _MaintenanceDetailScreenState
             child: ticket.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Center(child: Text(error.toString())),
-              data: (t) => RefreshIndicator(
+              data: (t) => AppPullToRefresh(
                 onRefresh: () => ref.refresh(
                   maintenanceTicketProvider(widget.ticketId).future,
                 ),

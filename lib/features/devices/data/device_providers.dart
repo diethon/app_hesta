@@ -13,6 +13,7 @@ import '../domain/device_repository.dart';
 import 'api_device_repository.dart';
 import 'mock_device_repository.dart';
 import 'models/device_dto.dart';
+import '../../../core/refresh/app_data_refresh.dart';
 
 final deviceRepositoryProvider = Provider<DeviceRepository>((ref) {
   if (kUseMockData) {
@@ -78,7 +79,11 @@ final devicesControllerProvider =
       return controller;
     });
 
-class DevicesController extends StateNotifier<AsyncValue<List<Device>>> {
+class DevicesController extends StateNotifier<AsyncValue<List<Device>>>
+    implements PullRefreshable {
+  @override
+  Future<void> pullRefresh() => refresh();
+
   DevicesController(
     this._repository, {
     this.homeId,

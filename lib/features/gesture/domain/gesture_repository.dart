@@ -15,4 +15,15 @@ abstract class GestureRepository {
   });
 
   Future<HomeGestureShortcuts> resetShortcuts(String homeId);
+
+  /// Idle timeout of gesture control + devices excluded from gesture control.
+  Future<GestureSettings> getSettings(String homeId);
+
+  /// Saves the given fields (null = keep). Disabling devices may remove shortcuts of devices that are
+  /// no longer reachable by a shortcut: reload the shortcuts and targets afterwards.
+  Future<GestureSettings> saveSettings({
+    required String homeId,
+    int? idleTimeoutSeconds,
+    Set<String>? disabledDeviceIds,
+  });
 }

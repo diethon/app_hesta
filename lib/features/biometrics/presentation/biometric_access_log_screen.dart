@@ -7,6 +7,7 @@ import '../../gesture/presentation/gesture_common.dart';
 import '../data/biometric_providers.dart';
 import '../domain/biometric_models.dart';
 import 'biometric_widgets.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 /// Lịch sử mở cửa bằng vân tay / khuôn mặt và người lạ trước camera.
 class BiometricAccessLogScreen extends ConsumerWidget {
@@ -26,7 +27,7 @@ class BiometricAccessLogScreen extends ConsumerWidget {
           message: e.toString(),
           onRetry: () => ref.invalidate(biometricAccessLogsProvider(homeId)),
         ),
-        data: (items) => RefreshIndicator(
+        data: (items) => AppPullToRefresh(
           onRefresh: () async =>
               ref.invalidate(biometricAccessLogsProvider(homeId)),
           child: items.isEmpty

@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/perception_client.dart';
 
 /// Tách các ảnh JPEG liên tiếp trong luồng MJPEG (multipart/x-mixed-replace) theo dấu bắt đầu (FF D8) và
 /// kết thúc (FF D9) — không phụ thuộc header của từng phần.
@@ -79,8 +82,12 @@ class MjpegFrameParser {
   }
 }
 
-/// Hiển thị luồng MJPEG của perception service (camera chạy trong app). Mất kết nối thì tự nối lại.
-class MjpegView extends StatefulWidget {
+/// Hiển thị hình camera của perception service (camera chạy trong app). Mất kết nối thì tự nối lại.
+///
+/// [url] là địa chỉ MJPEG `.../cameras/{key}/stream`. Ưu tiên WebSocket `.../cameras/{key}/ws`: server chỉ gửi
+/// khung mới nhất sau khi app báo đã nhận khung trước, nên mạng chậm (4G, Wi-Fi yếu) chỉ giảm số hình/giây chứ
+/// không làm hình trễ dần vài giây như MJPEG. Server cũ chưa có `/ws` thì dùng MJPEG như trước.
+class MjpegView extends ConsumerStatefulWidget {
   const MjpegView({
     required this.url,
     this.fit = BoxFit.contain,
@@ -97,12 +104,14 @@ class MjpegView extends StatefulWidget {
   final Widget? placeholder;
 
   @override
-  State<MjpegView> createState() => _MjpegViewState();
+  ConsumerState<MjpegView> createState() => _MjpegViewState();
 }
 
-class _MjpegViewState extends State<MjpegView> {
+class _MjpegViewState extends ConsumerState<MjpegView> {
   HttpClient? _client;
-  StreamSubscription<List<int>>? _sub;
+  WebSocket? _ws;
+  StreamSubscription<dynamic>? _sub;
+  bool _wsUnsupported = false;
   Timer? _retry;
   Uint8List? _frame;
   Size? _size;
@@ -120,45 +129,105 @@ class _MjpegViewState extends State<MjpegView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url) {
       _frame = null;
+      _wsUnsupported = false;
       _connect();
     }
+  }
+
+  static Uri? _wsUri(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.path.endsWith('/stream')) return null;
+    final base = uri.path.substring(0, uri.path.length - '/stream'.length);
+    return uri.replace(
+      scheme: uri.scheme == 'https' ? 'wss' : 'ws',
+      path: '$base/ws',
+    );
+  }
+
+  void _showFrame(int gen, Uint8List frame) {
+    if (!mounted || gen != _generation) return;
+    final size = MjpegFrameParser.jpegSize(frame);
+    if (size != null && size != _size) {
+      _size = size;
+      widget.onFrameSize?.call(size);
+    }
+    setState(() {
+      _frame = frame;
+      _error = null;
+    });
   }
 
   Future<void> _connect() async {
     final gen = ++_generation;
     _close();
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
-    _client = client;
     try {
-      final req = await client.getUrl(Uri.parse(widget.url));
-      final res = await req.close();
+      // Qua VPS (production) hình camera cũng cần JWT như các API khác.
+      final headers = await ref.read(perceptionClientProvider).streamHeaders();
       if (gen != _generation) return;
-      if (res.statusCode != 200) {
-        throw HttpException('HTTP ${res.statusCode}');
+      final wsUri = _wsUnsupported ? null : _wsUri(widget.url);
+      if (wsUri != null) {
+        try {
+          await _connectWs(gen, wsUri, headers);
+          return;
+        } on WebSocketException {
+          // Không nâng cấp được lên WebSocket: thử MJPEG; MJPEG chạy được = server chưa có /ws.
+        } on TimeoutException {
+          // như trên
+        }
+        if (gen != _generation) return;
       }
-      final parser = MjpegFrameParser();
-      _sub = res.listen(
-        (chunk) {
-          final frames = parser.add(chunk);
-          if (frames.isNotEmpty && mounted && gen == _generation) {
-            final size = MjpegFrameParser.jpegSize(frames.last);
-            if (size != null && size != _size) {
-              _size = size;
-              widget.onFrameSize?.call(size);
-            }
-            setState(() {
-              _frame = frames.last;
-              _error = null;
-            });
-          }
-        },
-        onError: (Object e) => _scheduleRetry(gen, e),
-        onDone: () => _scheduleRetry(gen, 'Mất kết nối'),
-        cancelOnError: true,
-      );
+      await _connectMjpeg(gen, headers);
+      if (wsUri != null) _wsUnsupported = true;
     } catch (e) {
       _scheduleRetry(gen, e);
     }
+  }
+
+  Future<void> _connectWs(int gen, Uri uri, Map<String, String> headers) async {
+    final ws = await WebSocket.connect(
+      uri.toString(),
+      headers: headers,
+    ).timeout(const Duration(seconds: 8));
+    if (gen != _generation) {
+      unawaited(ws.close());
+      return;
+    }
+    ws.pingInterval = const Duration(seconds: 15);
+    _ws = ws;
+    _sub = ws.listen(
+      (data) {
+        if (data is! List<int>) return;
+        final frame = data is Uint8List ? data : Uint8List.fromList(data);
+        _showFrame(gen, frame);
+        // Báo đã nhận -> server gửi khung mới nhất tiếp theo.
+        if (gen == _generation) ws.add('1');
+      },
+      onError: (Object e) => _scheduleRetry(gen, e),
+      onDone: () => _scheduleRetry(gen, 'Mất kết nối'),
+      cancelOnError: true,
+    );
+  }
+
+  Future<void> _connectMjpeg(int gen, Map<String, String> headers) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    _client = client;
+    final req = await client.getUrl(Uri.parse(widget.url));
+    headers.forEach(req.headers.set);
+    final res = await req.close();
+    if (gen != _generation) return;
+    if (res.statusCode != 200) {
+      throw HttpException('HTTP ${res.statusCode}');
+    }
+    final parser = MjpegFrameParser();
+    _sub = res.listen(
+      (chunk) {
+        final frames = parser.add(chunk);
+        if (frames.isNotEmpty) _showFrame(gen, frames.last);
+      },
+      onError: (Object e) => _scheduleRetry(gen, e),
+      onDone: () => _scheduleRetry(gen, 'Mất kết nối'),
+      cancelOnError: true,
+    );
   }
 
   void _scheduleRetry(int gen, Object error) {
@@ -174,6 +243,8 @@ class _MjpegViewState extends State<MjpegView> {
     _retry?.cancel();
     _sub?.cancel();
     _sub = null;
+    _ws?.close();
+    _ws = null;
     _client?.close(force: true);
     _client = null;
   }

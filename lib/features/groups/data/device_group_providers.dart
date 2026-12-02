@@ -8,6 +8,7 @@ import '../domain/device_group.dart';
 import '../domain/device_group_repository.dart';
 import 'api_device_group_repository.dart';
 import 'mock_device_group_repository.dart';
+import '../../../core/refresh/app_data_refresh.dart';
 
 final deviceGroupRepositoryProvider = Provider<DeviceGroupRepository>((ref) {
   if (kUseMockData) {
@@ -40,7 +41,11 @@ class DeviceGroupsState {
   }
 }
 
-class DeviceGroupsController extends StateNotifier<DeviceGroupsState> {
+class DeviceGroupsController extends StateNotifier<DeviceGroupsState>
+    implements PullRefreshable {
+  @override
+  Future<void> pullRefresh() => loadGroups();
+
   DeviceGroupsController(this._repository, this._ref)
     : super(const DeviceGroupsState()) {
     loadGroups();

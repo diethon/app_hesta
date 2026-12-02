@@ -13,15 +13,49 @@ abstract final class GlassTokens {
   static const blurLg = 30.0;
 
   // ── Fill (màu nền của tấm kính) ───────────────────────────────────
+  // Bản "đặc" — dùng cho ô nhập liệu / khối cần nền rõ (truyền tay).
   static const fillDark = Color(0x14FFFFFF); // white 8%
   static const fillDarkActive = Color(0x24FFFFFF); // white 14%
-  static const fillLight = Color(0x5CFFFFFF); // white 36% — thấy rõ nền màu
+  static const fillLight = Color(0x5CFFFFFF); // white 36%
   static const fillLightActive = Color(0x8CFFFFFF); // white 55%
 
+  // Kính card MẶC ĐỊNH cho mọi màn — mỏng để thấy rõ nền phía sau.
+  // Muốn card trong hơn / đục hơn toàn app thì chỉnh ở đây.
+  static const fillCardDark = Color(0x0AFFFFFF); // white 4%
+  static const fillCardDarkActive = Color(0x1AFFFFFF); // white 10%
+  static const fillCardLight = Color(0x29FFFFFF); // white 16%
+  static const fillCardLightActive = Color(0x47FFFFFF); // white 28%
+
+  /// Nhân với blur của card dùng fill mặc định (22 → ~12): blur nhẹ để
+  /// nền xuyên qua thẻ. Thẻ truyền `fill` riêng (app bar, sheet…) giữ blur.
+  static const blurCardFactor = 0.55;
+
+  /// Blur ảnh nền full-bleed của màn chi tiết thiết bị.
+  static const photoBackdropBlur = 4.0;
+
+  // ── Lớp sương phủ trên ảnh nền (từ trên xuống dưới) ──────────────
+  // Dùng chung cho nền mọi màn (AmbientBackground) và màn chi tiết thiết
+  // bị. Tăng → nền trắng/mờ hơn, chữ dễ đọc hơn; giảm → ảnh rõ hơn.
+  static const hazeStops = [0.0, 0.45, 1.0];
+  static const hazeLight = [0.05, 0.12, 0.30];
+  static const hazeDark = [0.20, 0.32, 0.50];
+
+  /// Gradient sương phủ lên ảnh nền.
+  static LinearGradient haze(Color base, {required bool isDark}) {
+    final alphas = isDark ? hazeDark : hazeLight;
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: hazeStops,
+      colors: [for (final a in alphas) base.withValues(alpha: a)],
+    );
+  }
+
+  /// Fill mặc định của card kính.
   static Color fill(Brightness brightness, {bool active = false}) {
     return brightness == Brightness.dark
-        ? (active ? fillDarkActive : fillDark)
-        : (active ? fillLightActive : fillLight);
+        ? (active ? fillCardDarkActive : fillCardDark)
+        : (active ? fillCardLightActive : fillCardLight);
   }
 
   // ── Viền gradient (bắt sáng cạnh trên-trái) ──────────────────────

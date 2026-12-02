@@ -95,6 +95,8 @@ const _actionsByType = <String, List<String>>{
   'SMART_PLUG': ['TURN_ON', 'TURN_OFF', 'TOGGLE'],
   'WATER_PUMP': ['TURN_ON', 'TURN_OFF', 'TOGGLE'],
   'TV': ['TURN_ON', 'TURN_OFF', 'TOGGLE'],
+  // Máy tính chỉ tắt được từ xa (vd. tự động tắt lúc 21:30).
+  'COMPUTER': ['TURN_OFF'],
   'DOOR': ['OPEN', 'CLOSE', 'STOP'],
   'GATE': ['OPEN', 'CLOSE', 'STOP'],
   'ROLLING_DOOR': ['OPEN', 'CLOSE', 'STOP'],
@@ -122,6 +124,7 @@ String deviceTypeCode(Device d) {
     DeviceType.camera => 'CAMERA',
     DeviceType.waterPump => 'WATER_PUMP',
     DeviceType.tv => 'TV',
+    DeviceType.computer => 'COMPUTER',
   };
 }
 

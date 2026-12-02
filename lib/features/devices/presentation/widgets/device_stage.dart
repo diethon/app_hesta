@@ -227,7 +227,8 @@ class DeviceStage extends ConsumerWidget {
                   bottom: pad,
                   child: PowerPill(
                     isOn: device.isOn,
-                    enabled: !offline,
+                    enabled:
+                        !offline && (device.isOn || device.canPowerOnRemotely),
                     onTap: () => ref
                         .read(devicesControllerProvider.notifier)
                         .updateDevice(
@@ -271,7 +272,7 @@ class _NoModel extends StatelessWidget {
           ),
         ),
         child: Icon(
-          DeviceVisuals.icon(device.type),
+          DeviceVisuals.iconFor(device),
           size: 64,
           color: device.isOn
               ? AppColors.ink
@@ -411,6 +412,10 @@ class _BigValue extends StatelessWidget {
       DeviceType.lock => (
         device.isOn ? l10n.locked : l10n.unlocked,
         l10n.battery,
+      ),
+      DeviceType.computer => (
+        device.isOn ? 'On' : 'Off',
+        device.isOn ? 'Đang được sử dụng' : 'Máy tính đang tắt',
       ),
       _ => (
         device.isOn ? 'On' : 'Off',

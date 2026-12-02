@@ -346,6 +346,7 @@ class DeviceDto {
       'CAMERA' || 'CAMERA_AI' => DeviceType.camera,
       'SPEAKER' || 'SOCKET' || 'SMART_PLUG' => DeviceType.speaker,
       'TV' || 'SMART_TV' || 'TELEVISION' || 'IR_TV' => DeviceType.tv,
+      'COMPUTER' || 'PC' || 'LAPTOP' || 'DESKTOP' => DeviceType.computer,
       _ =>
         DeviceType.values.asNameMap()[raw.toLowerCase()] ?? DeviceType.sensor,
     };

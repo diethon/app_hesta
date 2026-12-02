@@ -7,6 +7,10 @@ import '../domain/device.dart';
 /// Ảnh nào chưa có asset thật thì trả null (card sẽ fallback icon tile)
 /// — danh sách còn thiếu ghi ở assets/ASSETS_NEEDED.md.
 abstract final class DeviceVisuals {
+  /// Icon theo thiết bị cụ thể (ổ cắm dùng icon nguồn thay vì loa).
+  static IconData iconFor(Device d) =>
+      isPlug(d) ? Icons.power_rounded : icon(d.type);
+
   static IconData icon(DeviceType type) => switch (type) {
     DeviceType.light => Icons.lightbulb_rounded,
     DeviceType.ledRgb => Icons.palette_rounded,
@@ -18,6 +22,7 @@ abstract final class DeviceVisuals {
     DeviceType.sensor => Icons.sensors_rounded,
     DeviceType.waterPump => Icons.water_drop_rounded,
     DeviceType.tv => Icons.tv_rounded,
+    DeviceType.computer => Icons.computer_rounded,
   };
 
   /// Màu accent/glow theo loại thiết bị. Thiết bị "phát sáng / năng lượng"
@@ -34,6 +39,8 @@ abstract final class DeviceVisuals {
       DeviceType.waterPump => AppColors.orbTeal,
       DeviceType.sensor => AppColors.auroraMintOnLight,
       DeviceType.tv => AppColors.orbAzure,
+      // Tím như đèn RGB trong thùng máy của model 3D.
+      DeviceType.computer => AppColors.orbViolet,
     };
   }
 
@@ -51,6 +58,15 @@ abstract final class DeviceVisuals {
   }
 
   static bool _isCurtain(Device d) => _nameHas(d, const ['curtain', 'rem ']);
+
+  /// Ổ cắm thông minh. Backend gộp SOCKET / SMART_PLUG vào
+  /// [DeviceType.speaker] nên phải nhận diện qua rawType / tên.
+  static bool isPlug(Device d) {
+    if (d.type != DeviceType.speaker) return false;
+    final raw = (d.rawType ?? '').toUpperCase();
+    if (raw.contains('SOCKET') || raw.contains('PLUG')) return true;
+    return _nameHas(d, const ['plug', 'socket', 'outlet', 'o cam']);
+  }
 
   /// Loại cảm biến suy ra từ rawType / tên / id (DHT22, PIR, MQ-135…).
   static SensorKind sensorKind(Device d) {
@@ -95,6 +111,14 @@ abstract final class DeviceVisuals {
         cameraOrbit: '-20deg 82deg auto',
       );
     }
+    if (isPlug(d)) {
+      return const DeviceModelSpec(
+        src: '$_models/SmartPlug.glb',
+        kind: DeviceModelKind.plug,
+        // Mặt ổ cắm hướng +Z, nút nguồn ở đỉnh → nhìn chéo, hơi từ trên.
+        cameraOrbit: '-28deg 74deg auto',
+      );
+    }
     return switch (d.type) {
       // Mọi thiết bị LIGHT dùng đèn thả công nghiệp; camera nhắm vào chao
       // đèn (dây treo dài 0.8 m chạy ra mép trên khung hình).
@@ -135,6 +159,13 @@ abstract final class DeviceVisuals {
         src: '$_models/SmartTV.glb',
         kind: DeviceModelKind.tv,
         cameraOrbit: '-18deg 84deg auto',
+      ),
+      // Màn hình + bàn phím phía trước, thùng máy kính cường lực bên cạnh →
+      // nhìn chéo, hơi từ trên để thấy cả quạt RGB trong thùng.
+      DeviceType.computer => const DeviceModelSpec(
+        src: '$_models/Computer.glb',
+        kind: DeviceModelKind.computer,
+        cameraOrbit: '-28deg 76deg auto',
       ),
       DeviceType.sensor => switch (sensorKind(d)) {
         SensorKind.tempHumidity => const DeviceModelSpec(
@@ -271,6 +302,7 @@ abstract final class DeviceVisuals {
       return '$_backgrounds/Rolling door.jpg';
     }
     if (device.isDoor) return '$_backgrounds/door.jpg';
+    if (isPlug(device)) return '$_backgrounds/Smart Plug.jpg';
 
     return switch (device.type) {
       DeviceType.light => '$_backgrounds/light.jpg',
@@ -425,6 +457,8 @@ enum DeviceModelKind {
   curtain,
   pump,
   tv,
+  computer,
+  plug,
   sensorTh,
   sensorMotion,
   sensorGas,

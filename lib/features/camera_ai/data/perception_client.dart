@@ -4,10 +4,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/config/providers.dart';
+import '../../../core/network/auth_interceptor.dart';
+import '../../../core/storage/token_storage.dart';
+import '../../authentication/data/auth_providers.dart';
 import '../domain/perception_models.dart';
 
-/// Địa chỉ mặc định của perception service (FastAPI `uvicorn app.api:app --port 8000` trên máy tính có
-/// camera). Tablet cắm USB: `adb reverse tcp:8000 tcp:8000` rồi dùng 127.0.0.1.
+/// Địa chỉ mặc định của perception service (FastAPI `uvicorn app.api:app --port 8000` trên máy có camera).
+/// - Dev (tablet cắm USB): `adb reverse tcp:8000 tcp:8000` rồi dùng 127.0.0.1.
+/// - Production: `https://api.hesta.homes/perception` (nginx trên VPS -> tunnel -> Orange Pi), cần JWT.
 const kDefaultPerceptionUrl = String.fromEnvironment(
   'PERCEPTION_API_BASE_URL',
   defaultValue: 'http://127.0.0.1:8000',
@@ -27,8 +31,9 @@ class PerceptionException implements Exception {
 }
 
 class PerceptionClient {
-  PerceptionClient(String baseUrl)
-    : _dio = Dio(
+  PerceptionClient(String baseUrl, {AuthInterceptor? auth})
+    : _auth = auth,
+      _dio = Dio(
         BaseOptions(
           baseUrl: baseUrl,
           connectTimeout: const Duration(seconds: 4),
@@ -36,9 +41,22 @@ class PerceptionClient {
           sendTimeout: const Duration(seconds: 10),
           headers: {'Accept': 'application/json'},
         ),
-      );
+      ) {
+    // Qua VPS, nginx chỉ cho qua request có JWT hợp lệ. Gọi thẳng perception service (dev) thì header thừa
+    // nhưng vô hại.
+    if (auth != null) _dio.interceptors.add(auth);
+  }
 
   final Dio _dio;
+  final AuthInterceptor? _auth;
+
+  /// Header cho kết nối không đi qua Dio (luồng MJPEG).
+  Future<Map<String, String>> streamHeaders() async {
+    final token = await _auth?.validAccessToken();
+    return {
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+  }
 
   String get baseUrl => _dio.options.baseUrl;
 
@@ -213,6 +231,18 @@ class PerceptionClient {
   Future<GarageOverview> garage() async =>
       GarageOverview.fromJson(await _call('GET', '/garage'));
 
+  /// Lịch sử xe ra vào garage, mới nhất trước (nhẹ hơn [garage]).
+  Future<List<PlateEvent>> garageEvents({int limit = 10}) async {
+    final res = await _call('GET', '/garage/events', query: {'limit': limit});
+    final list = res['events'];
+    return list is List
+        ? [
+            for (final e in list)
+              if (e is Map<String, dynamic>) PlateEvent.fromJson(e),
+          ]
+        : const [];
+  }
+
   Future<AllowedPlate> addPlate(String plate, String owner) async =>
       AllowedPlate.fromJson(
         (await _call(
@@ -297,7 +327,13 @@ Future<void> savePerceptionBaseUrl(WidgetRef ref, String url) async {
 }
 
 final perceptionClientProvider = Provider<PerceptionClient>(
-  (ref) => PerceptionClient(ref.watch(perceptionBaseUrlProvider)),
+  (ref) => PerceptionClient(
+    ref.watch(perceptionBaseUrlProvider),
+    auth: AuthInterceptor(
+      tokenStorage: ref.watch(tokenStorageProvider),
+      authRepository: ref.watch(authRepositoryProvider),
+    ),
+  ),
 );
 
 /// Mã PIN phụ huynh đã nhập đúng trong phiên này (chỉ giữ trong bộ nhớ).
