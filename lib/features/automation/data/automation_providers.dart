@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/network_client.dart';
+import '../../../core/services/websocket_service.dart';
 import '../../authentication/data/auth_providers.dart' show kUseMockData;
 import '../../home/data/home_providers.dart';
 import '../../groups/data/device_group_providers.dart';
@@ -30,8 +31,32 @@ class AutomationRulesListNotifier extends AsyncNotifier<List<AutomationRule>> {
       return _mockRules();
     }
 
+    // Same events the web listens to: rule edits/runs/schedules, and scene renames shown in rule steps.
+    final sub = ref
+        .watch(webSocketServiceProvider)
+        .subscribeJson('/topic/homes/$homeId/events')
+        .listen((event) {
+          final type = event['type'];
+          if (type == 'AUTOMATION_RULE_CHANGED' || type == 'SCENE_CHANGED') {
+            ref.invalidate(automationRuleExecutionsProvider);
+            _reloadQuietly(homeId);
+          }
+        });
+    ref.onDispose(sub.cancel);
+
     // Errors reach the screen's ErrorView with a retry button; an empty list would look like "no data".
     return ref.read(automationRepositoryProvider).getRules(homeId);
+  }
+
+  Future<void> _reloadQuietly(String homeId) async {
+    try {
+      final rules = await ref
+          .read(automationRepositoryProvider)
+          .getRules(homeId);
+      state = AsyncValue.data(rules);
+    } catch (_) {
+      // keep what is shown; the next event or pull-to-refresh retries
+    }
   }
 
   Future<void> refresh() async {
@@ -44,12 +69,13 @@ class AutomationRulesListNotifier extends AsyncNotifier<List<AutomationRule>> {
     });
   }
 
-  Future<void> toggleRule(String ruleId) async {
+  /// Returns false when the server rejected the change (local state is reverted).
+  Future<bool> toggleRule(String ruleId) async {
     final current = state.valueOrNull;
-    if (current == null) return;
+    if (current == null) return false;
 
     final index = current.indexWhere((r) => r.id == ruleId);
-    if (index == -1) return;
+    if (index == -1) return false;
 
     final target = current[index];
     final updated = target.copyWith(enabled: !target.enabled);
@@ -66,8 +92,10 @@ class AutomationRulesListNotifier extends AsyncNotifier<List<AutomationRule>> {
         await repo.setEnabled(homeId, ruleId, updated.enabled);
       } catch (_) {
         state = AsyncValue.data(current);
+        return false;
       }
     }
+    return true;
   }
 
   /// Như web: bản sao "(bản sao)", tạo ở trạng thái tắt, chép cả giờ chạy.
@@ -101,7 +129,8 @@ class AutomationRulesListNotifier extends AsyncNotifier<List<AutomationRule>> {
     await refresh();
   }
 
-  Future<void> deleteRule(String ruleId) async {
+  /// Returns false when the server rejected the change (local state is reverted).
+  Future<bool> deleteRule(String ruleId) async {
     final current = state.valueOrNull ?? [];
     state = AsyncValue.data(current.where((r) => r.id != ruleId).toList());
 
@@ -112,8 +141,10 @@ class AutomationRulesListNotifier extends AsyncNotifier<List<AutomationRule>> {
         await repo.deleteRule(homeId, ruleId);
       } catch (_) {
         state = AsyncValue.data(current);
+        return false;
       }
     }
+    return true;
   }
 
   List<AutomationRule> _mockRules() {

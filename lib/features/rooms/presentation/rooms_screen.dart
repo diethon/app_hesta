@@ -113,6 +113,7 @@ class RoomsScreen extends ConsumerWidget {
     // tránh lỗi '_dependents.isEmpty' khi chạm ra ngoài để đóng (TextField vẫn còn
     // trong animation đóng mà controller đã bị dispose).
     final result = await showModalBottomSheet<({String name, String icon})>(
+      useRootNavigator: true,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,

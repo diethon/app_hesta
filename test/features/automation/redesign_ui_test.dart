@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:syna/features/automation/data/automation_providers.dart';
 import 'package:syna/features/automation/domain/automation_models.dart';
@@ -47,13 +48,13 @@ void main() {
     test('returns correct atmosphere for sun/morning', () {
       final atm = SceneIcons.getAtmosphere('sun');
       expect(atm.vietnameseLabel, 'Buổi sáng');
-      expect(atm.icon, Icons.wb_sunny_rounded);
+      expect(atm.icon, LucideIcons.sun);
     });
 
     test('returns correct atmosphere for movie/tv', () {
       final atm = SceneIcons.getAtmosphere('movie');
       expect(atm.vietnameseLabel, 'Xem phim');
-      expect(atm.icon, Icons.movie_rounded);
+      expect(atm.icon, LucideIcons.clapperboard);
     });
 
     test('returns default atmosphere for unknown icon', () {
@@ -63,9 +64,7 @@ void main() {
   });
 
   group('Redesigned Screens Widget Rendering', () {
-    testWidgets('ScenesScreen renders quick scene strip and scene items', (
-      tester,
-    ) async {
+    testWidgets('ScenesScreen renders tap-to-run scene tiles', (tester) async {
       final sampleScenes = [
         const Scene(
           id: 'sc-1',
@@ -105,10 +104,14 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Chạy nhanh'), findsOneWidget);
-      expect(find.text('Chào buổi sáng'), findsAtLeastNWidgets(1));
-      expect(find.text('1 thiết bị'), findsOneWidget);
-      expect(find.text('Chạy'), findsOneWidget);
+      expect(find.text('Chào buổi sáng'), findsOneWidget);
+      expect(find.text('Rèm phòng khách'), findsOneWidget);
+      expect(find.bySemanticsLabel('Kích hoạt Chào buổi sáng'), findsOneWidget);
+      expect(find.byTooltip('Sửa Chào buổi sáng'), findsOneWidget);
+      expect(find.byTooltip('Xoá Chào buổi sáng'), findsOneWidget);
+      // Ô tìm kiếm và bộ lọc luôn hiện khi có kịch bản.
+      expect(find.text('Tìm kịch bản'), findsOneWidget);
+      expect(find.text('Tạm dừng (0)'), findsOneWidget);
     });
 
     testWidgets('AutomationRulesScreen renders visual IF/THEN recipe card', (
@@ -215,13 +218,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Trợ lý thói quen'), findsOneWidget);
-      // Số liệu kỹ thuật ẩn trong mục "Chi tiết".
+      // Người dùng cuối không thấy số liệu mô hình hay nút học lại.
       expect(find.text('94%'), findsNothing);
-      await tester.tap(find.text('Chi tiết'));
-      await tester.pumpAndSettle();
-      expect(find.text('94%'), findsOneWidget);
-      expect(find.text('1500'), findsOneWidget);
-      expect(find.text('Tìm gợi ý mới'), findsOneWidget);
+      expect(find.text('1500'), findsNothing);
+      expect(find.text('Chi tiết'), findsNothing);
+      expect(find.text('Học lại'), findsNothing);
+      // Không còn nút tìm gợi ý thủ công.
+      expect(find.text('Tìm gợi ý mới'), findsNothing);
+      expect(find.text('Gợi ý mới (1)'), findsOneWidget);
+      expect(find.text('Đã xử lý (0)'), findsOneWidget);
       expect(find.text('Đèn ban công'), findsOneWidget);
       expect(find.text('Rất phù hợp'), findsOneWidget);
     });

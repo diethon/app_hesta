@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/utils/time_format.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/widgets/studio.dart';
 import '../../domain/recommendation_models.dart';
@@ -19,31 +20,6 @@ class RecommendationItemCard extends StatelessWidget {
   final VoidCallback onReject;
   final VoidCallback onDismiss;
 
-  static IconData deviceIcon(String? deviceName) {
-    final name = (deviceName ?? '').toLowerCase();
-    if (name.contains('đèn') || name.contains('light')) {
-      return Icons.lightbulb_outline_rounded;
-    }
-    if (name.contains('lạnh') ||
-        name.contains('điều hòa') ||
-        name.contains('ac')) {
-      return Icons.ac_unit_rounded;
-    }
-    if (name.contains('rèm') || name.contains('curtain')) {
-      return Icons.curtains_rounded;
-    }
-    if (name.contains('khóa') || name.contains('lock')) {
-      return Icons.lock_outline_rounded;
-    }
-    if (name.contains('quạt') || name.contains('fan')) {
-      return Icons.air_rounded;
-    }
-    if (name.contains('tivi') || name.contains('tv')) {
-      return Icons.tv_rounded;
-    }
-    return Icons.devices_other_rounded;
-  }
-
   /// Mức phù hợp bằng lời thay cho con số phần trăm thô.
   static String fitLabel(int percent) => percent >= 90
       ? 'Rất phù hợp'
@@ -55,7 +31,7 @@ class RecommendationItemCard extends StatelessWidget {
     final t = recommendation.triggerCondition;
     final time = t.time;
     if (time == null || time.isEmpty) return 'Khi có hoạt động tương tự';
-    return 'Lúc ${formatHms(time)} · ${describeDays(t.repeatDays)}';
+    return 'Lúc ${displayTime(time)} · ${describeDays(t.repeatDays)}';
   }
 
   @override
@@ -74,7 +50,7 @@ class RecommendationItemCard extends StatelessWidget {
           Row(
             children: [
               StudioIconTile(
-                icon: deviceIcon(rec.deviceName),
+                icon: studioDeviceIcon(null, rec.deviceName),
                 active: rec.isPending || rec.isApproved,
               ),
               const SizedBox(width: 12),
@@ -111,6 +87,39 @@ class RecommendationItemCard extends StatelessWidget {
             style: TextStyle(fontSize: 14, height: 1.45, color: c.text),
           ),
           const SizedBox(height: 12),
+          Semantics(
+            label: 'Mức phù hợp $percent%',
+            child: Row(
+              children: [
+                Text(
+                  'Mức phù hợp',
+                  style: TextStyle(fontSize: 12, color: c.muted),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: rec.confidence.clamp(0, 1).toDouble(),
+                      minHeight: 6,
+                      color: c.accent,
+                      backgroundColor: c.soft,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '$percent%',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: c.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
 
           // Quy tắc sẽ được tạo, viết thành 2 dòng dễ đọc.
           Container(
@@ -121,14 +130,10 @@ class RecommendationItemCard extends StatelessWidget {
             ),
             child: Column(
               children: [
-                _RuleLine(
-                  icon: Icons.schedule_rounded,
-                  label: 'Khi',
-                  text: _when,
-                ),
+                _RuleLine(icon: LucideIcons.clock, label: 'Khi', text: _when),
                 const SizedBox(height: 8),
                 _RuleLine(
-                  icon: Icons.bolt_rounded,
+                  icon: LucideIcons.zap,
                   label: 'Thì',
                   text:
                       '$device: ${describeAction(rec.proposedAction.action, params: rec.proposedAction.parameters)}',
@@ -141,51 +146,43 @@ class RecommendationItemCard extends StatelessWidget {
           if (rec.isPending)
             Row(
               children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      HapticFeedback.mediumImpact();
-                      onApprove();
-                    },
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    label: const Text('Tạo quy tắc'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: c.accent,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    onReject();
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: c.muted,
-                    side: BorderSide(color: c.border),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 12,
-                      horizontal: 18,
-                    ),
-                    shape: const StadiumBorder(),
-                  ),
-                  child: const Text('Không cần'),
-                ),
-                IconButton(
-                  icon: Icon(
-                    Icons.visibility_off_outlined,
-                    size: 20,
-                    color: c.faint,
-                  ),
-                  tooltip: 'Ẩn tạm thời',
+                StudioIconButton(
+                  icon: LucideIcons.clock,
+                  tooltip: 'Để sau – ẩn tạm, có thể gợi ý lại',
+                  kind: StudioButtonKind.outline,
                   onPressed: () {
                     HapticFeedback.lightImpact();
                     onDismiss();
                   },
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Tooltip(
+                    message: 'Không gợi ý lại việc này',
+                    child: StudioButton(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        onReject();
+                      },
+                      icon: LucideIcons.x,
+                      label: 'Bỏ qua',
+                      kind: StudioButtonKind.outline,
+                      expand: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 3,
+                  child: StudioButton(
+                    onPressed: () {
+                      HapticFeedback.mediumImpact();
+                      onApprove();
+                    },
+                    icon: LucideIcons.check,
+                    label: 'Tạo quy tắc',
+                    expand: true,
+                  ),
                 ),
               ],
             )
@@ -199,8 +196,8 @@ class RecommendationItemCard extends StatelessWidget {
                       ? 'Đã từ chối'
                       : 'Đã ẩn',
                   icon: rec.isApproved
-                      ? Icons.check_circle_rounded
-                      : Icons.remove_circle_outline_rounded,
+                      ? LucideIcons.circleCheck
+                      : LucideIcons.circleMinus,
                   color: rec.isApproved ? c.on : null,
                 ),
                 const Spacer(),

@@ -290,6 +290,7 @@ void _showDeviceMoreOptions(
   Device device,
 ) {
   showModalBottomSheet<void>(
+    useRootNavigator: true,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -414,6 +415,7 @@ void _showEditDeviceConfigSheet(
   ];
 
   showModalBottomSheet<void>(
+    useRootNavigator: true,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -722,6 +724,7 @@ void _showEditWattageDialog(
   );
 
   showModalBottomSheet<void>(
+    useRootNavigator: true,
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -2504,6 +2507,7 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
   ) async {
     unawaited(
       showModalBottomSheet<void>(
+        useRootNavigator: true,
         context: context,
         backgroundColor: Colors.transparent,
         isScrollControlled: true,

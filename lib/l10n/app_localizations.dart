@@ -188,6 +188,12 @@ abstract class AppLocalizations {
   /// **'Trợ lý'**
   String get assistant;
 
+  /// No description provided for @scenes.
+  ///
+  /// In vi, this message translates to:
+  /// **'Kịch bản'**
+  String get scenes;
+
   /// No description provided for @energy.
   ///
   /// In vi, this message translates to:

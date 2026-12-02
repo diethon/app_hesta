@@ -4,11 +4,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/network/error_mapper.dart' show readBackendError;
-import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/studio.dart';
 import '../../../core/widgets/glass/glass_toggle.dart';
@@ -17,7 +17,7 @@ import '../../automation/domain/automation_models.dart' show RuleSchedule;
 import '../../automation/domain/rule_options.dart'
     show ActionOption, ActionValueKind, deviceActions, isControllableDevice;
 import '../../automation/presentation/rule_editor_parts.dart'
-    show ScheduleSection;
+    show ScheduleSection, TemplateGrid;
 import '../../devices/domain/device.dart';
 import '../../home/data/home_providers.dart';
 import '../../rooms/data/room_providers.dart';
@@ -25,6 +25,7 @@ import '../../rooms/domain/room.dart';
 import '../data/scene_providers.dart';
 import '../domain/scene.dart';
 import 'scene_icons.dart';
+import 'scene_templates.dart';
 
 class SceneEditorScreen extends ConsumerStatefulWidget {
   const SceneEditorScreen({this.scene, super.key});
@@ -43,6 +44,9 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   late bool _enabled;
   late List<SceneAction> _actions;
   bool _isSaving = false;
+
+  // Like the web, a new scene starts from the template picker.
+  late bool _showTemplates = widget.scene == null;
 
   // Run times, edited locally and synced on save (same flow as the web scene editor).
   List<RuleSchedule> _schedules = [];
@@ -149,7 +153,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
           duration: const Duration(milliseconds: 250),
         ),
       );
-      showStudioSnack(context, 'Vui lòng nhập tên kịch bản.', success: false);
+      showStudioAlert(context, 'Vui lòng nhập tên kịch bản.', success: false);
       return;
     }
 
@@ -209,6 +213,10 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
 
       if (mounted) {
         Navigator.of(context).pop(true);
+        showStudioAlert(
+          context,
+          widget.scene == null ? 'Đã tạo kịch bản' : 'Đã lưu thay đổi',
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -217,11 +225,23 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                   e.message ??
                   'Lỗi mạng'
             : '$e';
-        showStudioSnack(context, 'Lưu thất bại: $reason', success: false);
+        showStudioAlert(context, 'Lưu thất bại: $reason', success: false);
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  void _applyTemplate(SceneTemplate? t) {
+    setState(() {
+      _showTemplates = false;
+      if (t == null) return;
+      final devices = ref.read(devicesControllerProvider).valueOrNull ?? [];
+      _nameController.text = t.name;
+      _descController.text = t.description;
+      _selectedIcon = t.icon;
+      _actions = buildSceneTemplateActions(t.key, devices);
+    });
   }
 
   /// Adds a step, or edits the step at [index].
@@ -234,6 +254,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     final theme = studioTheme(context);
 
     showModalBottomSheet<SceneAction>(
+      useRootNavigator: true,
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -270,30 +291,16 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   }
 
   Future<void> _confirmDiscard() async {
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Theme(
-        data: studioTheme(context),
-        child: AlertDialog(
-          title: const Text('Bỏ thay đổi?'),
-          content: const Text('Những thay đổi chưa lưu sẽ bị mất.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Ở lại'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(
-                'Bỏ',
-                style: TextStyle(color: StudioColors.of(context).danger),
-              ),
-            ),
-          ],
-        ),
-      ),
+    final discard = await showStudioConfirm(
+      context,
+      title: 'Bỏ thay đổi?',
+      message: 'Những thay đổi chưa lưu sẽ bị mất.',
+      confirmLabel: 'Bỏ thay đổi',
+      cancelLabel: 'Ở lại',
+      destructive: true,
+      icon: LucideIcons.triangleAlert,
     );
-    if (discard == true && mounted) Navigator.of(context).pop();
+    if (discard && mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -311,6 +318,23 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        bottomNavigationBar: _showTemplates
+            ? null
+            : SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: StudioButton(
+                    label: widget.scene == null
+                        ? 'Tạo kịch bản'
+                        : 'Lưu thay đổi',
+                    icon: LucideIcons.check,
+                    loading: _isSaving,
+                    expand: true,
+                    onPressed: _save,
+                  ),
+                ),
+              ),
         body: StudioBackground(
           child: CustomScrollView(
             slivers: [
@@ -335,459 +359,400 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                   AppSpacing.screen,
                   AppSpacing.sm,
                   AppSpacing.screen,
-                  AppSpacing.navClearance * 1.5,
+                  AppSpacing.lg,
                 ),
                 sliver: SliverToBoxAdapter(
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Live Preview Card
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                  child: _showTemplates
+                      ? TemplateGrid(
+                          items: [
+                            for (final t in sceneTemplates)
+                              (
+                                icon: SceneIcons.getIcon(t.icon),
+                                name: t.name,
+                                description: t.description,
+                              ),
+                          ],
+                          onSelect: (i) => _applyTemplate(sceneTemplates[i]),
+                          onBlank: () => _applyTemplate(null),
+                        )
+                      : Form(
+                          key: _formKey,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Xem trước',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: StudioColors.of(context).text,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              Builder(
-                                builder: (context) {
-                                  final atmosphere = SceneIcons.getAtmosphere(
-                                    _selectedIcon,
-                                  );
-                                  return StudioCard(
-                                    radius: AppRadius.card,
-                                    padding: const EdgeInsets.all(
-                                      AppSpacing.md,
+                              // Basic Info Card
+                              StudioCard(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                radius: AppRadius.card,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Thông tin chung',
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                     ),
-                                    child: Row(
+                                    const SizedBox(height: AppSpacing.md),
+                                    TextFormField(
+                                      controller: _nameController,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Tên kịch bản',
+                                        hintText:
+                                            'Ví dụ: Xem phim buổi tối, Đi ngủ...',
+                                      ),
+                                      validator: (v) {
+                                        if (v == null || v.trim().isEmpty) {
+                                          return 'Vui lòng nhập tên kịch bản';
+                                        }
+                                        return null;
+                                      },
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                    TextFormField(
+                                      controller: _descController,
+                                      maxLines: 2,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Mô tả (tùy chọn)',
+                                        hintText:
+                                            'Ví dụ: Tắt đèn, hạ rèm, bật điều hoà 26°C',
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+
+                                    // Enabled Switch
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
-                                        StudioIconTile(icon: atmosphere.icon),
-                                        const SizedBox(width: AppSpacing.md),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                _nameController.text
-                                                        .trim()
-                                                        .isEmpty
-                                                    ? 'Tên kịch bản'
-                                                    : _nameController.text
-                                                          .trim(),
+                                                'Dùng kịch bản này',
                                                 style: theme
                                                     .textTheme
-                                                    .titleMedium
+                                                    .bodyMedium
                                                     ?.copyWith(
                                                       fontWeight:
-                                                          FontWeight.w700,
-                                                      letterSpacing: -0.2,
-                                                    ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                '${_actions.length} thiết bị · ${atmosphere.vietnameseLabel}',
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                      fontSize: 11.5,
+                                                          FontWeight.w600,
                                                       color: StudioColors.of(
                                                         context,
-                                                      ).muted,
+                                                      ).text,
                                                     ),
                                               ),
+                                              Text(
+                                                _enabled
+                                                    ? 'Chạy được bằng tay và theo lịch'
+                                                    : 'Tạm dừng, kể cả theo lịch',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: StudioColors.of(
+                                                    context,
+                                                  ).muted,
+                                                ),
+                                              ),
                                             ],
+                                          ),
+                                        ),
+                                        Semantics(
+                                          label: 'Dùng kịch bản này',
+                                          child: GlassToggle(
+                                            value: _enabled,
+                                            onChanged: (val) =>
+                                                setState(() => _enabled = val),
                                           ),
                                         ),
                                       ],
                                     ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        // Basic Info Card
-                        StudioCard(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          radius: AppRadius.card,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Thông tin chung',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: AppSpacing.md),
-                              TextFormField(
-                                controller: _nameController,
-                                decoration: const InputDecoration(
-                                  labelText: 'Tên kịch bản',
-                                  hintText:
-                                      'Ví dụ: Xem phim buổi tối, Đi ngủ...',
-                                ),
-                                validator: (v) {
-                                  if (v == null || v.trim().isEmpty) {
-                                    return 'Vui lòng nhập tên kịch bản';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              TextFormField(
-                                controller: _descController,
-                                maxLines: 2,
-                                decoration: const InputDecoration(
-                                  labelText: 'Mô tả (tùy chọn)',
-                                  hintText:
-                                      'Ví dụ: Tắt đèn, hạ rèm, bật điều hoà 26°C',
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
+                              const SizedBox(height: AppSpacing.lg),
 
-                              // Enabled Switch
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Bật kịch bản này',
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: StudioColors.of(context).text,
-                                    ),
-                                  ),
-                                  GlassToggle(
-                                    value: _enabled,
-                                    onChanged: (val) =>
-                                        setState(() => _enabled = val),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-
-                        // Icon Selector Card
-                        StudioCard(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          radius: AppRadius.card,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Biểu tượng kịch bản',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              SizedBox(
-                                height: 52,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: _availableIcons.length,
-                                  separatorBuilder: (_, __) =>
-                                      const SizedBox(width: AppSpacing.sm),
-                                  itemBuilder: (context, i) {
-                                    final iconName = _availableIcons[i];
-                                    final isSelected =
-                                        _selectedIcon == iconName;
-                                    final atmosphere = SceneIcons.getAtmosphere(
-                                      iconName,
-                                    );
-                                    return Tooltip(
-                                      message: atmosphere.vietnameseLabel,
-                                      child: GestureDetector(
-                                        onTap: () {
-                                          HapticFeedback.selectionClick();
-                                          setState(
-                                            () => _selectedIcon = iconName,
-                                          );
-                                        },
-                                        child: AnimatedContainer(
-                                          duration: const Duration(
-                                            milliseconds: 200,
-                                          ),
-                                          width: 50,
-                                          height: 50,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: isSelected
-                                                ? StudioColors.of(
-                                                    context,
-                                                  ).accentSoft
-                                                : StudioColors.of(context).soft,
-                                            border: Border.all(
-                                              color: isSelected
-                                                  ? StudioColors.of(
-                                                      context,
-                                                    ).accent
-                                                  : Colors.transparent,
-                                              width: isSelected ? 2 : 1,
-                                            ),
-                                          ),
-                                          child: Icon(
-                                            atmosphere.icon,
-                                            color: isSelected
-                                                ? StudioColors.of(
-                                                    context,
-                                                  ).accent
-                                                : (StudioColors.of(
-                                                    context,
-                                                  ).muted),
-                                            size: 24,
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-
-                        // Actions List Card
-                        StudioCard(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          radius: AppRadius.card,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Hành động (${_actions.length})',
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                  InkWell(
-                                    onTap: _showAddActionModal,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.sm,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(4.0),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.add_circle_outline_rounded,
-                                            size: 18,
-                                            color: accent,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            'Thêm hành động',
-                                            style: TextStyle(
-                                              color: accent,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-
-                              if (_actions.isEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 20,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      'Chưa có hành động nào. Nhấn "Thêm hành động" để chọn thiết bị; các bước chạy từ trên xuống, kéo để đổi thứ tự.',
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.bodyMedium
+                              // Icon Selector Card
+                              StudioCard(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                radius: AppRadius.card,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Biểu tượng kịch bản',
+                                      style: theme.textTheme.titleMedium
                                           ?.copyWith(
-                                            color: StudioColors.of(
-                                              context,
-                                            ).faint,
+                                            fontWeight: FontWeight.bold,
                                           ),
                                     ),
-                                  ),
-                                )
-                              else
-                                ReorderableListView.builder(
-                                  shrinkWrap: true,
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  buildDefaultDragHandles: false,
-                                  itemCount: _actions.length,
-                                  onReorder: (from, to) => setState(() {
-                                    if (to > from) to--;
-                                    _actions.insert(
-                                      to,
-                                      _actions.removeAt(from),
-                                    );
-                                  }),
-                                  itemBuilder: (context, index) {
-                                    final act = _actions[index];
-                                    final c = StudioColors.of(context);
-                                    return Material(
-                                      key: ObjectKey(act),
-                                      color: Colors.transparent,
-                                      child: InkWell(
-                                        onTap: () =>
-                                            _showAddActionModal(index: index),
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadius.sm,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 6,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Container(
-                                                width: 28,
-                                                height: 28,
-                                                alignment: Alignment.center,
-                                                decoration: BoxDecoration(
-                                                  shape: BoxShape.circle,
-                                                  color: c.accentSoft,
+                                    const SizedBox(height: AppSpacing.md),
+                                    Wrap(
+                                      spacing: 4,
+                                      runSpacing: 12,
+                                      children: [
+                                        for (final iconName in _availableIcons)
+                                          _IconChoice(
+                                            atmosphere:
+                                                SceneIcons.getAtmosphere(
+                                                  iconName,
                                                 ),
-                                                child: Text(
-                                                  '${index + 1}',
+                                            selected: _selectedIcon == iconName,
+                                            onTap: () {
+                                              HapticFeedback.selectionClick();
+                                              setState(
+                                                () => _selectedIcon = iconName,
+                                              );
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.lg),
+
+                              // Actions List Card
+                              StudioCard(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                radius: AppRadius.card,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'Hành động (${_actions.length})',
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                        InkWell(
+                                          onTap: _showAddActionModal,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.sm,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(4.0),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons
+                                                      .add_circle_outline_rounded,
+                                                  size: 18,
+                                                  color: accent,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  'Thêm hành động',
                                                   style: TextStyle(
                                                     color: accent,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
                                                   ),
                                                 ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      'Chạy lần lượt từ trên xuống. Chạm để sửa, kéo để đổi thứ tự.',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: StudioColors.of(context).muted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+
+                                    if (_actions.isEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 20,
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            'Chưa có thiết bị nào. Bấm "Thêm hành động" để chọn.',
+                                            textAlign: TextAlign.center,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: StudioColors.of(
+                                                    context,
+                                                  ).faint,
+                                                ),
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      ReorderableListView.builder(
+                                        shrinkWrap: true,
+                                        physics:
+                                            const NeverScrollableScrollPhysics(),
+                                        buildDefaultDragHandles: false,
+                                        itemCount: _actions.length,
+                                        onReorder: (from, to) => setState(() {
+                                          if (to > from) to--;
+                                          _actions.insert(
+                                            to,
+                                            _actions.removeAt(from),
+                                          );
+                                        }),
+                                        itemBuilder: (context, index) {
+                                          final act = _actions[index];
+                                          final c = StudioColors.of(context);
+                                          return Material(
+                                            key: ObjectKey(act),
+                                            color: Colors.transparent,
+                                            child: InkWell(
+                                              onTap: () => _showAddActionModal(
+                                                index: index,
                                               ),
-                                              const SizedBox(
-                                                width: AppSpacing.md,
-                                              ),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadius.sm,
+                                                  ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      vertical: 6,
+                                                    ),
+                                                child: Row(
                                                   children: [
-                                                    Text(
-                                                      act.targetDeviceName,
-                                                      style: theme
-                                                          .textTheme
-                                                          .bodyMedium
-                                                          ?.copyWith(
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                    ),
-                                                    Text(
-                                                      describeAction(
-                                                        act.action,
-                                                        value: act.value,
+                                                    Container(
+                                                      width: 28,
+                                                      height: 28,
+                                                      alignment:
+                                                          Alignment.center,
+                                                      decoration: BoxDecoration(
+                                                        shape: BoxShape.circle,
+                                                        color: c.accentSoft,
                                                       ),
-                                                      style: theme
-                                                          .textTheme
-                                                          .bodySmall
-                                                          ?.copyWith(
-                                                            color: c.muted,
-                                                          ),
+                                                      child: Text(
+                                                        '${index + 1}',
+                                                        style: TextStyle(
+                                                          color: accent,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 12,
+                                                        ),
+                                                      ),
                                                     ),
+                                                    const SizedBox(
+                                                      width: AppSpacing.md,
+                                                    ),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Text(
+                                                            act.targetDeviceName,
+                                                            style: theme
+                                                                .textTheme
+                                                                .bodyMedium
+                                                                ?.copyWith(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                ),
+                                                          ),
+                                                          Text(
+                                                            describeAction(
+                                                              act.action,
+                                                              value: act.value,
+                                                            ),
+                                                            style: theme
+                                                                .textTheme
+                                                                .bodySmall
+                                                                ?.copyWith(
+                                                                  color:
+                                                                      c.muted,
+                                                                ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    IconButton(
+                                                      tooltip: 'Xoá hành động',
+                                                      icon: Icon(
+                                                        Icons
+                                                            .delete_outline_rounded,
+                                                        size: 20,
+                                                        color: c.danger,
+                                                      ),
+                                                      onPressed: () => setState(
+                                                        () => _actions.removeAt(
+                                                          index,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (_actions.length > 1)
+                                                      ReorderableDragStartListener(
+                                                        index: index,
+                                                        child: Tooltip(
+                                                          message:
+                                                              'Kéo để đổi thứ tự',
+                                                          child: Padding(
+                                                            padding:
+                                                                const EdgeInsets.all(
+                                                                  8,
+                                                                ),
+                                                            child: Icon(
+                                                              Icons
+                                                                  .drag_indicator_rounded,
+                                                              color: c.faint,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
                                                   ],
                                                 ),
                                               ),
-                                              IconButton(
-                                                tooltip: 'Xoá hành động',
-                                                icon: Icon(
-                                                  Icons.delete_outline_rounded,
-                                                  size: 20,
-                                                  color: c.danger,
-                                                ),
-                                                onPressed: () => setState(
-                                                  () =>
-                                                      _actions.removeAt(index),
-                                                ),
-                                              ),
-                                              if (_actions.length > 1)
-                                                ReorderableDragStartListener(
-                                                  index: index,
-                                                  child: Tooltip(
-                                                    message:
-                                                        'Kéo để đổi thứ tự',
-                                                    child: Padding(
-                                                      padding:
-                                                          const EdgeInsets.all(
-                                                            8,
-                                                          ),
-                                                      child: Icon(
-                                                        Icons
-                                                            .drag_indicator_rounded,
-                                                        color: c.faint,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
+                                            ),
+                                          );
+                                        },
                                       ),
-                                    );
-                                  },
+                                  ],
                                 ),
+                              ),
+                              const SizedBox(height: AppSpacing.lg),
+
+                              // Run times card (giờ : phút : giây)
+                              StudioCard(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                radius: AppRadius.card,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Lịch chạy (${_schedules.length})',
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                    ScheduleSection(
+                                      schedules: _schedules,
+                                      loading: _loadingSchedules,
+                                      emptyText:
+                                          'Chưa có lịch chạy. Kịch bản chỉ chạy khi bạn bấm "Chạy".',
+                                      onChanged: (next) =>
+                                          setState(() => _schedules = next),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.lg),
-
-                        // Run times card (giờ : phút : giây)
-                        StudioCard(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          radius: AppRadius.card,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Lịch chạy (${_schedules.length})',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              ScheduleSection(
-                                schedules: _schedules,
-                                loading: _loadingSchedules,
-                                emptyText:
-                                    'Chưa có lịch chạy. Kịch bản chỉ chạy khi bạn bấm "Chạy".',
-                                onChanged: (next) =>
-                                    setState(() => _schedules = next),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-
-                        // Save Button
-                        AppButton(
-                          label: widget.scene == null
-                              ? 'Tạo kịch bản'
-                              : 'Lưu thay đổi',
-                          isLoading: _isSaving,
-                          onPressed: _save,
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ),
             ],
@@ -1073,7 +1038,8 @@ class _AddActionSheetState extends State<_AddActionSheet> {
           ],
 
           const SizedBox(height: AppSpacing.xl),
-          AppButton(
+          StudioButton(
+            expand: true,
             label: widget.initial == null ? 'Thêm' : 'Lưu',
             onPressed: _selectedDevice == null || _option == null
                 ? null
@@ -1094,6 +1060,70 @@ class _AddActionSheetState extends State<_AddActionSheet> {
                   },
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _IconChoice extends StatelessWidget {
+  const _IconChoice({
+    required this.atmosphere,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final SceneAtmosphere atmosphere;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudioColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Biểu tượng ${atmosphere.vietnameseLabel}',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          width: 74,
+          child: Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? c.accentSoft : c.soft,
+                  border: Border.all(
+                    color: selected ? c.accent : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: Icon(
+                  atmosphere.icon,
+                  size: 22,
+                  color: selected ? c.accent : c.muted,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                atmosphere.vietnameseLabel,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? c.accent : c.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

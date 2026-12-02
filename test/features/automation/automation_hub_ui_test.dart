@@ -54,11 +54,11 @@ void main() {
         expect(find.text('Rất phù hợp'), findsOneWidget);
 
         // Verify trigger time and repeat days
-        expect(find.text('Lúc 23:00:00 · Thứ 2 – Thứ 6'), findsOneWidget);
+        expect(find.text('Lúc 23:00 · Thứ 2 – Thứ 6'), findsOneWidget);
 
         // Verify action buttons
         expect(find.text('Tạo quy tắc'), findsOneWidget);
-        expect(find.text('Không cần'), findsOneWidget);
+        expect(find.text('Bỏ qua'), findsOneWidget);
 
         // Tap approve
         await tester.tap(find.text('Tạo quy tắc'));
@@ -66,12 +66,12 @@ void main() {
         expect(approved, true);
 
         // Tap reject
-        await tester.tap(find.text('Không cần'));
+        await tester.tap(find.text('Bỏ qua'));
         await tester.pump();
         expect(rejected, true);
 
         // Tap dismiss
-        await tester.tap(find.byIcon(Icons.visibility_off_outlined));
+        await tester.tap(find.byTooltip('Để sau – ẩn tạm, có thể gợi ý lại'));
         await tester.pump();
         expect(dismissed, true);
       },
@@ -135,6 +135,20 @@ void main() {
       // Check title and segmented control exist
       expect(find.text('Tự động hoá'), findsOneWidget);
       expect(find.byType(AutomationScreen), findsOneWidget);
+    });
+
+    testWidgets('recommendations tab has no floating action button', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(home: AutomationScreen(initialTab: 2)),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.text('Tìm gợi ý mới'), findsNothing);
     });
   });
 }

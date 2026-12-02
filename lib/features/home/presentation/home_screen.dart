@@ -20,6 +20,7 @@ import '../../rooms/data/room_providers.dart';
 import '../../scene/data/scene_providers.dart';
 import '../../scene/domain/scene.dart';
 import '../../scene/presentation/scene_icons.dart';
+import '../../recommendation/presentation/widgets/top_recommendation_banner.dart';
 import 'widgets/hero_house_model.dart';
 
 /// Bộ lọc thiết bị trên Home: yêu thích / tất cả / theo phòng.
@@ -486,6 +487,9 @@ class _SidePanel extends StatelessWidget {
           _StatusPillsRow(devices: devices),
           const SizedBox(height: AppSpacing.lg),
         ],
+
+        const TopRecommendationBanner(),
+
         _RemoteShortcut(tv: tv),
         const SizedBox(height: AppSpacing.lg),
         _SectionLabel(label: l10n.quickAccess),
@@ -1001,7 +1005,7 @@ class _QuickScenesState extends ConsumerState<_QuickScenes> {
             itemBuilder: (context, index) {
               if (index == enabledScenes.length) {
                 return _AddSceneButton(
-                  onTap: () => context.push('/scenes'),
+                  onTap: () => context.go('/scenes'),
                   label: l10n.sceneAdd,
                 );
               }
@@ -1026,7 +1030,7 @@ class _QuickScenesState extends ConsumerState<_QuickScenes> {
           scrollDirection: Axis.horizontal,
           children: [
             _AddSceneButton(
-              onTap: () => context.push('/scenes'),
+              onTap: () => context.go('/scenes'),
               label: 'Mở Kịch bản',
             ),
           ],
