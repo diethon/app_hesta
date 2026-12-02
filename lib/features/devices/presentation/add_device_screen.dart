@@ -444,7 +444,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
               ? 'Đã thấy thiết bị'
               : (scanning ? 'Đang tìm thiết bị...' : 'Chưa tìm thấy thiết bị'),
           subtitle:
-              'Cấp nguồn cho bo mạch ESP32-S3 và để điện thoại ở gần '
+              'Cấp nguồn cho thiết bị (ESP32) và để điện thoại ở gần '
               '(dưới 2 m).',
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -505,7 +505,7 @@ class _AddDeviceScreenState extends ConsumerState<AddDeviceScreen> {
             color: AppColors.auroraWarning,
             text:
                 state.errorMessage ??
-                'Không tìm thấy thiết bị (SYNA-ESP32S3). Kiểm tra nguồn điện '
+                'Không tìm thấy thiết bị (Smart Slug / SYNA-ESP32). Kiểm tra nguồn điện '
                     'và bật Bluetooth trên điện thoại.',
           ),
           const SizedBox(height: AppSpacing.lg),

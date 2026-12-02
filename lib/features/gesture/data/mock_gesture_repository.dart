@@ -8,6 +8,39 @@ class MockGestureRepository implements GestureRepository {
 
   final bool canEdit;
   List<GestureShortcut> _shortcuts = const [];
+  int _idleTimeoutSeconds = GestureSettings.defaultIdleTimeoutSeconds;
+  Set<String> _disabled = const {};
+
+  /// Types the left hand selects with 1-5 fingers (they have a default device).
+  static const _selectableTypes = {'LIGHT', 'AC', 'FAN', 'CURTAIN', 'TV'};
+
+  /// [targets] with [disabled] devices excluded from gesture control and the default devices recomputed
+  /// like the backend: every enabled light, the first enabled device of the other selectable types.
+  static GestureTargets targetsWith(Set<String> disabled) {
+    final typesWithDefault = <String>{};
+    return GestureTargets(
+      devices: [
+        for (final d in targets.devices)
+          GestureDeviceTarget(
+            id: d.id,
+            name: d.name,
+            gestureType: d.gestureType,
+            roomId: d.roomId,
+            roomName: d.roomName,
+            gestureEnabled: !disabled.contains(d.id),
+            defaultDevice:
+                !disabled.contains(d.id) &&
+                _selectableTypes.contains(d.gestureType) &&
+                (d.gestureType == 'LIGHT' ||
+                    typesWithDefault.add(d.gestureType)),
+          ),
+      ],
+      scenes: targets.scenes,
+      groups: targets.groups,
+    );
+  }
+
+  GestureTargets get _targets => targetsWith(_disabled);
 
   static const _s1 = 'STATIC_ONE_HAND';
   static const _d1 = 'DYNAMIC_ONE_HAND';
@@ -80,7 +113,7 @@ class MockGestureRepository implements GestureRepository {
       'Dấu OK',
       'Ngón cái và ngón trỏ tạo vòng tròn.',
       _s1,
-      'Dùng để xác nhận / thoát chế độ chỉnh độ sáng, màu, hẹn giờ.',
+      'Dùng để xác nhận / thoát chế độ chỉnh độ sáng, màu, hẹn giờ, âm lượng TV và là nút OK của TV.',
     ),
     _g(
       'HAND_HEART',
@@ -157,6 +190,8 @@ class MockGestureRepository implements GestureRepository {
     'OPEN': 'Mở',
     'CLOSE': 'Đóng',
     'STOP': 'Dừng',
+    'TV_NAV_MODE': 'Vào chế độ phím điều hướng TV (lên/xuống/trái/phải/OK)',
+    'TV_VOLUME_MODE': 'Vào chế độ chỉnh âm lượng TV',
   };
 
   static List<DefaultGesture> _right(
@@ -186,8 +221,8 @@ class MockGestureRepository implements GestureRepository {
       'POINTING': 'LIGHT',
       'TWO_FINGERS': 'AC',
       'THREE_FINGERS': 'FAN',
-      'FOUR_FINGERS': 'ROLLING_DOOR',
-      'OPEN_PALM': 'CURTAIN',
+      'FOUR_FINGERS': 'CURTAIN',
+      'OPEN_PALM': 'TV',
     }.entries)
       DefaultGesture(
         context: 'GLOBAL',
@@ -217,6 +252,11 @@ class MockGestureRepository implements GestureRepository {
     }),
     ..._right('FAN', _power),
     ..._right('ROLLING_DOOR', _openable),
+    ..._right('TV', {
+      ..._power,
+      'POINTING': 'TV_NAV_MODE',
+      'TWO_FINGERS': 'TV_VOLUME_MODE',
+    }),
     ..._right('CURTAIN', _openable),
     ..._right('WATER_PUMP', _power),
   ];
@@ -249,16 +289,13 @@ class MockGestureRepository implements GestureRepository {
         selectGesture: 'THREE_FINGERS',
       ),
       GestureDeviceType(
-        code: 'ROLLING_DOOR',
-        nameVi: 'Cửa cuốn',
-        selectGesture: 'FOUR_FINGERS',
-      ),
-      GestureDeviceType(
         code: 'CURTAIN',
         nameVi: 'Rèm',
-        selectGesture: 'OPEN_PALM',
+        selectGesture: 'FOUR_FINGERS',
       ),
+      GestureDeviceType(code: 'TV', nameVi: 'TV', selectGesture: 'OPEN_PALM'),
       // No finger: selected with a shortcut
+      GestureDeviceType(code: 'ROLLING_DOOR', nameVi: 'Cửa cuốn'),
       GestureDeviceType(code: 'WATER_PUMP', nameVi: 'Máy bơm nước'),
     ],
     defaults: _defaults,
@@ -266,6 +303,8 @@ class MockGestureRepository implements GestureRepository {
       for (final d in _defaults) gestureKey(d.hand, d.gesture),
       gestureKey(kHandRight, 'MOVE_UP'),
       gestureKey(kHandRight, 'MOVE_DOWN'),
+      // Left half of the start gesture (SHAKA on both hands)
+      gestureKey(kHandLeft, 'SHAKA'),
     },
     shortcutActions: const [
       ShortcutActionDefinition(
@@ -332,6 +371,12 @@ class MockGestureRepository implements GestureRepository {
         name: 'Cửa cuốn gara',
         gestureType: 'ROLLING_DOOR',
         roomName: 'Gara',
+      ),
+      GestureDeviceTarget(
+        id: 'dev-tv-living',
+        name: 'TV phòng khách',
+        gestureType: 'TV',
+        roomName: 'Phòng khách',
         defaultDevice: true,
       ),
       GestureDeviceTarget(
@@ -394,7 +439,7 @@ class MockGestureRepository implements GestureRepository {
   @override
   Future<GestureTargets> getTargets(String homeId) async {
     await _delay();
-    return targets;
+    return _targets;
   }
 
   @override
@@ -406,7 +451,7 @@ class MockGestureRepository implements GestureRepository {
     if (!canEdit) {
       throw const ValidationException('Chỉ chủ nhà mới được thay đổi cử chỉ.');
     }
-    _shortcuts = validate(shortcuts);
+    _shortcuts = validate(shortcuts, _targets);
     return _home(homeId);
   }
 
@@ -420,6 +465,59 @@ class MockGestureRepository implements GestureRepository {
     return _home(homeId);
   }
 
+  GestureSettings _settings() => GestureSettings(
+    canEdit: canEdit,
+    idleTimeoutSeconds: _idleTimeoutSeconds,
+    disabledDeviceIds: _disabled,
+  );
+
+  @override
+  Future<GestureSettings> getSettings(String homeId) async {
+    await _delay();
+    return _settings();
+  }
+
+  @override
+  Future<GestureSettings> saveSettings({
+    required String homeId,
+    int? idleTimeoutSeconds,
+    Set<String>? disabledDeviceIds,
+  }) async {
+    await _delay();
+    if (!canEdit) {
+      throw const ValidationException('Chỉ chủ nhà mới được thay đổi cử chỉ.');
+    }
+    if (idleTimeoutSeconds != null &&
+        (idleTimeoutSeconds < 0 || idleTimeoutSeconds > 3600)) {
+      throw const ValidationException(
+        'Thời gian tự tắt phải từ 0 đến 3600 giây',
+      );
+    }
+    if (disabledDeviceIds != null) {
+      for (final type in {for (final d in targets.devices) d.gestureType}) {
+        final ofType = targets.devices.where((d) => d.gestureType == type);
+        if (ofType.every((d) => disabledDeviceIds.contains(d.id))) {
+          throw const ValidationException(
+            'Phải giữ ít nhất một thiết bị mỗi loại được điều khiển bằng cử chỉ',
+          );
+        }
+      }
+      _disabled = Set.unmodifiable(disabledDeviceIds);
+      // Like the backend: drop shortcuts of devices that are disabled or became a default device.
+      final now = _targets;
+      _shortcuts = [
+        for (final s in _shortcuts)
+          if (s.action != GestureShortcutAction.selectDevice ||
+              now.devices.any(
+                (d) => d.id == s.target && d.gestureEnabled && !d.defaultDevice,
+              ))
+            s,
+      ];
+    }
+    _idleTimeoutSeconds = idleTimeoutSeconds ?? _idleTimeoutSeconds;
+    return _settings();
+  }
+
   static String _kindOf(String action) => switch (action) {
     GestureShortcutAction.selectDevice => GestureTargetKind.device,
     GestureShortcutAction.runScene => GestureTargetKind.scene,
@@ -427,7 +525,10 @@ class MockGestureRepository implements GestureRepository {
   };
 
   /// Same rules as backend GestureShortcutServiceImpl.validate.
-  static List<GestureShortcut> validate(List<GestureShortcut> shortcuts) {
+  static List<GestureShortcut> validate(
+    List<GestureShortcut> shortcuts, [
+    GestureTargets targets = MockGestureRepository.targets,
+  ]) {
     final byKey = <String, GestureShortcut>{};
     final byTarget = <String, String>{};
 
@@ -482,6 +583,10 @@ class MockGestureRepository implements GestureRepository {
         throw ValidationException(
           'Đối tượng không tồn tại trong nhà này: ${s.target}',
         );
+      }
+      if (kind == GestureTargetKind.device &&
+          targets.devices.any((d) => d.id == s.target && !d.gestureEnabled)) {
+        throw ValidationException('$name đang tắt điều khiển bằng cử chỉ');
       }
       if (kind == GestureTargetKind.device &&
           targets.devices.any((d) => d.id == s.target && d.defaultDevice)) {

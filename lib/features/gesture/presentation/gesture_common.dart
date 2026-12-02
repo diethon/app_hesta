@@ -7,6 +7,7 @@ import '../../../core/widgets/glass/glass.dart';
 import '../../../core/widgets/state_views.dart';
 import '../data/gesture_providers.dart';
 import '../domain/gesture_models.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 /// Page frame shared by the gesture screens: glass app bar, loading / error states, error banner.
 class GesturePage extends ConsumerWidget {
@@ -42,7 +43,7 @@ class GesturePage extends ConsumerWidget {
         onRetry: controller.load,
       );
     } else {
-      body = RefreshIndicator(
+      body = AppPullToRefresh(
         onRefresh: controller.load,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
@@ -141,7 +142,12 @@ class GestureSectionHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(title.toUpperCase(), style: style)),
-          if (trailing != null) Text(trailing!, style: style),
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(trailing!, style: style, textAlign: TextAlign.end),
+            ),
+          ],
         ],
       ),
     );
@@ -241,10 +247,14 @@ class GestureTargetRow extends StatelessWidget {
     required this.chip,
     this.subtitle,
     this.onTap,
+    this.leading,
     super.key,
   });
 
   final IconData icon;
+
+  /// Thay cho [icon] (vd. hình bàn tay đúng cử chỉ).
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final Widget chip;
@@ -262,7 +272,7 @@ class GestureTargetRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: theme.colorScheme.primary),
+            leading ?? Icon(icon, size: 22, color: theme.colorScheme.primary),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(

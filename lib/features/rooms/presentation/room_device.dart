@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -30,7 +31,8 @@ extension _DeviceFilterX on _DeviceFilter {
           type == DeviceType.fan ||
           type == DeviceType.speaker ||
           type == DeviceType.waterPump ||
-          type == DeviceType.tv,
+          type == DeviceType.tv ||
+          type == DeviceType.computer,
     _DeviceFilter.sensors =>
       type == DeviceType.sensor || type == DeviceType.camera,
     _DeviceFilter.other => type == DeviceType.lock,
@@ -50,7 +52,9 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
   _DeviceFilter _filter = _DeviceFilter.all;
   final _scrollController = ScrollController();
   bool _precached = false;
-  bool _isSendingBatch = false;
+
+  /// Lệnh cả phòng đang gửi: true = bật, false = tắt, null = không có.
+  bool? _batchAction;
 
   @override
   void didChangeDependencies() {
@@ -187,110 +191,6 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
                               ),
                             ],
                           ),
-                          if (roomDevices.isNotEmpty) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            Opacity(
-                              opacity: _isSendingBatch ? 0.55 : 1,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: GlassCard(
-                                      onTap: _isSendingBatch
-                                          ? null
-                                          : () => _executeRoomBatch(true),
-                                      radius: AppRadius.pill,
-                                      blur: GlassTokens.blurSm,
-                                      active: true,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.md,
-                                        vertical: AppSpacing.sm + 2,
-                                      ),
-                                      borderGradient: LinearGradient(
-                                        colors: [
-                                          AppColors.auroraMintOnLight.withValues(
-                                            alpha: 0.65,
-                                          ),
-                                          AppColors.auroraMintOnLight.withValues(
-                                            alpha: 0.16,
-                                          ),
-                                        ],
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          const Icon(
-                                            Icons.power_rounded,
-                                            size: 16,
-                                            color: AppColors.auroraMintOnLight,
-                                          ),
-                                          const SizedBox(
-                                            width: AppSpacing.xs + 2,
-                                          ),
-                                          Text(
-                                            'Bật cả phòng',
-                                            style: theme.textTheme.labelMedium
-                                                ?.copyWith(
-                                                  color:
-                                                      AppColors.auroraMintOnLight,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Expanded(
-                                    child: GlassCard(
-                                      onTap: _isSendingBatch
-                                          ? null
-                                          : () => _executeRoomBatch(false),
-                                      radius: AppRadius.pill,
-                                      blur: GlassTokens.blurSm,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.md,
-                                        vertical: AppSpacing.sm + 2,
-                                      ),
-                                      borderGradient: LinearGradient(
-                                        colors: [
-                                          AppColors.auroraWarning.withValues(
-                                            alpha: 0.65,
-                                          ),
-                                          AppColors.auroraWarning.withValues(
-                                            alpha: 0.16,
-                                          ),
-                                        ],
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          const Icon(
-                                            Icons.power_settings_new_rounded,
-                                            size: 16,
-                                            color: AppColors.auroraWarning,
-                                          ),
-                                          const SizedBox(
-                                            width: AppSpacing.xs + 2,
-                                          ),
-                                          Text(
-                                            'Tắt cả phòng',
-                                            style: theme.textTheme.labelMedium
-                                                ?.copyWith(
-                                                  color:
-                                                      AppColors.auroraWarning,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: AppSpacing.lg),
                           if (background != null) ...[
                             _RoomBanner(
@@ -298,6 +198,26 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
                               height: bannerHeight,
                               activeCount: activeCount,
                               total: roomDevices.length,
+                              power: roomDevices.isEmpty
+                                  ? null
+                                  : _RoomPowerControl(
+                                      activeCount: activeCount,
+                                      total: roomDevices.length,
+                                      busyAction: _batchAction,
+                                      onChanged: _executeRoomBatch,
+                                    ),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                          ] else if (roomDevices.isNotEmpty) ...[
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: _RoomPowerControl(
+                                activeCount: activeCount,
+                                total: roomDevices.length,
+                                busyAction: _batchAction,
+                                onChanged: _executeRoomBatch,
+                                onImage: false,
+                              ),
                             ),
                             const SizedBox(height: AppSpacing.lg),
                           ],
@@ -356,7 +276,8 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
   }
 
   Future<void> _executeRoomBatch(bool turnOn) async {
-    setState(() => _isSendingBatch = true);
+    if (_batchAction != null) return;
+    setState(() => _batchAction = turnOn);
     try {
       final action = turnOn ? 'TURN_ON' : 'TURN_OFF';
       final result = await ref
@@ -396,7 +317,7 @@ class _RoomDeviceScreenState extends ConsumerState<RoomDeviceScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isSendingBatch = false);
+        setState(() => _batchAction = null);
       }
     }
   }
@@ -673,12 +594,16 @@ class _RoomBanner extends StatelessWidget {
     required this.height,
     required this.activeCount,
     required this.total,
+    this.power,
   });
 
   final String image;
   final double height;
   final int activeCount;
   final int total;
+
+  /// Nút bật / tắt cả phòng, đặt ở góc phải dưới của ảnh.
+  final Widget? power;
 
   @override
   Widget build(BuildContext context) {
@@ -740,7 +665,185 @@ class _RoomBanner extends StatelessWidget {
               ),
             ),
           ),
+          if (power != null)
+            Positioned(
+              right: AppSpacing.md,
+              bottom: AppSpacing.md,
+              child: power!,
+            ),
         ],
+      ),
+    );
+  }
+}
+
+/// Công tắc cả phòng dạng viên kính mờ 2 nửa (Bật | Tắt) nằm trên ảnh phòng.
+/// Nửa đang đúng trạng thái phòng (tất cả bật / tất cả tắt) được tô sáng; nửa vừa bấm
+/// hiện vòng quay nhỏ trong lúc chờ thiết bị phản hồi.
+class _RoomPowerControl extends StatelessWidget {
+  const _RoomPowerControl({
+    required this.activeCount,
+    required this.total,
+    required this.busyAction,
+    required this.onChanged,
+    this.onImage = true,
+  });
+
+  final int activeCount;
+  final int total;
+  final bool? busyAction;
+  final ValueChanged<bool> onChanged;
+
+  /// true: nằm trên ảnh (kính tối, chữ trắng); false: nằm trên nền trang.
+  final bool onImage;
+
+  @override
+  Widget build(BuildContext context) {
+    final allOn = total > 0 && activeCount == total;
+    final allOff = activeCount == 0;
+    final busy = busyAction != null;
+    final fg = onImage ? Colors.white : AppColors.ink;
+    return Semantics(
+      container: true,
+      label: 'Điều khiển cả phòng',
+      child: GlassContainer(
+        radius: AppRadius.pill,
+        blur: GlassTokens.blurMd,
+        fill: onImage
+            ? Colors.black.withValues(alpha: 0.32)
+            : Colors.white.withValues(alpha: 0.7),
+        padding: const EdgeInsets.all(4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _RoomPowerHalf(
+              icon: Icons.lightbulb_rounded,
+              label: 'Bật hết',
+              selected: allOn,
+              busy: busyAction == true,
+              enabled: !busy,
+              foreground: fg,
+              accent: AppColors.lightGlow,
+              onTap: () => onChanged(true),
+            ),
+            Container(
+              width: 1,
+              height: 18,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              color: fg.withValues(alpha: 0.22),
+            ),
+            _RoomPowerHalf(
+              icon: Icons.power_settings_new_rounded,
+              label: 'Tắt hết',
+              selected: allOff,
+              busy: busyAction == false,
+              enabled: !busy,
+              foreground: fg,
+              accent: fg,
+              onTap: () => onChanged(false),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoomPowerHalf extends StatelessWidget {
+  const _RoomPowerHalf({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.busy,
+    required this.enabled,
+    required this.foreground,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool busy;
+  final bool enabled;
+  final Color foreground;
+  final Color accent;
+  final VoidCallback onTap;
+
+  static const _duration = Duration(milliseconds: 220);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // Nửa đang chọn: nền trắng, chữ mực; nửa còn lại: trong suốt trên kính.
+    final textColor = selected ? AppColors.ink : foreground;
+    final iconColor = selected
+        ? (accent == foreground ? AppColors.ink : accent)
+        : foreground.withValues(alpha: 0.9);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: AnimatedOpacity(
+        duration: _duration,
+        opacity: enabled || busy ? 1 : 0.5,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: enabled
+                ? () {
+                    HapticFeedback.lightImpact();
+                    onTap();
+                  }
+                : null,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: AnimatedContainer(
+              duration: _duration,
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected
+                    ? Colors.white.withValues(alpha: 0.94)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.18),
+                          blurRadius: 10,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : const [],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox.square(
+                    dimension: 16,
+                    child: busy
+                        ? CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: textColor,
+                          )
+                        : Icon(icon, size: 16, color: iconColor),
+                  ),
+                  const SizedBox(width: 6),
+                  AnimatedDefaultTextStyle(
+                    duration: _duration,
+                    style: (theme.textTheme.labelMedium ?? const TextStyle())
+                        .copyWith(
+                          color: textColor,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.1,
+                        ),
+                    child: Text(label),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -11,6 +11,7 @@ import '../domain/biometric_models.dart';
 import 'biometric_access_log_screen.dart';
 import 'biometric_widgets.dart';
 import 'fingerprint_enroll_screen.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 /// Cài đặt → Vân tay & khuôn mặt: đăng ký / quản lý vân tay của cảm biến cửa và khuôn mặt cho Face AI.
 class BiometricSettingsScreen extends ConsumerWidget {
@@ -31,7 +32,7 @@ class BiometricSettingsScreen extends ConsumerWidget {
         onRetry: controller.load,
       );
     } else {
-      body = RefreshIndicator(
+      body = AppPullToRefresh(
         onRefresh: controller.load,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(

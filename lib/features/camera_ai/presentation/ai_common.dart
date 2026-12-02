@@ -11,6 +11,7 @@ import '../../../core/widgets/glass/glass.dart';
 import '../../../core/widgets/state_views.dart';
 import '../data/perception_client.dart';
 import '../domain/perception_models.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 /// Khung trang Camera AI: app bar kính, tải / lỗi, kéo để làm mới và tự làm mới định kỳ.
 class AiPage<T> extends ConsumerStatefulWidget {
@@ -66,7 +67,7 @@ class _AiPageState<T> extends ConsumerState<AiPage<T>> {
         message: e.toString(),
         onRetry: () => ref.invalidate(widget.provider),
       ),
-      data: (data) => RefreshIndicator(
+      data: (data) => AppPullToRefresh(
         onRefresh: () => ref.refresh(widget.provider.future),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
@@ -503,6 +504,85 @@ class AiStatusDot extends StatelessWidget {
     );
   }
 }
+
+/// Nhãn trạng thái nền đặc (chữ trắng đậm + biểu tượng): nổi rõ trên nền kính / card sáng,
+/// không bị lẫn như nhãn nền nhạt. Dùng cho lịch sử xe ra vào garage.
+class AiVerdictBadge extends StatelessWidget {
+  const AiVerdictBadge({
+    required this.label,
+    required this.color,
+    this.icon,
+    super.key,
+  });
+
+  final String label;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: EdgeInsets.fromLTRB(icon == null ? 10 : 7, 4, 10, 4),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.35),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: Colors.white),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Nhãn, màu đậm (đủ tương phản với chữ trắng) và biểu tượng của từng kết quả nhận diện biển số.
+({String label, Color color, IconData icon}) plateVerdictStyle(
+  PlateVerdict verdict,
+) => switch (verdict) {
+  PlateVerdict.opened => (
+    label: 'Đã mở cửa',
+    color: const Color(0xFF1E8E4A),
+    icon: Icons.lock_open_rounded,
+  ),
+  PlateVerdict.allowed => (
+    label: 'Được phép',
+    color: const Color(0xFF2F6FB8),
+    icon: Icons.check_circle_rounded,
+  ),
+  PlateVerdict.spoof => (
+    label: 'Nghi giả mạo',
+    color: const Color(0xFFC62828),
+    icon: Icons.gpp_bad_rounded,
+  ),
+  PlateVerdict.unknown => (
+    label: 'Xe lạ',
+    color: const Color(0xFFC2410C),
+    icon: Icons.report_rounded,
+  ),
+};
 
 const aiRunningColor = AppColors.auroraMint;
 const aiWarnColor = AppColors.auroraWarning;

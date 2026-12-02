@@ -9,6 +9,7 @@ import '../../../core/widgets/glass/glass.dart';
 import '../../devices/data/device_providers.dart';
 import '../data/device_group_providers.dart';
 import '../domain/device_group.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 class DeviceGroupsScreen extends ConsumerStatefulWidget {
   const DeviceGroupsScreen({super.key});
@@ -27,7 +28,7 @@ class _DeviceGroupsScreenState extends ConsumerState<DeviceGroupsScreen> {
     return AmbientBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: RefreshIndicator(
+        body: AppPullToRefresh(
           onRefresh: () =>
               ref.read(deviceGroupsControllerProvider.notifier).loadGroups(),
           child: CustomScrollView(

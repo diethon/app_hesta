@@ -19,6 +19,8 @@ class DevicePreview {
     this.model,
     this.serialNumber,
     required this.status,
+    this.nodeId,
+    this.nodeCode,
   });
 
   final String deviceId;
@@ -28,6 +30,10 @@ class DevicePreview {
   final String? serialNumber;
   final String status;
 
+  /// UUID của EdgeNode admin đã tạo cùng mã QR (dùng làm node_id cho firmware).
+  final String? nodeId;
+  final String? nodeCode;
+
   factory DevicePreview.fromJson(Map<String, dynamic> json) {
     return DevicePreview(
       deviceId: (json['deviceId'] ?? json['id'] ?? '').toString(),
@@ -36,6 +42,8 @@ class DevicePreview {
       model: json['model']?.toString(),
       serialNumber: json['serialNumber']?.toString(),
       status: (json['status'] ?? 'UNCLAIMED').toString(),
+      nodeId: json['nodeId']?.toString(),
+      nodeCode: json['nodeCode']?.toString(),
     );
   }
 }

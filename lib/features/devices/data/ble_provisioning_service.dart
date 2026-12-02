@@ -11,11 +11,26 @@ class BleConstants {
   static const String serviceUuid = '12345678-1234-1234-1234-123456789000';
   // 1 Characteristic UUID duy nhất cho cả Ghi cấu hình (Write) và Nhận phản hồi trạng thái (Notify)
   static const String commCharUuid = '12345678-1234-1234-1234-123456789001';
+
+  /// Tên quảng bá của các dòng thiết bị Hesta/Syna (so khớp không phân biệt hoa thường).
+  static const List<String> nameKeywords = [
+    'syna',
+    'esp32',
+    'smart slug',
+    'hesta',
+  ];
+
+  static bool isProvisionable(String name, List<Guid> serviceUuids) {
+    final lower = name.toLowerCase();
+    if (nameKeywords.any(lower.contains)) return true;
+    final target = serviceUuid.toLowerCase();
+    return serviceUuids.any((g) => g.str128.toLowerCase() == target);
+  }
 }
 
 abstract interface class BleProvisioningService {
   Future<List<BleDiscoveredDevice>> scanForDevices({
-    Duration timeout = const Duration(seconds: 4),
+    Duration timeout = const Duration(seconds: 10),
   });
 
   Future<void> connect(BleDiscoveredDevice device);
@@ -23,6 +38,8 @@ abstract interface class BleProvisioningService {
   Future<void> provisionWifi({
     required String ssid,
     required String password,
+    String? nodeId,
+    String? deviceId,
     void Function()? onWifiConnected,
     void Function()? onMqttConnected,
   });
@@ -39,7 +56,7 @@ class FlutterBleProvisioningService implements BleProvisioningService {
 
   @override
   Future<List<BleDiscoveredDevice>> scanForDevices({
-    Duration timeout = const Duration(seconds: 4),
+    Duration timeout = const Duration(seconds: 10),
   }) async {
     final isSupported = await FlutterBluePlus.isSupported;
     if (!isSupported) {
@@ -70,20 +87,24 @@ class FlutterBleProvisioningService implements BleProvisioningService {
 
     // 2. Bắt đầu quét BLE thực tế
     final List<BleDiscoveredDevice> discovered = [];
-    final targetGuid = Guid(BleConstants.serviceUuid);
     _scanCache.clear();
 
     final scanSubscription = FlutterBluePlus.onScanResults.listen((results) {
       for (final r in results) {
+        debugPrint(
+          '[BLE SCAN] ${r.device.remoteId.str} name="${r.advertisementData.advName}" '
+          'rssi=${r.rssi} services=${r.advertisementData.serviceUuids}',
+        );
         final advName = r.advertisementData.advName;
-        final devName = r.device.advName;
+        final devName = r.device.advName.isNotEmpty
+            ? r.device.advName
+            : r.device.platformName;
         final name = advName.isNotEmpty ? advName : devName;
 
-        final hasService = r.advertisementData.serviceUuids.contains(
-          targetGuid,
+        final isSynaOrEsp = BleConstants.isProvisionable(
+          name,
+          r.advertisementData.serviceUuids,
         );
-        final isSynaOrEsp =
-            name.contains('SYNA') || name.contains('ESP32') || hasService;
 
         if (isSynaOrEsp) {
           _scanCache[r.device.remoteId.str] = r.device;
@@ -107,9 +128,12 @@ class FlutterBleProvisioningService implements BleProvisioningService {
     try {
       // Quét không lọc service UUID trực tiếp trong startScan để tránh việc Android lọc mất
       // do ESP32 để 128-bit UUID trong scan response packet
+      // androidUsesFineLocation: true -> plugin xin quyền Vị trí của app. Manifest không khai
+      // BLUETOOTH_SCAN neverForLocation, nên trên Android 12+ nếu app thiếu quyền Vị trí thì
+      // hệ điều hành lọc bỏ toàn bộ kết quả quét (nRF Connect vẫn thấy vì có quyền riêng).
       await FlutterBluePlus.startScan(
         timeout: timeout,
-        androidUsesFineLocation: false,
+        androidUsesFineLocation: true,
       );
       // Chờ cho đến khi quá trình quét hoàn tất
       await FlutterBluePlus.isScanning.where((val) => !val).first;
@@ -122,13 +146,14 @@ class FlutterBleProvisioningService implements BleProvisioningService {
       final lastResults = await FlutterBluePlus.scanResults.first;
       for (final r in lastResults) {
         final advName = r.advertisementData.advName;
-        final devName = r.device.advName;
+        final devName = r.device.advName.isNotEmpty
+            ? r.device.advName
+            : r.device.platformName;
         final name = advName.isNotEmpty ? advName : devName;
-        final hasService = r.advertisementData.serviceUuids.contains(
-          targetGuid,
+        final isSynaOrEsp = BleConstants.isProvisionable(
+          name,
+          r.advertisementData.serviceUuids,
         );
-        final isSynaOrEsp =
-            name.contains('SYNA') || name.contains('ESP32') || hasService;
 
         if (isSynaOrEsp) {
           _scanCache[r.device.remoteId.str] = r.device;
@@ -216,6 +241,8 @@ class FlutterBleProvisioningService implements BleProvisioningService {
   Future<void> provisionWifi({
     required String ssid,
     required String password,
+    String? nodeId,
+    String? deviceId,
     void Function()? onWifiConnected,
     void Function()? onMqttConnected,
   }) async {
@@ -230,6 +257,10 @@ class FlutterBleProvisioningService implements BleProvisioningService {
       'action': 'set_wifi',
       'ssid': ssid.trim(),
       'password': password,
+      // Định danh lấy từ mã QR (admin tạo): ESP32 lưu vào NVS và dùng cho topic
+      // hesta/nodes/{node_id}/devices/{device_id}/... nên không cần nạp cứng trong firmware.
+      if (nodeId != null && nodeId.isNotEmpty) 'node_id': nodeId,
+      if (deviceId != null && deviceId.isNotEmpty) 'device_id': deviceId,
     });
 
     final completer = Completer<void>();
@@ -341,6 +372,8 @@ class SimBleProvisioningService implements BleProvisioningService {
   Future<void> provisionWifi({
     required String ssid,
     required String password,
+    String? nodeId,
+    String? deviceId,
     void Function()? onWifiConnected,
     void Function()? onMqttConnected,
   }) async {

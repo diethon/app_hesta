@@ -5,6 +5,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass.dart';
+import '../data/garage_alert_settings.dart';
 import '../data/perception_client.dart';
 import '../domain/perception_models.dart';
 import 'ai_common.dart';
@@ -30,6 +31,8 @@ class GarageScreen extends ConsumerWidget {
       ],
       builder: (context, data) => [
         _GarageCameraCard(data: data),
+        const AiSectionHeader(title: 'Thông báo'),
+        const _GarageAlertCard(),
         AiSectionHeader(
           title: 'Xe được vào',
           trailing: Text(
@@ -272,6 +275,99 @@ class _GarageCameraCardState extends ConsumerState<_GarageCameraCard> {
   }
 }
 
+/// Cài đặt thông báo trên thanh thông báo của máy: bật / tắt báo xe lạ và chống spam
+/// (cùng biển số + cùng kết quả chỉ báo 1 lần trong N phút).
+class _GarageAlertCard extends ConsumerWidget {
+  const _GarageAlertCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
+    final settings = ref.watch(garageAlertSettingsProvider);
+    final controller = ref.read(garageAlertSettingsProvider.notifier);
+    return GlassContainer(
+      radius: AppRadius.card,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                settings.unknownPlateAlerts
+                    ? Icons.notifications_active_rounded
+                    : Icons.notifications_off_outlined,
+                color: settings.unknownPlateAlerts
+                    ? aiRunningColor
+                    : theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Thông báo xe lạ', style: theme.textTheme.labelMedium),
+                    Text(
+                      settings.unknownPlateAlerts
+                          ? 'BẬT: biển số chưa đăng ký sẽ báo lên thanh thông báo'
+                          : 'TẮT: không báo xe lạ (xe được phép, nghi giả mạo vẫn báo)',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
+                ),
+              ),
+              GlassToggle(
+                value: settings.unknownPlateAlerts,
+                onChanged: (v) {
+                  controller.setUnknownPlateAlerts(v);
+                  aiToast(
+                    context,
+                    v ? 'Đã bật thông báo xe lạ' : 'Đã tắt thông báo xe lạ',
+                  );
+                },
+              ),
+            ],
+          ),
+          const Divider(height: AppSpacing.lg),
+          Row(
+            children: [
+              const Icon(Icons.timer_outlined),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Chống báo lặp', style: theme.textTheme.labelMedium),
+                    Text(
+                      'Cùng một xe (vd. biển đã đăng ký nhưng nghi giả mạo) chỉ báo '
+                      '1 lần, sau ${settings.repeatMinutes} phút còn nhận diện '
+                      'lại mới báo tiếp',
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              for (final m in garageRepeatMinuteOptions)
+                ChoiceChip(
+                  label: Text('$m phút'),
+                  selected: settings.repeatMinutes == m,
+                  onSelected: (_) => controller.setRepeatMinutes(m),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EventRow extends StatelessWidget {
   const _EventRow({required this.event});
 
@@ -279,38 +375,20 @@ class _EventRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (label, color, icon) = switch (event.verdict) {
-      PlateVerdict.opened => (
-        'Đã mở cửa',
-        aiRunningColor,
-        Icons.lock_open_rounded,
-      ),
-      PlateVerdict.allowed => (
-        'Được phép',
-        AppColors.orbAzure,
-        Icons.check_circle_rounded,
-      ),
-      PlateVerdict.spoof => (
-        'Nghi giả mạo',
-        theme.colorScheme.error,
-        Icons.gpp_bad_rounded,
-      ),
-      PlateVerdict.unknown => (
-        'Xe lạ',
-        AppColors.auroraWarning,
-        Icons.help_outline_rounded,
-      ),
-    };
+    final style = plateVerdictStyle(event.verdict);
     return AiRow(
-      icon: icon,
-      iconColor: color,
+      icon: Icons.directions_car_rounded,
+      iconColor: style.color,
       title: event.display.isEmpty ? '—' : event.display,
       subtitle: [
         clockText(event.time),
         if (event.owner.isNotEmpty) event.owner,
       ].join(' · '),
-      trailing: AiStatusDot(label: label, color: color),
+      trailing: AiVerdictBadge(
+        label: style.label,
+        color: style.color,
+        icon: style.icon,
+      ),
     );
   }
 }

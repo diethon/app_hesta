@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/notification_service.dart';
+import '../../../core/services/notification_throttle.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../authentication/data/auth_providers.dart' show kUseMockData;
 import '../../authentication/presentation/auth_controller.dart';
@@ -11,6 +12,7 @@ import '../domain/app_notification.dart';
 import 'notification_repository.dart';
 
 import '../../home/data/home_providers.dart';
+import '../../../core/refresh/app_data_refresh.dart';
 
 /// Key toàn cục để hiện SnackBar thông báo từ bất kỳ màn hình nào.
 final scaffoldMessengerKeyProvider =
@@ -28,6 +30,7 @@ final notificationsControllerProvider =
         ref.watch(notificationRepositoryProvider),
         notificationService: ref.watch(notificationServiceProvider),
         messengerKey: ref.watch(scaffoldMessengerKeyProvider),
+        throttle: ref.watch(notificationThrottleProvider),
       );
 
       final userId = ref.watch(
@@ -74,15 +77,22 @@ final notificationsControllerProvider =
     });
 
 class NotificationsController
-    extends StateNotifier<AsyncValue<List<AppNotification>>> {
+    extends StateNotifier<AsyncValue<List<AppNotification>>>
+    implements PullRefreshable {
+  @override
+  Future<void> pullRefresh() => load();
+
   NotificationsController(
     this._repository, {
     required NotificationService notificationService,
     required GlobalKey<ScaffoldMessengerState> messengerKey,
+    NotificationThrottle? throttle,
   }) : _notificationService = notificationService,
        _messengerKey = messengerKey,
+       _throttle = throttle ?? NotificationThrottle(),
        super(const AsyncValue.loading());
 
+  final NotificationThrottle _throttle;
   final NotificationRepository _repository;
   final NotificationService _notificationService;
   final GlobalKey<ScaffoldMessengerState> _messengerKey;
@@ -112,10 +122,23 @@ class NotificationsController
     if (json['silent'] == true) {
       return;
     }
+    // Chống spam: cùng tiêu đề + nội dung (vd. cảnh báo khói lặp lại) chỉ bật lên 1 lần / 2 phút;
+    // vẫn có trong danh sách thông báo.
+    if (!_throttle.allow(
+      'backend:${notification.title}|${notification.body}',
+      const Duration(minutes: 2),
+    )) {
+      return;
+    }
     unawaited(
       _notificationService.showLocal(
         title: notification.title,
         body: notification.body,
+        // Khói / gas / nhiệt / xâm nhập: kênh cảnh báo khẩn.
+        urgent:
+            notification.type == 'ANOMALY' ||
+            notification.type == 'SECURITY' ||
+            json['priority']?.toString().toUpperCase() == 'HIGH',
       ),
     );
     _messengerKey.currentState?.showSnackBar(

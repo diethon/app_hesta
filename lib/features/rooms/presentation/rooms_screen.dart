@@ -109,158 +109,18 @@ class RoomsScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) async {
-    final nameController = TextEditingController();
-    String selectedIcon = 'default';
-    const iconOptions = <(String, String, IconData)>[
-      ('default', 'Mặc định', Icons.meeting_room_outlined),
-      ('living', 'Phòng khách', Icons.weekend_outlined),
-      ('bed', 'Phòng ngủ', Icons.bed_outlined),
-      ('kitchen', 'Bếp', Icons.kitchen_outlined),
-      ('bath', 'Phòng tắm', Icons.bathtub_outlined),
-      ('garden', 'Sân vườn', Icons.nature_outlined),
-    ];
-
-    final confirmed = await showModalBottomSheet<bool>(
+    // Sheet tự giữ TextEditingController và chỉ dispose khi đã gỡ khỏi cây widget:
+    // tránh lỗi '_dependents.isEmpty' khi chạm ra ngoài để đóng (TextField vẫn còn
+    // trong animation đóng mà controller đã bị dispose).
+    final result = await showModalBottomSheet<({String name, String icon})>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) {
-          final sheetTheme = Theme.of(sheetCtx);
-          return GlassBottomSheet(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: sheetTheme.colorScheme.primary.withValues(
-                          alpha: 0.14,
-                        ),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: sheetTheme.colorScheme.primary.withValues(
-                            alpha: 0.25,
-                          ),
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.create_new_folder_outlined,
-                        color: sheetTheme.colorScheme.primary,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm + 4),
-                    Expanded(
-                      child: Text(
-                        'Tạo Phòng Mới',
-                        style: sheetTheme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: nameController,
-                  autofocus: true,
-                  maxLength: 100,
-                  decoration: glassInputDecoration(
-                    sheetCtx,
-                    labelText: 'Tên phòng',
-                    hintText: 'VD: Phòng khách, Phòng làm việc...',
-                    prefixIcon: const Icon(
-                      Icons.meeting_room_rounded,
-                      size: 20,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Biểu tượng phòng',
-                  style: sheetTheme.textTheme.labelMedium?.copyWith(
-                    color: sheetTheme.colorScheme.onSurface.withValues(
-                      alpha: 0.72,
-                    ),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: iconOptions.map((opt) {
-                    return GlassFilterChip(
-                      label: opt.$2,
-                      icon: opt.$3,
-                      selected: selectedIcon == opt.$1,
-                      onTap: () {
-                        setSheetState(() => selectedIcon = opt.$1);
-                      },
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          foregroundColor: sheetTheme.colorScheme.onSurface
-                              .withValues(alpha: 0.72),
-                          side: BorderSide(
-                            color: GlassTokens.borderSolid(
-                              sheetTheme.brightness,
-                            ),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
-                          ),
-                        ),
-                        onPressed: () => Navigator.of(sheetCtx).pop(false),
-                        child: const Text('Hủy'),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm + 4),
-                    Expanded(
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
-                          ),
-                        ),
-                        onPressed: () {
-                          if (nameController.text.trim().isEmpty) {
-                            return;
-                          }
-                          Navigator.of(sheetCtx).pop(true);
-                        },
-                        child: const Text(
-                          'Tạo phòng',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+      builder: (_) => const _CreateRoomSheet(),
     );
-
-    final roomName = nameController.text.trim();
-    nameController.dispose();
-    if (confirmed != true || roomName.isEmpty) {
-      return;
-    }
+    if (result == null) return;
+    final roomName = result.name;
+    final selectedIcon = result.icon;
 
     final homeId =
         ref.read(currentHomeIdProvider) ?? (kUseMockData ? 'mock-home-1' : '');
@@ -477,6 +337,155 @@ class _RoomCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Sheet "Tạo Phòng Mới": trả về (tên, biểu tượng) khi bấm Tạo phòng, null khi huỷ / chạm ra ngoài.
+class _CreateRoomSheet extends StatefulWidget {
+  const _CreateRoomSheet();
+
+  @override
+  State<_CreateRoomSheet> createState() => _CreateRoomSheetState();
+}
+
+class _CreateRoomSheetState extends State<_CreateRoomSheet> {
+  static const _iconOptions = <(String, String, IconData)>[
+    ('default', 'Mặc định', Icons.meeting_room_outlined),
+    ('living', 'Phòng khách', Icons.weekend_outlined),
+    ('bed', 'Phòng ngủ', Icons.bed_outlined),
+    ('kitchen', 'Bếp', Icons.kitchen_outlined),
+    ('bath', 'Phòng tắm', Icons.bathtub_outlined),
+    ('garden', 'Sân vườn', Icons.nature_outlined),
+  ];
+
+  final _nameController = TextEditingController();
+  String _selectedIcon = 'default';
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GlassBottomSheet(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Icon(
+                  Icons.create_new_folder_outlined,
+                  color: theme.colorScheme.primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm + 4),
+              Expanded(
+                child: Text(
+                  'Tạo Phòng Mới',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _nameController,
+            autofocus: true,
+            maxLength: 100,
+            decoration: glassInputDecoration(
+              context,
+              labelText: 'Tên phòng',
+              hintText: 'VD: Phòng khách, Phòng làm việc...',
+              prefixIcon: const Icon(Icons.meeting_room_rounded, size: 20),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Biểu tượng phòng',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: _iconOptions.map((opt) {
+              return GlassFilterChip(
+                label: opt.$2,
+                icon: opt.$3,
+                selected: _selectedIcon == opt.$1,
+                onTap: () {
+                  setState(() => _selectedIcon = opt.$1);
+                },
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    foregroundColor: theme.colorScheme.onSurface.withValues(
+                      alpha: 0.72,
+                    ),
+                    side: BorderSide(
+                      color: GlassTokens.borderSolid(theme.brightness),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                    ),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Hủy'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm + 4),
+              Expanded(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                    ),
+                  ),
+                  onPressed: () {
+                    final name = _nameController.text.trim();
+                    if (name.isEmpty) return;
+                    Navigator.of(
+                      context,
+                    ).pop((name: name, icon: _selectedIcon));
+                  },
+                  child: const Text(
+                    'Tạo phòng',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

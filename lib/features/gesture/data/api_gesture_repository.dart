@@ -54,6 +54,30 @@ class ApiGestureRepository implements GestureRepository {
     'Không thể xóa cử chỉ đã gán',
   );
 
+  @override
+  Future<GestureSettings> getSettings(String homeId) => _call(
+    () => _client.get<dynamic>('/api/v1/homes/$homeId/gesture-settings'),
+    GestureDto.settingsFromJson,
+    'Không thể tải cài đặt cử chỉ',
+  );
+
+  @override
+  Future<GestureSettings> saveSettings({
+    required String homeId,
+    int? idleTimeoutSeconds,
+    Set<String>? disabledDeviceIds,
+  }) => _call(
+    () => _client.put<dynamic>(
+      '/api/v1/homes/$homeId/gesture-settings',
+      data: GestureDto.settingsRequest(
+        idleTimeoutSeconds: idleTimeoutSeconds,
+        disabledDeviceIds: disabledDeviceIds,
+      ),
+    ),
+    GestureDto.settingsFromJson,
+    'Không thể lưu cài đặt cử chỉ',
+  );
+
   Future<T> _call<T>(
     Future<Response<dynamic>> Function() request,
     T Function(Map<String, dynamic>) parse,

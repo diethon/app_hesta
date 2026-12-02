@@ -25,23 +25,31 @@ class AuthInterceptor extends Interceptor {
 
   static const _refreshMargin = Duration(seconds: 60);
 
-  @override
-  void onRequest(
-    RequestOptions options,
-    RequestInterceptorHandler handler,
-  ) async {
+  /// Access token hiện tại, làm mới trước nếu sắp hết hạn. Dùng cho kết nối
+  /// không đi qua Dio (VD luồng MJPEG camera AI qua `HttpClient`).
+  Future<String?> validAccessToken() async {
     var accessToken = await _tokenStorage.readAccessToken();
     if (accessToken != null &&
         accessToken.isNotEmpty &&
-        !_isAuthEndpoint(options) &&
         _expiresSoon(accessToken)) {
       try {
         await _refreshTokenOnce();
         accessToken = await _tokenStorage.readAccessToken();
       } catch (_) {
-        // Không làm mới được: cứ gửi, server trả 401 thì onError xử lý.
+        // Không làm mới được: cứ gửi, server trả 401 thì bên gọi xử lý.
       }
     }
+    return accessToken;
+  }
+
+  @override
+  void onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    final accessToken = _isAuthEndpoint(options)
+        ? await _tokenStorage.readAccessToken()
+        : await validAccessToken();
     if (accessToken != null && accessToken.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $accessToken';
     }
