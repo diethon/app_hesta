@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
@@ -56,7 +57,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
               const SizedBox(width: AppSpacing.sm),
               GlassFilterChip(
                 activeColor: StudioColors.of(context).accent,
-                label: 'Đã xử lý ($historyCount)',
+                label: 'Đã xem ($historyCount)',
                 selected: _selectedTab == 'history',
                 onTap: () => setState(() => _selectedTab = 'history'),
               ),
@@ -76,12 +77,15 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
 
             if (filtered.isEmpty) {
               final emptyMsg = _selectedTab == 'history'
-                  ? 'Bạn chưa xử lý gợi ý nào.'
-                  : 'Chưa có gợi ý mới.\nHesta sẽ báo khi thấy một thói quen lặp lại.';
+                  ? 'Chưa có phản hồi nào\nNhững gợi ý bạn đã tạo quy tắc, bỏ qua hoặc để sau sẽ hiện ở đây.'
+                  : 'Chưa có gợi ý nào\nKhi bạn làm một việc vào cùng một giờ nhiều ngày liền, HESTA sẽ gợi ý tự động hóa nó tại đây.';
 
               return Padding(
                 padding: const EdgeInsets.only(top: 36, bottom: 44),
-                child: EmptyView(message: emptyMsg, icon: LucideIcons.sparkles),
+                child: EmptyView(
+                  message: emptyMsg,
+                  icon: LucideIcons500.sparkles,
+                ),
               );
             }
 
@@ -105,7 +109,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
           error: (e, _) => Padding(
             padding: const EdgeInsets.only(top: 20),
             child: ErrorView(
-              message: 'Không tải được gợi ý. Kiểm tra kết nối rồi thử lại.',
+              message: 'Không thể tải dữ liệu đề xuất.',
               onRetry: () =>
                   ref.read(recommendationsListProvider.notifier).refresh(),
             ),
@@ -127,7 +131,7 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
             '${rec.deviceName ?? 'thiết bị'} vào '
             '${time == null || time.isEmpty ? 'giờ này' : displayTime(time)}.',
         confirmLabel: 'Tạo quy tắc',
-        icon: LucideIcons.sparkles,
+        icon: LucideIcons500.sparkles,
       );
       if (!confirmed) return;
     }
@@ -173,11 +177,12 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
               automaticallyImplyLeading: false,
               toolbarHeight: 68,
               flexibleSpace: GlassAppBar(
-                title: 'Gợi ý thông minh',
-                onBack: () => Navigator.of(context).maybePop(),
+                title: 'Gợi ý cho bạn',
+                onBack: () =>
+                    context.canPop() ? context.pop() : context.go('/home'),
                 actions: [
                   GlassIconButton(
-                    icon: LucideIcons.refreshCw,
+                    icon: LucideIcons500.refreshCw,
                     tooltip: 'Làm mới',
                     onTap: () {
                       ref.read(recommendationsListProvider.notifier).refresh();

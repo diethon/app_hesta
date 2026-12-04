@@ -10,7 +10,6 @@ import '../../features/authentication/presentation/login_screen.dart';
 import '../../features/authentication/presentation/register_screen.dart';
 import '../../features/automation/presentation/automation_screen.dart';
 import '../../features/automation/presentation/automation_rules_screen.dart';
-import '../../features/recommendation/presentation/recommendations_screen.dart';
 import '../../features/scene/presentation/scenes_screen.dart';
 import '../../features/camera/presentation/camera_screen.dart';
 import '../../features/camera_ai/presentation/faces_screen.dart';
@@ -21,6 +20,7 @@ import '../../features/devices/presentation/add_device_screen.dart';
 import '../../features/devices/presentation/device_detail_screen.dart';
 import '../../features/devices/presentation/tv_remote_screen.dart';
 import '../../features/groups/presentation/device_groups_screen.dart';
+import '../../features/guardian/presentation/guardian_screen.dart';
 import '../../features/energy/presentation/energy_screen.dart';
 import '../../features/biometrics/presentation/biometric_settings_screen.dart';
 import '../../features/gesture/presentation/gesture_settings_screen.dart';
@@ -92,14 +92,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AutomationRulesScreen(),
       ),
       GoRoute(
+        name: 'guardian',
+        path: '/guardian',
+        builder: (context, state) => const GuardianScreen(),
+      ),
+      GoRoute(
         name: 'device-groups',
         path: '/groups',
         builder: (context, state) => const DeviceGroupsScreen(),
-      ),
-      GoRoute(
-        name: 'recommendations',
-        path: '/recommendations',
-        builder: (context, state) => const RecommendationsScreen(),
       ),
       GoRoute(
         name: 'security-center',
@@ -240,11 +240,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/automation',
                 builder: (context, state) {
                   final tabStr = state.uri.queryParameters['tab'];
-                  int initialTab = 0;
-                  if (tabStr == 'scenes' || tabStr == '1') initialTab = 1;
-                  if (tabStr == 'recommendations' || tabStr == '2') {
-                    initialTab = 2;
-                  }
+                  final initialTab = tabStr == 'scenes' || tabStr == '1'
+                      ? 1
+                      : 0;
                   return AutomationScreen(initialTab: initialTab);
                 },
               ),

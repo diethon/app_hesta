@@ -49,12 +49,13 @@ void main() {
         );
 
         // Verify device name & explanation
-        expect(find.text('Đèn ngủ'), findsOneWidget);
-        expect(find.text('Thói quen tắt đèn lúc 23:00'), findsOneWidget);
-        expect(find.text('Rất phù hợp'), findsOneWidget);
+        expect(find.text('Tắt Đèn ngủ'), findsOneWidget);
+        expect(find.text('Thói quen tắt đèn lúc 23:00.'), findsOneWidget);
+        expect(find.text('Rất chắc chắn'), findsOneWidget);
 
         // Verify trigger time and repeat days
-        expect(find.text('Lúc 23:00 · Thứ 2 – Thứ 6'), findsOneWidget);
+        expect(find.text('23:00'), findsOneWidget);
+        expect(find.text('Ngày thường (T2–T6)'), findsOneWidget);
 
         // Verify action buttons
         expect(find.text('Tạo quy tắc'), findsOneWidget);
@@ -71,7 +72,7 @@ void main() {
         expect(rejected, true);
 
         // Tap dismiss
-        await tester.tap(find.byTooltip('Để sau – ẩn tạm, có thể gợi ý lại'));
+        await tester.tap(find.byTooltip('Để sau'));
         await tester.pump();
         expect(dismissed, true);
       },
@@ -114,8 +115,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Điều hòa phòng khách'), findsOneWidget);
-      expect(find.textContaining('Hằng ngày'), findsOneWidget);
+      expect(find.text('Cài nhiệt độ Điều hòa phòng khách'), findsOneWidget);
       expect(find.text('Đã tạo quy tắc'), findsOneWidget);
       expect(find.text('Tạo quy tắc'), findsNothing);
     });
@@ -133,22 +133,8 @@ void main() {
       await tester.pump();
 
       // Check title and segmented control exist
-      expect(find.text('Tự động hoá'), findsOneWidget);
+      expect(find.text('Tự động hóa'), findsOneWidget);
       expect(find.byType(AutomationScreen), findsOneWidget);
-    });
-
-    testWidgets('recommendations tab has no floating action button', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(home: AutomationScreen(initialTab: 2)),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.byType(FloatingActionButton), findsNothing);
-      expect(find.text('Tìm gợi ý mới'), findsNothing);
     });
   });
 }

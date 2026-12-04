@@ -12,6 +12,7 @@ import '../../../core/services/backend_resolver.dart';
 import '../../../core/widgets/glass/glass.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../authentication/presentation/auth_controller.dart';
+import '../../recommendation/presentation/widgets/top_recommendation_banner.dart';
 import '../../devices/data/device_providers.dart';
 import '../../devices/domain/device.dart';
 import '../../devices/presentation/widgets/device_tile_card.dart';
@@ -20,7 +21,6 @@ import '../../rooms/data/room_providers.dart';
 import '../../scene/data/scene_providers.dart';
 import '../../scene/domain/scene.dart';
 import '../../scene/presentation/scene_icons.dart';
-import '../../recommendation/presentation/widgets/top_recommendation_banner.dart';
 import 'widgets/hero_house_model.dart';
 
 /// Bộ lọc thiết bị trên Home: yêu thích / tất cả / theo phòng.
@@ -116,8 +116,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Có gợi ý thì đứng đầu trang, đẩy phần còn lại xuống;
-                        // không có thì tự ẩn, bố cục giữ nguyên.
+                        // Gợi ý chạy ngầm; banner chỉ hiện khi có gợi ý chờ duyệt.
                         const TopRecommendationBanner(),
                         header,
                         const SizedBox(height: AppSpacing.lg),
@@ -532,13 +531,6 @@ class _QuickAccessGrid extends StatelessWidget {
         label: l10n.automations,
         subtitle: l10n.automationsSubtitle,
         onTap: () => context.push('/automation'),
-      ),
-      GlassIconTile(
-        icon: Icons.psychology_rounded,
-        label: 'Gợi ý AI',
-        subtitle: 'Phân tích thói quen',
-        color: AppColors.orbViolet,
-        onTap: () => context.go('/automation?tab=recommendations'),
       ),
       GlassIconTile(
         icon: Icons.layers_rounded,
@@ -966,6 +958,8 @@ class _QuickScenesState extends ConsumerState<_QuickScenes> {
   String? _executingSceneId;
 
   Future<void> _executeScene(Scene scene) async {
+    // Like the web: one scene at a time from Home.
+    if (_executingSceneId != null) return;
     setState(() => _executingSceneId = scene.id);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;

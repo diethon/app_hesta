@@ -1,12 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
 import '../../../../app/theme/app_spacing.dart';
+import '../../../../core/network/error_mapper.dart';
 import '../../../../core/utils/time_format.dart';
 import '../../../../core/widgets/studio.dart';
 import '../../../automation/data/automation_providers.dart';
 import '../../../automation/presentation/automation_rule_editor_screen.dart';
+import '../../../home/data/home_providers.dart';
 import '../../data/recommendation_providers.dart';
 import '../../domain/recommendation_models.dart';
 
@@ -76,7 +79,7 @@ class _TopRecommendationBannerState
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: const Icon(
-                          LucideIcons.sparkles,
+                          LucideIcons500.sparkles,
                           size: 20,
                           color: Colors.white,
                         ),
@@ -92,14 +95,14 @@ class _TopRecommendationBannerState
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 _Badge(
-                                  icon: LucideIcons.bot,
+                                  icon: LucideIcons500.bot,
                                   label: rec.engineType == 'ML'
                                       ? 'AI SPOTLIGHT'
                                       : 'GỢI Ý THÔNG MINH',
                                   color: c.accent,
                                 ),
                                 _Badge(
-                                  icon: LucideIcons.zap,
+                                  icon: LucideIcons500.zap,
                                   label: '${rec.confidencePercent}% Tin cậy',
                                   color: c.on,
                                 ),
@@ -108,16 +111,18 @@ class _TopRecommendationBannerState
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
-                                        LucideIcons.mapPin,
+                                        LucideIcons500.mapPin,
                                         size: 12,
                                         color: c.muted,
                                       ),
                                       const SizedBox(width: 3),
-                                      Text(
-                                        rec.roomName!,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: c.muted,
+                                      Flexible(
+                                        child: Text(
+                                          rec.roomName!,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: c.muted,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -147,7 +152,7 @@ class _TopRecommendationBannerState
                               runSpacing: 6,
                               children: [
                                 _Chip(
-                                  icon: LucideIcons.clock,
+                                  icon: LucideIcons500.clock,
                                   label: displayTime(
                                     rec.triggerCondition.time ?? '07:00',
                                   ),
@@ -155,7 +160,7 @@ class _TopRecommendationBannerState
                                 ),
                                 if (params != null)
                                   _Chip(
-                                    icon: LucideIcons.slidersHorizontal,
+                                    icon: LucideIcons500.slidersHorizontal,
                                     label: params,
                                     color: c.accent,
                                   ),
@@ -185,14 +190,14 @@ class _TopRecommendationBannerState
                     children: [
                       StudioButton(
                         label: 'Chi tiết',
-                        icon: LucideIcons.chevronRight,
+                        icon: LucideIcons500.chevronRight,
                         kind: StudioButtonKind.ghost,
                         small: true,
                         onPressed: _busy ? null : () => _openDetails(rec),
                       ),
                       StudioButton(
                         label: 'Bỏ qua',
-                        icon: LucideIcons.eyeOff,
+                        icon: LucideIcons500.eyeOff,
                         kind: StudioButtonKind.outline,
                         small: true,
                         onPressed: _busy
@@ -201,7 +206,7 @@ class _TopRecommendationBannerState
                       ),
                       StudioButton(
                         label: 'Từ chối',
-                        icon: LucideIcons.x,
+                        icon: LucideIcons500.x,
                         kind: StudioButtonKind.outline,
                         small: true,
                         onPressed: _busy
@@ -210,7 +215,7 @@ class _TopRecommendationBannerState
                       ),
                       StudioButton(
                         label: 'Áp dụng',
-                        icon: LucideIcons.check,
+                        icon: LucideIcons500.check,
                         small: true,
                         loading: _busy,
                         onPressed: _busy
@@ -235,7 +240,10 @@ class _TopRecommendationBannerState
         builder: (_) => AutomationRuleEditorScreen(recommendation: rec),
       ),
     );
-    if (saved == true) ref.invalidate(automationRulesListProvider);
+    if (saved != true) return;
+    ref
+      ..invalidate(automationRulesListProvider)
+      ..invalidate(topRecommendationProvider);
   }
 
   Future<void> _resolve(Recommendation rec, _Answer answer) async {
@@ -246,33 +254,49 @@ class _TopRecommendationBannerState
         message:
             'HESTA sẽ thiết lập lịch tự động cho ${rec.deviceName ?? 'thiết bị'}.',
         confirmLabel: 'Áp dụng',
-        icon: LucideIcons.sparkles,
+        icon: LucideIcons500.sparkles,
       );
       if (!confirmed || !mounted) return;
     }
+    final homeId = ref.read(currentHomeIdProvider);
+    if (homeId == null) return;
     setState(() => _busy = true);
-    final notifier = ref.read(recommendationsListProvider.notifier);
-    final ok = await switch (answer) {
-      _Answer.approve => notifier.approve(rec.id),
-      _Answer.reject => notifier.reject(rec.id),
-      _Answer.dismiss => notifier.dismiss(rec.id),
-    };
+    final repo = ref.read(recommendationRepositoryProvider);
+    String? error;
+    try {
+      await switch (answer) {
+        _Answer.approve => repo.approve(homeId, rec.id),
+        _Answer.reject => repo.reject(homeId, rec.id),
+        _Answer.dismiss => repo.dismiss(homeId, rec.id),
+      };
+    } catch (e) {
+      // Like the web: the backend's reason when it sent one.
+      error =
+          (e is DioException
+              ? readBackendError(e.response?.data).message
+              : null) ??
+          'Không thể xử lý gợi ý';
+    }
     if (!mounted) return;
+    final ok = error == null;
+    // Approving creates an automation rule on the backend.
+    if (ok && answer == _Answer.approve) {
+      ref.invalidate(automationRulesListProvider);
+    }
     setState(() {
       _busy = false;
       _answered = ok;
     });
     showStudioAlert(
       context,
-      ok
-          ? switch (answer) {
-              _Answer.approve =>
-                'Đã tạo lịch tự động hóa thành công từ gợi ý thông minh!',
-              _Answer.reject =>
-                'Đã ghi nhận phản hồi từ chối để tối ưu hóa mô hình AI.',
-              _Answer.dismiss => 'Đã tạm thời bỏ qua gợi ý.',
-            }
-          : 'Không thể xử lý gợi ý',
+      error ??
+          switch (answer) {
+            _Answer.approve =>
+              'Đã tạo lịch tự động hóa thành công từ gợi ý thông minh!',
+            _Answer.reject =>
+              'Đã ghi nhận phản hồi từ chối để tối ưu hóa mô hình AI.',
+            _Answer.dismiss => 'Đã tạm thời bỏ qua gợi ý.',
+          },
       success: ok,
     );
   }
@@ -314,13 +338,15 @@ class _Badge extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: color),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.3,
-              color: color,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.3,
+                color: color,
+              ),
             ),
           ),
         ],
@@ -351,12 +377,14 @@ class _Chip extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: color),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: c.text,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: c.text,
+              ),
             ),
           ),
         ],

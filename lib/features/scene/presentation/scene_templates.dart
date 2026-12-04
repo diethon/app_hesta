@@ -10,6 +10,7 @@ class SceneTemplate {
     required this.name,
     required this.icon,
     required this.description,
+    required this.summary,
   });
 
   final String key;
@@ -18,6 +19,9 @@ class SceneTemplate {
   /// Khoá icon lưu lên backend, giống web.
   final String icon;
   final String description;
+
+  /// Short line on the template card (the web SceneEditor shows a shorter text than the saved description).
+  final String summary;
 }
 
 const sceneTemplates = <SceneTemplate>[
@@ -26,24 +30,28 @@ const sceneTemplates = <SceneTemplate>[
     name: 'Chào buổi sáng',
     icon: 'sun',
     description: 'Bật đèn, mở cổng đón ngày mới',
+    summary: 'Bật đèn, mở cổng',
   ),
   SceneTemplate(
     key: 'night',
     name: 'Chúc ngủ ngon',
     icon: 'moon',
     description: 'Tắt đèn, khóa cửa và tiết kiệm điện',
+    summary: 'Tắt đèn, khóa cửa',
   ),
   SceneTemplate(
     key: 'away',
     name: 'Rời khỏi nhà',
     icon: 'door',
     description: 'Tắt toàn bộ thiết bị khi ra ngoài',
+    summary: 'Tắt toàn bộ thiết bị',
   ),
   SceneTemplate(
     key: 'home',
     name: 'Về đến nhà',
     icon: 'home',
     description: 'Bật đèn và khởi động điều hòa',
+    summary: 'Bật đèn, bật điều hòa',
   ),
 ];
 

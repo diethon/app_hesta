@@ -308,6 +308,8 @@ class AutomationExecution {
     this.durationMs,
     this.details,
     this.isTest = false,
+    this.triggerSource,
+    this.steps = const [],
   });
 
   final String id;
@@ -319,6 +321,12 @@ class AutomationExecution {
 
   /// A test run (simulated event); the web hides these unless "Hiện lần kiểm tra" is on.
   final bool isTest;
+
+  /// SCHEDULE / SENSOR / EVENT / MANUAL_OVERRIDE, shown in words like the web history.
+  final String? triggerSource;
+
+  /// One entry per action of the run (resultDetail).
+  final List<AutomationStepResult> steps;
 
   /// Backend AutomationExecutionResponse: matchedAt / startedAt / completedAt, test flag,
   /// resultDetail = [{deviceId|sceneId, action, success, status}]. Duration and the summary are derived.
@@ -357,8 +365,39 @@ class AutomationExecution {
           : null,
       details: summary.isEmpty ? null : summary,
       isTest: json['test'] == true,
+      triggerSource: json['triggerSource']?.toString(),
+      steps: [
+        for (final d in steps)
+          AutomationStepResult(
+            deviceId: d['deviceId']?.toString(),
+            sceneId: d['sceneId']?.toString(),
+            action: (d['action'] ?? '').toString(),
+            success: d['success'] == true,
+            seconds: (d['seconds'] as num?)?.toInt(),
+          ),
+      ],
     );
   }
+}
+
+/// One action of a rule run (backend resultDetail item).
+@immutable
+class AutomationStepResult {
+  const AutomationStepResult({
+    required this.action,
+    required this.success,
+    this.deviceId,
+    this.sceneId,
+    this.seconds,
+  });
+
+  final String? deviceId;
+  final String? sceneId;
+  final String action;
+  final bool success;
+
+  /// Length of a DELAY step.
+  final int? seconds;
 }
 
 /// Một giờ chạy của quy tắc SCHEDULE (ScheduleResponse của backend).

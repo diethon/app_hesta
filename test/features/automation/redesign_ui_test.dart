@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:syna/features/automation/data/automation_providers.dart';
 import 'package:syna/features/automation/domain/automation_models.dart';
@@ -48,13 +48,13 @@ void main() {
     test('returns correct atmosphere for sun/morning', () {
       final atm = SceneIcons.getAtmosphere('sun');
       expect(atm.vietnameseLabel, 'Buổi sáng');
-      expect(atm.icon, LucideIcons.sun);
+      expect(atm.icon, LucideIcons500.sun);
     });
 
     test('returns correct atmosphere for movie/tv', () {
       final atm = SceneIcons.getAtmosphere('movie');
       expect(atm.vietnameseLabel, 'Xem phim');
-      expect(atm.icon, LucideIcons.clapperboard);
+      expect(atm.icon, LucideIcons500.clapperboard);
     });
 
     test('returns default atmosphere for unknown icon', () {
@@ -105,13 +105,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Chào buổi sáng'), findsOneWidget);
-      expect(find.text('Rèm phòng khách'), findsOneWidget);
-      expect(find.bySemanticsLabel('Kích hoạt Chào buổi sáng'), findsOneWidget);
-      expect(find.byTooltip('Sửa Chào buổi sáng'), findsOneWidget);
-      expect(find.byTooltip('Xoá Chào buổi sáng'), findsOneWidget);
+      expect(find.textContaining('Rèm phòng khách'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Kích hoạt kịch bản Chào buổi sáng'),
+        findsOneWidget,
+      );
+      // Sửa / xóa nằm trong menu tùy chọn như web.
+      expect(find.byTooltip('Tùy chọn kịch bản'), findsOneWidget);
       // Ô tìm kiếm và bộ lọc luôn hiện khi có kịch bản.
       expect(find.text('Tìm kịch bản'), findsOneWidget);
-      expect(find.text('Tạm dừng (0)'), findsOneWidget);
+      expect(find.text('Tạm dừng'), findsOneWidget);
     });
 
     testWidgets('AutomationRulesScreen renders visual IF/THEN recipe card', (
@@ -217,7 +220,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Trợ lý thói quen'), findsOneWidget);
+      expect(find.text('HESTA đang học thói quen của bạn'), findsOneWidget);
       // Người dùng cuối không thấy số liệu mô hình hay nút học lại.
       expect(find.text('94%'), findsNothing);
       expect(find.text('1500'), findsNothing);
@@ -226,9 +229,9 @@ void main() {
       // Không còn nút tìm gợi ý thủ công.
       expect(find.text('Tìm gợi ý mới'), findsNothing);
       expect(find.text('Gợi ý mới (1)'), findsOneWidget);
-      expect(find.text('Đã xử lý (0)'), findsOneWidget);
-      expect(find.text('Đèn ban công'), findsOneWidget);
-      expect(find.text('Rất phù hợp'), findsOneWidget);
+      expect(find.text('Đã xem (0)'), findsOneWidget);
+      expect(find.text('Bật Đèn ban công'), findsOneWidget);
+      expect(find.text('Rất chắc chắn'), findsOneWidget);
     });
   });
 }
