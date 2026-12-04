@@ -51,6 +51,13 @@ class _MaintenanceAssistantScreenState
   bool _feedbackSent = false;
   int _localId = 0;
 
+  /// Đã chạm giới hạn số phiên đang mở của backend (mặc định 5).
+  bool _limitReached = false;
+
+  // Giữ sẵn để dọn phiên trống trong dispose (khi đó không dùng được ref).
+  MaintenanceAssistantRepository? _repoRef;
+  String? _homeRef;
+
   MaintenanceAssistantRepository get _repo =>
       ref.read(maintenanceAssistantRepositoryProvider);
 
@@ -64,6 +71,16 @@ class _MaintenanceAssistantScreenState
 
   @override
   void dispose() {
+    // Phiên mở ra mà người dùng chưa trả lời gì → đóng luôn để không bị
+    // tích lại đến giới hạn 5 phiên chưa hoàn tất.
+    final conv = _conv;
+    if (conv != null &&
+        conv.isActive &&
+        !conv.messages.any((m) => m.fromUser) &&
+        _repoRef != null &&
+        _homeRef != null) {
+      _repoRef!.abandon(_homeRef!, conv.id).ignore();
+    }
     _input.dispose();
     _phone.dispose();
     _summary.dispose();
@@ -80,28 +97,114 @@ class _MaintenanceAssistantScreenState
       });
       return;
     }
+    _repoRef = _repo;
+    _homeRef = homeId;
     setState(() {
       _loading = true;
       _error = null;
+      _limitReached = false;
     });
     try {
       AssistantConversation? conv;
-      if (!forceNew && widget.deviceId == null) {
-        conv = await _repo.active(homeId);
+      if (!forceNew) {
+        // Tiếp tục phiên đang dở (cùng thiết bị nếu mở từ màn thiết bị)
+        // thay vì luôn tạo phiên mới.
+        final latest = await _repo.active(homeId);
+        if (latest != null &&
+            (widget.deviceId == null || latest.deviceId == widget.deviceId)) {
+          conv = latest;
+        }
       }
       conv ??= await _repo.start(homeId, deviceId: widget.deviceId);
-      if (!mounted) return;
-      setState(() => _conv = conv);
-      _initSummary();
-      _scrollToEnd();
+      _show(conv);
     } catch (e) {
-      if (mounted) {
-        setState(
-          () => _error = _err(e, 'Không khởi tạo được trợ lý chẩn đoán.'),
-        );
-      }
+      if (!mounted) return;
+      final message = _err(e, 'Không khởi tạo được trợ lý chẩn đoán.');
+      setState(() {
+        _error = message;
+        _limitReached = message.contains('chưa hoàn tất');
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _show(AssistantConversation conv) {
+    if (!mounted) return;
+    setState(() {
+      _conv = conv;
+      _error = null;
+      _limitReached = false;
+    });
+    _initSummary();
+    _scrollToEnd();
+  }
+
+  /// Mở lại phiên gần nhất còn dang dở (bỏ qua điều kiện cùng thiết bị).
+  Future<void> _resumeLatest() async {
+    final homeId = _homeId;
+    if (homeId == null) return;
+    setState(() => _loading = true);
+    try {
+      final latest = await _repo.active(homeId);
+      if (latest != null) {
+        _show(latest);
+      } else {
+        await _boot(true);
+      }
+    } catch (e) {
+      if (mounted) _snack(_err(e, 'Không tải được phiên cũ.'), error: true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Đóng toàn bộ phiên đang dở của nhà này rồi bắt đầu phiên mới.
+  Future<void> _closeAllAndStart() async {
+    final homeId = _homeId;
+    if (homeId == null) return;
+    setState(() => _loading = true);
+    var closed = 0;
+    try {
+      for (var i = 0; i < 20; i++) {
+        final latest = await _repo.active(homeId);
+        if (latest == null) break;
+        await _repo.abandon(homeId, latest.id);
+        closed++;
+      }
+    } catch (e) {
+      if (mounted) {
+        _snack(_err(e, 'Không đóng được phiên cũ.'), error: true);
+        setState(() => _loading = false);
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (closed > 0) _snack('Đã đóng $closed phiên cũ');
+    _resetDraft();
+    await _boot(true);
+  }
+
+  void _resetDraft() {
+    _summary.clear();
+    _phone.clear();
+    _summaryInit = false;
+    _feedbackSent = false;
+    _slots = [defaultSlot()];
+  }
+
+  /// Kết thúc phiên hiện tại (không mở phiên mới).
+  Future<void> _endCurrent() async {
+    final conv = _conv;
+    final homeId = _homeId;
+    if (conv == null || homeId == null || !conv.isActive) return;
+    try {
+      await _repo.abandon(homeId, conv.id);
+      if (!mounted) return;
+      setState(() => _conv = conv.copyWith(status: 'ABANDONED'));
+      _snack('Đã kết thúc phiên');
+    } catch (e) {
+      if (mounted) _snack(_err(e, 'Không kết thúc được phiên.'), error: true);
     }
   }
 
@@ -249,11 +352,7 @@ class _MaintenanceAssistantScreenState
         // Bỏ qua — vẫn mở cuộc mới.
       }
     }
-    _summary.clear();
-    _phone.clear();
-    _summaryInit = false;
-    _feedbackSent = false;
-    _slots = [defaultSlot()];
+    _resetDraft();
     await _boot(true);
   }
 
@@ -286,6 +385,14 @@ class _MaintenanceAssistantScreenState
             onBack: () =>
                 context.canPop() ? context.pop() : context.go('/maintenance'),
             actions: [
+              if (conv != null && conv.isActive) ...[
+                GlassIconButton(
+                  icon: Icons.stop_circle_outlined,
+                  tooltip: 'Kết thúc phiên này',
+                  onTap: _loading ? () {} : _endCurrent,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               GlassIconButton(
                 icon: Icons.restart_alt_rounded,
                 tooltip: 'Bắt đầu cuộc mới',
@@ -299,7 +406,16 @@ class _MaintenanceAssistantScreenState
               child: _loading && conv == null
                   ? const Center(child: CircularProgressIndicator())
                   : _error != null && conv == null
-                  ? _ErrorState(message: _error!, onRetry: () => _boot(false))
+                  ? _limitReached
+                        ? _LimitState(
+                            message: _error!,
+                            onResume: _resumeLatest,
+                            onCloseAll: _closeAllAndStart,
+                          )
+                        : _ErrorState(
+                            message: _error!,
+                            onRetry: () => _boot(false),
+                          )
                   : ListView.builder(
                       controller: _scroll,
                       padding: const EdgeInsets.fromLTRB(
@@ -375,6 +491,71 @@ class _ErrorState extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             OutlinedButton(onPressed: onRetry, child: const Text('Thử lại')),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Đã đủ số phiên chưa hoàn tất: cho chọn tiếp tục phiên cũ hoặc dọn sạch.
+class _LimitState extends StatelessWidget {
+  const _LimitState({
+    required this.message,
+    required this.onResume,
+    required this.onCloseAll,
+  });
+
+  final String message;
+  final VoidCallback onResume;
+  final VoidCallback onCloseAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: GlassContainer(
+            radius: AppRadius.card,
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.forum_outlined, size: 40),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Bạn còn nhiều phiên chẩn đoán dang dở',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                AppButton(
+                  label: 'Tiếp tục phiên gần nhất',
+                  icon: Icons.history_rounded,
+                  onPressed: onResume,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                OutlinedButton.icon(
+                  onPressed: onCloseAll,
+                  icon: const Icon(Icons.cleaning_services_outlined),
+                  label: const Text('Đóng các phiên cũ và bắt đầu mới'),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -487,6 +668,7 @@ class _Footer extends StatelessWidget {
     final ended = switch (conv.status) {
       'RESOLVED' => 'Sự cố đã được xử lý. Rất vui vì đã giúp được bạn!',
       'ESCALATED' => 'Đã chuyển yêu cầu cho kỹ thuật viên Hesta.',
+      'ABANDONED' => 'Đã kết thúc phiên này.',
       _ => 'Cuộc trò chuyện đã kết thúc.',
     };
     return Padding(
