@@ -27,13 +27,8 @@ class DeviceTileCard extends ConsumerWidget {
   final Device device;
   final VoidCallback onOpen;
 
-  /// Chiều cao cố định (dùng trong lưới masonry); null → co theo cha.
+  /// Chiều cao cố định (dùng trong lưới thiết bị); null → co theo cha.
   final double? height;
-
-  /// Thẻ "cao" cho thiết bị có model 3D dáng đứng — để lưới so le như bento.
-  static bool prefersTall(Device device) =>
-      DeviceVisuals.model(device) != null &&
-      device.type != DeviceType.thermostat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -563,24 +558,22 @@ class _RoundIconButton extends StatelessWidget {
   }
 }
 
-/// Lưới masonry đơn giản (không cần package): chia thẻ vào N cột theo
-/// thứ tự, mỗi thẻ cao/thấp theo [DeviceTileCard.prefersTall] — tạo bố cục
-/// so le như bento trong ảnh mẫu.
+/// Lưới thẻ thiết bị đều nhau: mọi thẻ cùng chiều cao, xếp theo hàng từ
+/// trái sang phải (trước đây là masonry cao/thấp so le khiến danh sách
+/// trông lệch — VD điều hoà, cảm biến bị thấp hơn hẳn rèm, quạt).
 class DeviceMasonryGrid extends StatelessWidget {
   const DeviceMasonryGrid({
     required this.devices,
     required this.onOpen,
     this.minColumnWidth = 220,
-    this.tallHeight = 300,
-    this.shortHeight = 236,
+    this.tileHeight = 272,
     super.key,
   });
 
   final List<Device> devices;
   final void Function(Device device) onOpen;
   final double minColumnWidth;
-  final double tallHeight;
-  final double shortHeight;
+  final double tileHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -590,41 +583,31 @@ class DeviceMasonryGrid extends StatelessWidget {
         final cols = ((constraints.maxWidth + gap) / (minColumnWidth + gap))
             .floor()
             .clamp(2, 5);
-        final columns = List.generate(cols, (_) => <Widget>[]);
-        final heights = List<double>.filled(cols, 0);
-
-        for (final device in devices) {
-          // Đặt thẻ vào cột đang thấp nhất để các cột cân bằng.
-          var target = 0;
-          for (var i = 1; i < cols; i++) {
-            if (heights[i] < heights[target] - 1) target = i;
-          }
-          final h = DeviceTileCard.prefersTall(device)
-              ? tallHeight
-              : shortHeight;
-          if (columns[target].isNotEmpty) {
-            columns[target].add(const SizedBox(height: gap));
-          }
-          columns[target].add(
-            DeviceTileCard(
-              key: ValueKey(device.id),
-              device: device,
-              height: h,
-              onOpen: () => onOpen(device),
+        final rows = <Widget>[];
+        for (var start = 0; start < devices.length; start += cols) {
+          if (rows.isNotEmpty) rows.add(const SizedBox(height: gap));
+          rows.add(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < cols; i++) ...[
+                  if (i > 0) const SizedBox(width: gap),
+                  Expanded(
+                    child: start + i < devices.length
+                        ? DeviceTileCard(
+                            key: ValueKey(devices[start + i].id),
+                            device: devices[start + i],
+                            height: tileHeight,
+                            onOpen: () => onOpen(devices[start + i]),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
             ),
           );
-          heights[target] += h + gap;
         }
-
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < cols; i++) ...[
-              if (i > 0) const SizedBox(width: gap),
-              Expanded(child: Column(children: columns[i])),
-            ],
-          ],
-        );
+        return Column(children: rows);
       },
     );
   }
