@@ -58,6 +58,8 @@ dependencies:
   camera: ^0.12.0+1
   google_sign_in: ^7.2.0
   lucide_icons_flutter: 4.0.3
+  record: ^6.2.1
+  audioplayers: ^6.7.1
 
 dev_dependencies:
   flutter_test:
@@ -93,6 +95,7 @@ flutter:
   assets:
     - config/
     - assets/branding/
+    - assets/audio/
     - assets/models/
     - assets/models/devices/
     - assets/images/devices/

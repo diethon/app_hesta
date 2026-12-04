@@ -21,6 +21,7 @@ import '../../scene/data/scene_providers.dart';
 import '../../scene/domain/scene.dart';
 import '../../scene/presentation/scene_icons.dart';
 import '../../recommendation/presentation/widgets/top_recommendation_banner.dart';
+import '../../voice/presentation/voice_assistant_sheet.dart';
 import 'widgets/hero_house_model.dart';
 
 /// Bộ lọc thiết bị trên Home: yêu thích / tất cả / theo phòng.
@@ -207,6 +208,9 @@ class _Header extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Trợ lý giọng nói (voice-service), giống nút micro trên web.
+        const VoiceAssistantButton(),
+        const SizedBox(width: AppSpacing.sm),
         GlassIconButton(
           icon: Icons.add_rounded,
           tooltip: 'Thêm thiết bị',
