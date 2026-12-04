@@ -118,6 +118,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // Có gợi ý thì đứng đầu trang, đẩy phần còn lại xuống;
+                        // không có thì tự ẩn, bố cục giữ nguyên.
+                        const TopRecommendationBanner(),
                         header,
                         const SizedBox(height: AppSpacing.lg),
                         chips,
@@ -505,8 +508,6 @@ class _SidePanel extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
         ],
 
-        const TopRecommendationBanner(),
-
         _RemoteShortcut(tv: tv),
         const SizedBox(height: AppSpacing.lg),
         _SectionLabel(label: l10n.quickAccess),
@@ -554,7 +555,7 @@ class _QuickAccessGrid extends StatelessWidget {
         label: 'Gợi ý AI',
         subtitle: 'Phân tích thói quen',
         color: AppColors.orbViolet,
-        onTap: () => context.push('/recommendations'),
+        onTap: () => context.go('/automation?tab=recommendations'),
       ),
       GlassIconTile(
         icon: Icons.layers_rounded,

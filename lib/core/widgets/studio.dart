@@ -105,10 +105,25 @@ ThemeData studioTheme(BuildContext context) {
   final theme = Theme.of(context);
   final dark = theme.brightness == Brightness.dark;
   return theme.copyWith(
-    colorScheme: theme.colorScheme.copyWith(
+    // Sinh lại từ màu nhấn để các tông phụ (container của chip/segmented) cũng xanh.
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: c.accent,
+      brightness: theme.brightness,
       primary: c.accent,
       onSurface: c.text,
+      surface: theme.colorScheme.surface,
+      error: theme.colorScheme.error,
     ),
+    // App theme gắn nút/switch/chip/slider vào màu mực đen; 3 trang này giữ
+    // bảng xanh riêng nên trả các theme đó về mặc định (lấy màu từ primary).
+    filledButtonTheme: const FilledButtonThemeData(),
+    elevatedButtonTheme: const ElevatedButtonThemeData(),
+    outlinedButtonTheme: const OutlinedButtonThemeData(),
+    textButtonTheme: const TextButtonThemeData(),
+    chipTheme: const ChipThemeData(),
+    switchTheme: const SwitchThemeData(),
+    sliderTheme: const SliderThemeData(),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(),
     dividerColor: c.border,
     // App bar trong suốt trên nền sáng: icon thanh trạng thái phải tối.
     appBarTheme: theme.appBarTheme.copyWith(

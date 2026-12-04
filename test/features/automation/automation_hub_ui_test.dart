@@ -58,7 +58,7 @@ void main() {
 
         // Verify action buttons
         expect(find.text('Tạo quy tắc'), findsOneWidget);
-        expect(find.text('Bỏ qua'), findsOneWidget);
+        expect(find.text('Không cần'), findsOneWidget);
 
         // Tap approve
         await tester.tap(find.text('Tạo quy tắc'));
@@ -66,7 +66,7 @@ void main() {
         expect(approved, true);
 
         // Tap reject
-        await tester.tap(find.text('Bỏ qua'));
+        await tester.tap(find.text('Không cần'));
         await tester.pump();
         expect(rejected, true);
 

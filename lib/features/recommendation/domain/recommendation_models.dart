@@ -58,6 +58,7 @@ class Recommendation {
     required this.homeId,
     this.deviceId,
     this.deviceName,
+    this.roomName,
     required this.triggerCondition,
     required this.proposedAction,
     required this.explanation,
@@ -74,6 +75,7 @@ class Recommendation {
   final String homeId;
   final String? deviceId;
   final String? deviceName;
+  final String? roomName;
   final RecommendationTrigger triggerCondition;
   final RecommendationAction proposedAction;
   final String explanation;
@@ -104,6 +106,7 @@ class Recommendation {
       homeId: (json['homeId'] ?? '').toString(),
       deviceId: json['deviceId']?.toString(),
       deviceName: json['deviceName']?.toString(),
+      roomName: json['roomName']?.toString(),
       triggerCondition: triggerRaw is Map
           ? RecommendationTrigger.fromJson(
               Map<String, dynamic>.from(triggerRaw),
@@ -133,6 +136,7 @@ class Recommendation {
       homeId: homeId,
       deviceId: deviceId,
       deviceName: deviceName,
+      roomName: roomName,
       triggerCondition: triggerCondition,
       proposedAction: proposedAction,
       explanation: explanation,
