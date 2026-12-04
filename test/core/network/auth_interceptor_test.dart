@@ -11,15 +11,24 @@ import 'package:syna/features/authentication/domain/auth_session.dart';
 import '../../support/in_memory_token_storage.dart';
 
 class _FakeAuthRepository implements AuthRepository {
-  _FakeAuthRepository(this._tokenStorage, {this.refreshShouldFail = false});
+  _FakeAuthRepository(
+    this._tokenStorage, {
+    this.refreshShouldFail = false,
+    this.refreshError,
+    this.delay = Duration.zero,
+  });
 
   final InMemoryTokenStorage _tokenStorage;
   final bool refreshShouldFail;
+  final Object? refreshError;
+  final Duration delay;
   int refreshCalls = 0;
 
   @override
   Future<AuthSession> refreshToken() async {
     refreshCalls++;
+    await Future<void>.delayed(delay);
+    if (refreshError != null) throw refreshError!;
     if (refreshShouldFail) {
       throw const UnauthorizedException();
     }
@@ -140,5 +149,87 @@ void main() {
     );
     expect(authRepository.refreshCalls, 1);
     expect(await storage.readAccessToken(), isNull);
+  });
+
+  test('refresh bị từ chối → báo hết phiên đúng 1 lần', () async {
+    await startServer();
+    final storage = InMemoryTokenStorage();
+    await storage.saveTokens(
+      accessToken: 'expired-token',
+      refreshToken: 'refresh-1',
+    );
+    var expired = 0;
+    final dio = Dio(BaseOptions(baseUrl: baseUri.toString()))
+      ..interceptors.add(
+        AuthInterceptor(
+          tokenStorage: storage,
+          authRepository: _FakeAuthRepository(storage, refreshShouldFail: true),
+          onSessionExpired: () => expired++,
+        ),
+      );
+
+    await expectLater(
+      dio.get<Map<String, dynamic>>('/api/v1/devices'),
+      throwsA(isA<DioException>()),
+    );
+    expect(expired, 1);
+  });
+
+  test(
+    'lỗi mạng khi refresh → giữ nguyên phiên, không báo hết phiên',
+    () async {
+      await startServer();
+      final storage = InMemoryTokenStorage();
+      await storage.saveTokens(
+        accessToken: 'expired-token',
+        refreshToken: 'refresh-1',
+      );
+      var expired = 0;
+      final dio = Dio(BaseOptions(baseUrl: baseUri.toString()))
+        ..interceptors.add(
+          AuthInterceptor(
+            tokenStorage: storage,
+            authRepository: _FakeAuthRepository(
+              storage,
+              refreshError: const NetworkException(),
+            ),
+            onSessionExpired: () => expired++,
+          ),
+        );
+
+      await expectLater(
+        dio.get<Map<String, dynamic>>('/api/v1/devices'),
+        throwsA(isA<DioException>()),
+      );
+      expect(expired, 0);
+      expect(await storage.readAccessToken(), 'expired-token');
+      expect(await storage.readRefreshToken(), 'refresh-1');
+    },
+  );
+
+  test('nhiều client cùng 401 → chỉ refresh 1 lần cho tất cả', () async {
+    await startServer();
+    final storage = InMemoryTokenStorage();
+    await storage.saveTokens(
+      accessToken: 'expired-token',
+      refreshToken: 'refresh-1',
+    );
+    final authRepository = _FakeAuthRepository(
+      storage,
+      delay: const Duration(milliseconds: 50),
+    );
+    Dio client() => Dio(BaseOptions(baseUrl: baseUri.toString()))
+      ..interceptors.add(
+        AuthInterceptor(tokenStorage: storage, authRepository: authRepository),
+      );
+
+    final results = await Future.wait([
+      client().get<Map<String, dynamic>>('/api/v1/devices'),
+      client().get<Map<String, dynamic>>('/api/v1/rooms'),
+      client().get<Map<String, dynamic>>('/api/v1/scenes'),
+    ]);
+
+    expect(results.map((r) => r.statusCode), everyElement(200));
+    expect(authRepository.refreshCalls, 1);
   });
 }

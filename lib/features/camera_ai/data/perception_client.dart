@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/config/providers.dart';
 import '../../../core/network/auth_interceptor.dart';
+import '../../../core/network/network_client.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../authentication/data/auth_providers.dart';
 import '../domain/perception_models.dart';
@@ -332,6 +333,7 @@ final perceptionClientProvider = Provider<PerceptionClient>(
     auth: AuthInterceptor(
       tokenStorage: ref.watch(tokenStorageProvider),
       authRepository: ref.watch(authRepositoryProvider),
+      onSessionExpired: sessionExpiredHandler(ref),
     ),
   ),
 );

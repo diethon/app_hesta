@@ -162,6 +162,10 @@ class VoiceAssistantController extends StateNotifier<VoiceAssistantState> {
           _requestId != captureReqId) {
         return;
       }
+      if (capture.reason == CaptureEndReason.noAudio) {
+        _showLocalError(kVoiceNoAudioMessage);
+        return;
+      }
       final wav = capture.wavBytes;
       if (wav == null || capture.reason == CaptureEndReason.noSpeech) {
         _showLocalError(kVoiceNoSpeechMessage);

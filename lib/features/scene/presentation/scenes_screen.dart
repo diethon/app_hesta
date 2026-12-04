@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/widgets/glass/ambient_background.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/utils/search_text.dart';
@@ -64,10 +65,12 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
   }
 
   Future<void> _openDetail(Scene scene) async {
-    await Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push(MaterialPageRoute(builder: (_) => SceneDetailScreen(scene: scene)));
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            AmbientBackground(child: SceneDetailScreen(scene: scene)),
+      ),
+    );
     if (mounted) unawaited(ref.read(scenesListProvider.notifier).refresh());
   }
 
@@ -99,14 +102,20 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
     }
   }
 
-  Future<void> _openHistory(Scene scene) => Navigator.of(
-    context,
-    rootNavigator: true,
-  ).push(MaterialPageRoute(builder: (_) => SceneHistoryScreen(scene: scene)));
+  Future<void> _openHistory(Scene scene) =>
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              AmbientBackground(child: SceneHistoryScreen(scene: scene)),
+        ),
+      );
 
   Future<void> _editScene(Scene scene) async {
     await Navigator.of(context, rootNavigator: true).push<bool>(
-      MaterialPageRoute(builder: (_) => SceneEditorScreen(scene: scene)),
+      MaterialPageRoute(
+        builder: (_) =>
+            AmbientBackground(child: SceneEditorScreen(scene: scene)),
+      ),
     );
     if (mounted) unawaited(ref.read(scenesListProvider.notifier).refresh());
   }
@@ -135,10 +144,11 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
   }
 
   Future<void> _openEditor() async {
-    await Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const SceneEditorScreen()));
+    await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => const AmbientBackground(child: SceneEditorScreen()),
+      ),
+    );
     if (mounted) unawaited(ref.read(scenesListProvider.notifier).refresh());
   }
 

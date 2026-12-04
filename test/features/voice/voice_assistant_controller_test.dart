@@ -188,6 +188,18 @@ void main() {
     expect(controller.state.result!.message, kVoiceNoSpeechMessage);
   });
 
+  test('micro không trả âm thanh → hướng dẫn bật mic máy ảo', () async {
+    final listening = controller.startListening();
+    await Future<void>.delayed(Duration.zero);
+    recorder.last!.completer.complete(
+      const CaptureResult(reason: CaptureEndReason.noAudio),
+    );
+    await listening;
+    expect(api.audioCalls, isEmpty);
+    expect(controller.state.phase, VoicePhase.error);
+    expect(controller.state.result!.message, kVoiceNoAudioMessage);
+  });
+
   test('micro bị từ chối → thông báo cấp quyền', () async {
     recorder.deny = true;
     await controller.startListening();

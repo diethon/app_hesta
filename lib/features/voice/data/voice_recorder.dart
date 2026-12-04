@@ -60,6 +60,7 @@ class MicVoiceRecorder implements VoiceRecorder {
           config: config,
           onSpeechDetected: onSpeechDetected,
         ),
+        config,
       );
     } catch (_) {
       unawaited(recorder.dispose());
@@ -69,16 +70,45 @@ class MicVoiceRecorder implements VoiceRecorder {
 }
 
 class _MicCaptureHandle implements VoiceCaptureHandle {
-  _MicCaptureHandle(this._recorder, Stream<Uint8List> stream, this._vad) {
+  _MicCaptureHandle(
+    this._recorder,
+    Stream<Uint8List> stream,
+    this._vad,
+    VadConfig config,
+  ) {
     _subscription = stream.listen(
       (bytes) {
+        if (bytes.isNotEmpty) _receivedAudio = true;
         final end = _vad.addPcmBytes(bytes);
         if (end != null) _finish(end);
       },
       onError: (Object _) => _finish(CaptureEndReason.manual),
       onDone: () => _finish(CaptureEndReason.manual),
     );
+    // VAD đếm thời gian theo số mẫu nhận được. Nếu micro không đẩy mẫu nào
+    // (hoặc đẩy chậm) thì vẫn phải tự dừng theo đồng hồ thật, không treo
+    // ở trạng thái "Đang nghe".
+    _noSpeechTimer = Timer(
+      Duration(milliseconds: config.noSpeechTimeoutMs + 500),
+      () {
+        if (!_receivedAudio) {
+          _finish(CaptureEndReason.noAudio);
+        } else if (!_vad.hasSpeech) {
+          _finish(CaptureEndReason.noSpeech);
+        }
+      },
+    );
+    _hardStopTimer = Timer(
+      Duration(
+        milliseconds: config.noSpeechTimeoutMs + config.maxDurationMs + 1000,
+      ),
+      () => _finish(CaptureEndReason.manual),
+    );
   }
+
+  bool _receivedAudio = false;
+  late final Timer _noSpeechTimer;
+  late final Timer _hardStopTimer;
 
   final AudioRecorder _recorder;
   final VoiceActivityDetector _vad;
@@ -96,7 +126,13 @@ class _MicCaptureHandle implements VoiceCaptureHandle {
 
   void _finish(CaptureEndReason reason) {
     if (_completer.isCompleted) return;
-    _completer.complete(_vad.finish(reason));
+    _noSpeechTimer.cancel();
+    _hardStopTimer.cancel();
+    _completer.complete(
+      reason == CaptureEndReason.noAudio
+          ? const CaptureResult(reason: CaptureEndReason.noAudio)
+          : _vad.finish(reason),
+    );
     unawaited(_release());
   }
 

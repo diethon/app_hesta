@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/widgets/glass/ambient_background.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/utils/search_text.dart';
@@ -75,7 +76,9 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                 child: StudioCard(
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => const RecommendationsScreen(),
+                      builder: (_) => const AmbientBackground(
+                        child: RecommendationsScreen(),
+                      ),
                     ),
                   ),
                   radius: AppRadius.card,
@@ -118,7 +121,10 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
               Expanded(
                 child: StudioCard(
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const ScenesScreen()),
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const AmbientBackground(child: ScenesScreen()),
+                    ),
                   ),
                   radius: AppRadius.card,
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -568,8 +574,9 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
   }) async {
     await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            AutomationRuleEditorScreen(rule: rule, openHistory: history),
+        builder: (_) => AmbientBackground(
+          child: AutomationRuleEditorScreen(rule: rule, openHistory: history),
+        ),
       ),
     );
     if (mounted) {
@@ -579,7 +586,10 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
 
   Future<void> _openDetail(BuildContext context, AutomationRule rule) async {
     await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(builder: (_) => AutomationRuleDetailScreen(rule: rule)),
+      MaterialPageRoute(
+        builder: (_) =>
+            AmbientBackground(child: AutomationRuleDetailScreen(rule: rule)),
+      ),
     );
     if (mounted) {
       unawaited(ref.read(automationRulesListProvider.notifier).refresh());

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/widgets/glass/ambient_background.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/studio.dart';
@@ -53,10 +54,9 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
     Widget editor,
     Future<void> Function() refresh,
   ) async {
-    await Navigator.of(
-      context,
-      rootNavigator: true,
-    ).push<bool>(MaterialPageRoute(builder: (_) => editor));
+    await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(builder: (_) => AmbientBackground(child: editor)),
+    );
     if (mounted) unawaited(refresh());
   }
 

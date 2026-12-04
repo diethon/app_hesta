@@ -16,6 +16,9 @@ const kDefaultVoiceQuickCommands = [
 
 const kVoiceNoSpeechMessage =
     'Không nhận ra giọng nói. Vui lòng bấm mic và thử lại.';
+const kVoiceNoAudioMessage =
+    'Không nhận được âm thanh từ micro. Trên máy ảo Android: Extended controls '
+    '(⋯) → Microphone → bật "Virtual microphone uses host audio input".';
 const kVoiceMicDeniedMessage =
     'Micro bị chặn. Vui lòng cấp quyền micro cho Hesta trong Cài đặt của máy.';
 

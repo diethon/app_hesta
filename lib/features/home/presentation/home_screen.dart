@@ -23,6 +23,7 @@ import '../../scene/presentation/scene_icons.dart';
 import '../../recommendation/presentation/widgets/top_recommendation_banner.dart';
 import '../../voice/presentation/voice_assistant_sheet.dart';
 import 'widgets/hero_house_model.dart';
+import 'widgets/home_energy_card.dart';
 
 /// Bộ lọc thiết bị trên Home: yêu thích / tất cả / theo phòng.
 const _filterFavorites = '__favorites';
@@ -125,7 +126,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(child: deviceSection),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    deviceSection,
+                                    const SizedBox(height: AppSpacing.lg),
+                                    const HomeEnergyCard(),
+                                  ],
+                                ),
+                              ),
                               const SizedBox(width: AppSpacing.lg),
                               SizedBox(width: 360, child: sidePanel),
                             ],
@@ -141,6 +152,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             const SizedBox(height: AppSpacing.lg),
                           ],
                           deviceSection,
+                          const SizedBox(height: AppSpacing.lg),
+                          const HomeEnergyCard(),
                           const SizedBox(height: AppSpacing.lg),
                           sidePanel,
                         ],

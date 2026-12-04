@@ -57,6 +57,8 @@ Future<void> showVoiceAssistantSheet(
     useRootNavigator: true,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    // Tablet: giữ sheet gọn ở giữa thay vì kéo dài hết bề ngang.
+    constraints: const BoxConstraints(maxWidth: 560),
     builder: (_) => const VoiceAssistantSheet(),
   );
   autoStart.cancel();

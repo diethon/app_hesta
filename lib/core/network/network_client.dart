@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logger/logger.dart';
@@ -5,9 +7,14 @@ import 'package:logger/logger.dart';
 import '../../app/config/providers.dart';
 import '../../features/authentication/data/auth_providers.dart';
 import '../../features/authentication/domain/auth_repository.dart';
+import '../../features/authentication/presentation/auth_controller.dart';
 import '../storage/token_storage.dart';
 import '../utils/app_logger.dart';
 import 'auth_interceptor.dart';
+
+/// Hết phiên (refresh token bị từ chối) → đưa người dùng về màn đăng nhập.
+void Function() sessionExpiredHandler(Ref ref) =>
+    () => unawaited(ref.read(authControllerProvider.notifier).expireSession());
 
 final cloudApiClientProvider = Provider<NetworkClient>((ref) {
   final environment = ref.watch(appEnvironmentProvider);
@@ -17,6 +24,7 @@ final cloudApiClientProvider = Provider<NetworkClient>((ref) {
     tokenStorage: ref.watch(tokenStorageProvider),
     authRepository: ref.watch(authRepositoryProvider),
     logger: ref.watch(appLoggerProvider),
+    onSessionExpired: sessionExpiredHandler(ref),
   );
 });
 
@@ -30,6 +38,7 @@ final edgeApiClientProvider = Provider<NetworkClient>((ref) {
     tokenStorage: ref.watch(tokenStorageProvider),
     authRepository: ref.watch(authRepositoryProvider),
     logger: ref.watch(appLoggerProvider),
+    onSessionExpired: sessionExpiredHandler(ref),
   );
 });
 
@@ -40,6 +49,7 @@ class NetworkClient {
     required TokenStore tokenStorage,
     required AuthRepository authRepository,
     required Logger logger,
+    void Function()? onSessionExpired,
   }) : dio = Dio(
          BaseOptions(
            baseUrl: baseUrl,
@@ -53,6 +63,7 @@ class NetworkClient {
       AuthInterceptor(
         tokenStorage: tokenStorage,
         authRepository: authRepository,
+        onSessionExpired: onSessionExpired,
       ),
     );
     if (enableLogs) {

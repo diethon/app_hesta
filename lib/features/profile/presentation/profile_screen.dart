@@ -73,6 +73,28 @@ class ProfileScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.lg),
 
                 _SettingsGroup(
+                  title: 'Ngôi nhà',
+                  items: [
+                    _SettingsItem(
+                      icon: Icons.groups_2_outlined,
+                      label: 'Thành viên & phân quyền',
+                      onTap: () => context.push('/members'),
+                    ),
+                    _SettingsItem(
+                      icon: Icons.auto_mode_rounded,
+                      label: 'Tự động hoá',
+                      onTap: () => context.go('/automation'),
+                    ),
+                    _SettingsItem(
+                      icon: Icons.workspaces_outline,
+                      label: 'Nhóm thiết bị',
+                      onTap: () => context.push('/groups'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+
+                _SettingsGroup(
                   title: l10n.groupSecurity,
                   items: [
                     _SettingsItem(

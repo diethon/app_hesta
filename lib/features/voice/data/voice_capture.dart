@@ -13,7 +13,15 @@ const kVoiceSampleRate = 16000;
 const _frameSamples = 1365;
 const _frameMs = _frameSamples * 1000 / kVoiceSampleRate;
 
-enum CaptureEndReason { speech, manual, noSpeech, cancelled }
+enum CaptureEndReason {
+  speech,
+  manual,
+  noSpeech,
+
+  /// Micro không trả về mẫu âm thanh nào (VD máy ảo chưa bật mic của máy tính).
+  noAudio,
+  cancelled,
+}
 
 class VadConfig {
   const VadConfig({

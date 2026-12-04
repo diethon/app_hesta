@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/content_width.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass.dart';
@@ -164,139 +165,150 @@ class _CreateMaintenanceScreenState
       backgroundColor: Colors.transparent,
       body: Column(
         children: [
-          GlassAppBar(title: 'Báo hỏng thiết bị', onBack: () => context.pop()),
+          GlassAppBar(
+            title: 'Báo hỏng thiết bị',
+            onBack: () =>
+                context.canPop() ? context.pop() : context.go('/profile'),
+          ),
           Expanded(
-            child: homeId == null
-                ? const Center(child: Text('Bạn chưa có nhà nào.'))
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.screen,
-                      AppSpacing.lg,
-                      AppSpacing.screen,
-                      AppSpacing.navClearance,
-                    ),
-                    children: [
-                      section(
-                        'Thiết bị cần kiểm tra (${_selected.length}/$_maxDevices)',
-                        devices.when(
-                          loading: () =>
-                              const Center(child: CircularProgressIndicator()),
-                          error: (error, _) => Text(error.toString()),
-                          data: (list) => list.isEmpty
-                              ? const Text('Nhà chưa có thiết bị nào.')
-                              : Column(
-                                  children: [
-                                    for (final device in list) ...[
-                                      CheckboxListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        value: _selected.containsKey(device.id),
-                                        onChanged: (_) => _toggle(device.id),
-                                        title: Text(device.name),
-                                        subtitle: device.subtitle == null
-                                            ? null
-                                            : Text(device.subtitle!),
-                                      ),
-                                      if (_selected[device.id] case final note?)
-                                        TextField(
-                                          controller: note,
-                                          maxLength: 1000,
-                                          decoration: const InputDecoration(
-                                            labelText:
-                                                'Mô tả lỗi (không bắt buộc)',
+            child: ContentWidth(
+              child: homeId == null
+                  ? const Center(child: Text('Bạn chưa có nhà nào.'))
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screen,
+                        AppSpacing.lg,
+                        AppSpacing.screen,
+                        AppSpacing.navClearance,
+                      ),
+                      children: [
+                        section(
+                          'Thiết bị cần kiểm tra (${_selected.length}/$_maxDevices)',
+                          devices.when(
+                            loading: () => const Center(
+                              child: CircularProgressIndicator(),
+                            ),
+                            error: (error, _) => Text(error.toString()),
+                            data: (list) => list.isEmpty
+                                ? const Text('Nhà chưa có thiết bị nào.')
+                                : Column(
+                                    children: [
+                                      for (final device in list) ...[
+                                        CheckboxListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          value: _selected.containsKey(
+                                            device.id,
                                           ),
+                                          onChanged: (_) => _toggle(device.id),
+                                          title: Text(device.name),
+                                          subtitle: device.subtitle == null
+                                              ? null
+                                              : Text(device.subtitle!),
                                         ),
+                                        if (_selected[device.id]
+                                            case final note?)
+                                          TextField(
+                                            controller: note,
+                                            maxLength: 1000,
+                                            decoration: const InputDecoration(
+                                              labelText:
+                                                  'Mô tả lỗi (không bắt buộc)',
+                                            ),
+                                          ),
+                                      ],
                                     ],
-                                  ],
-                                ),
-                        ),
-                      ),
-                      section(
-                        'Thông tin yêu cầu',
-                        Column(
-                          children: [
-                            TextField(
-                              controller: _title,
-                              maxLength: 150,
-                              onChanged: (_) => setState(() {}),
-                              decoration: InputDecoration(
-                                labelText: 'Tiêu đề',
-                                hintText: autoTitle,
-                              ),
-                            ),
-                            TextField(
-                              controller: _description,
-                              maxLength: 2000,
-                              maxLines: 3,
-                              decoration: const InputDecoration(
-                                labelText: 'Mô tả thêm',
-                              ),
-                            ),
-                            TextField(
-                              controller: _phone,
-                              maxLength: 20,
-                              keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                labelText: 'Số điện thoại liên hệ',
-                              ),
-                            ),
-                            DropdownButtonFormField<String>(
-                              initialValue: _priority,
-                              decoration: const InputDecoration(
-                                labelText: 'Mức ưu tiên',
-                              ),
-                              items: [
-                                for (final entry
-                                    in maintenancePriorityLabels.entries)
-                                  DropdownMenuItem(
-                                    value: entry.key,
-                                    child: Text(entry.value),
                                   ),
-                              ],
-                              onChanged: (value) =>
-                                  setState(() => _priority = value ?? 'NORMAL'),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                      section(
-                        'Khung giờ bạn rảnh',
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '07:00-21:00, cách hiện tại ít nhất 2 giờ, trong 14 ngày tới.',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                            SlotListEditor(
-                              slots: _slots,
-                              onChanged: (slots) =>
-                                  setState(() => _slots = slots),
-                            ),
-                          ],
-                        ),
-                      ),
-                      FilledButton.icon(
-                        onPressed: _submitting
-                            ? null
-                            : () => _submit(
-                                homeId,
-                                _title.text.trim().isEmpty
-                                    ? autoTitle
-                                    : _title.text.trim(),
-                              ),
-                        icon: _submitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                        section(
+                          'Thông tin yêu cầu',
+                          Column(
+                            children: [
+                              TextField(
+                                controller: _title,
+                                maxLength: 150,
+                                onChanged: (_) => setState(() {}),
+                                decoration: InputDecoration(
+                                  labelText: 'Tiêu đề',
+                                  hintText: autoTitle,
                                 ),
-                              )
-                            : const Icon(Icons.send_rounded),
-                        label: const Text('Gửi yêu cầu'),
-                      ),
-                    ],
-                  ),
+                              ),
+                              TextField(
+                                controller: _description,
+                                maxLength: 2000,
+                                maxLines: 3,
+                                decoration: const InputDecoration(
+                                  labelText: 'Mô tả thêm',
+                                ),
+                              ),
+                              TextField(
+                                controller: _phone,
+                                maxLength: 20,
+                                keyboardType: TextInputType.phone,
+                                decoration: const InputDecoration(
+                                  labelText: 'Số điện thoại liên hệ',
+                                ),
+                              ),
+                              DropdownButtonFormField<String>(
+                                initialValue: _priority,
+                                decoration: const InputDecoration(
+                                  labelText: 'Mức ưu tiên',
+                                ),
+                                items: [
+                                  for (final entry
+                                      in maintenancePriorityLabels.entries)
+                                    DropdownMenuItem(
+                                      value: entry.key,
+                                      child: Text(entry.value),
+                                    ),
+                                ],
+                                onChanged: (value) => setState(
+                                  () => _priority = value ?? 'NORMAL',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        section(
+                          'Khung giờ bạn rảnh',
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '07:00-21:00, cách hiện tại ít nhất 2 giờ, trong 14 ngày tới.',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              SlotListEditor(
+                                slots: _slots,
+                                onChanged: (slots) =>
+                                    setState(() => _slots = slots),
+                              ),
+                            ],
+                          ),
+                        ),
+                        FilledButton.icon(
+                          onPressed: _submitting
+                              ? null
+                              : () => _submit(
+                                  homeId,
+                                  _title.text.trim().isEmpty
+                                      ? autoTitle
+                                      : _title.text.trim(),
+                                ),
+                          icon: _submitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.send_rounded),
+                          label: const Text('Gửi yêu cầu'),
+                        ),
+                      ],
+                    ),
+            ),
           ),
         ],
       ),

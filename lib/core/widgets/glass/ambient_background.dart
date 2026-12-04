@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_colors.dart';
@@ -8,8 +6,8 @@ import '../../../app/theme/glass_tokens.dart';
 /// Nền toàn màn hình đặt sau lớp kính — đây là thứ làm kính "có gì để mà
 /// mờ".
 ///
-/// Light: ảnh phòng khách hiện đại làm mờ + lớp sương sáng + mạng lưới
-/// kết nối IoT mảnh ([backgroundImage]) — thẻ kính trượt qua thấy rõ độ mờ.
+/// Light: gradient xám ngọc trai lạnh + quầng pastel (xanh trời, oải hương,
+/// bạc hà) — trung tính, hợp accent đen của thẻ kính.
 /// Dark: gradient tối + các orb radial gradient.
 ///
 /// Tất cả đều tĩnh để không phá `pumpAndSettle` trong test.
@@ -17,12 +15,6 @@ class AmbientBackground extends StatelessWidget {
   const AmbientBackground({required this.child, super.key});
 
   final Widget child;
-
-  static const backgroundImage =
-      'assets/images/backgrounds/background_smarthome.jpg';
-
-  /// Độ mờ ảnh nền. Lớp sương phủ lên trên lấy từ [GlassTokens.haze].
-  static const blurSigma = 14.0;
 
   @override
   Widget build(BuildContext context) {
@@ -32,37 +24,46 @@ class AmbientBackground extends StatelessWidget {
         : GlassTokens.orbAlphaLight;
 
     if (!isDark) {
+      // Nền sáng trung tính (xám ngọc trai lạnh) + vài quầng pastel rất nhẹ
+      // để lớp kính vẫn có thứ để làm mờ — thay ảnh phòng khách ám vàng.
       return Stack(
         fit: StackFit.expand,
         children: [
-          const ColoredBox(color: AppColors.auroraCanvasTopLight),
-          // Ảnh nền làm mờ (vẽ 1 lần nhờ RepaintBoundary) + lớp sương sáng để
-          // chữ / thẻ kính phía trên luôn dễ đọc.
-          RepaintBoundary(
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(
-                sigmaX: blurSigma,
-                sigmaY: blurSigma,
-                tileMode: TileMode.clamp,
-              ),
-              child: Image.asset(
-                backgroundImage,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppColors.canvasLightTop,
+                  AppColors.canvasLightMid,
+                  AppColors.canvasLightBottom,
+                ],
               ),
             ),
           ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: GlassTokens.haze(Colors.white, isDark: false),
-            ),
+          const _Orb(
+            alignment: Alignment(-1.15, -1.0),
+            diameterFactor: 1.1,
+            color: AppColors.orbLightSky,
+            alpha: 0.55,
+          ),
+          const _Orb(
+            alignment: Alignment(1.25, -0.35),
+            diameterFactor: 0.9,
+            color: AppColors.orbLightLavender,
+            alpha: 0.45,
+          ),
+          const _Orb(
+            alignment: Alignment(-0.4, 1.25),
+            diameterFactor: 1.0,
+            color: AppColors.orbLightMint,
+            alpha: 0.40,
           ),
           child,
         ],
       );
     }
-
     return Stack(
       fit: StackFit.expand,
       children: [

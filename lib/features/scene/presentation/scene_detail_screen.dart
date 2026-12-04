@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/widgets/glass/ambient_background.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
@@ -103,9 +104,12 @@ class _SceneDetailScreenState extends ConsumerState<SceneDetailScreen> {
     }
   }
 
-  void _openHistory() => Navigator.of(
-    context,
-  ).push(MaterialPageRoute(builder: (_) => SceneHistoryScreen(scene: _scene)));
+  void _openHistory() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) =>
+          AmbientBackground(child: SceneHistoryScreen(scene: _scene)),
+    ),
+  );
 
   Future<void> _duplicate() async {
     final copy = await ref
@@ -123,7 +127,10 @@ class _SceneDetailScreenState extends ConsumerState<SceneDetailScreen> {
 
   Future<void> _edit() async {
     final updated = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => SceneEditorScreen(scene: _scene)),
+      MaterialPageRoute(
+        builder: (_) =>
+            AmbientBackground(child: SceneEditorScreen(scene: _scene)),
+      ),
     );
     if (updated == true && mounted) {
       await ref.read(scenesListProvider.notifier).refresh();

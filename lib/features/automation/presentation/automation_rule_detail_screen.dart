@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/widgets/glass/ambient_background.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/glass/glass_toggle.dart';
@@ -102,8 +103,9 @@ class _AutomationRuleDetailScreenState
   Future<void> _openEditor({bool history = false}) async {
     final updated = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            AutomationRuleEditorScreen(rule: _rule, openHistory: history),
+        builder: (_) => AmbientBackground(
+          child: AutomationRuleEditorScreen(rule: _rule, openHistory: history),
+        ),
       ),
     );
     if (updated == true && mounted) {
