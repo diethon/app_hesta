@@ -11,6 +11,7 @@ class GlassToggle extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.size = 1.0,
+    this.activeColor,
     super.key,
   });
 
@@ -20,10 +21,13 @@ class GlassToggle extends StatelessWidget {
   /// Hệ số phóng to/thu nhỏ (1.0 = 48×28).
   final double size;
 
+  /// Màu khi bật; mặc định [AppColors.primary]. Trang có bảng màu riêng truyền vào.
+  final Color? activeColor;
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final onColor = AppColors.primary;
+    final onColor = activeColor ?? AppColors.primary;
     final offColor = isDark
         ? Colors.white.withValues(alpha: 0.18)
         : AppColors.ink.withValues(alpha: 0.12);

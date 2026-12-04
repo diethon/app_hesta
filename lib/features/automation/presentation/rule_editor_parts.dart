@@ -1728,6 +1728,7 @@ class ScheduleSection extends StatelessWidget {
                     ),
                   ),
                   GlassToggle(
+                    activeColor: StudioColors.of(context).on,
                     value: s.active,
                     onChanged: (v) {
                       final next = [...schedules];

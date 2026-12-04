@@ -165,7 +165,7 @@ class RecommendationItemCard extends StatelessWidget {
                         onReject();
                       },
                       icon: LucideIcons.x,
-                      label: 'Bỏ qua',
+                      label: 'Không cần',
                       kind: StudioButtonKind.outline,
                       expand: true,
                     ),
