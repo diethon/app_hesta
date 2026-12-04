@@ -9,6 +9,7 @@ import '../../../app/theme/glass_tokens.dart';
 import '../../../core/widgets/glass/glass.dart';
 import '../data/maintenance_repository.dart';
 import 'maintenance_status.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 class MaintenanceListScreen extends ConsumerWidget {
   const MaintenanceListScreen({super.key});
@@ -33,7 +34,7 @@ class MaintenanceListScreen extends ConsumerWidget {
             child: tickets.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Center(child: Text(error.toString())),
-              data: (items) => RefreshIndicator(
+              data: (items) => AppPullToRefresh(
                 onRefresh: () => ref.refresh(maintenanceTicketsProvider.future),
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),

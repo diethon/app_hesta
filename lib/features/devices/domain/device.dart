@@ -11,6 +11,10 @@ enum DeviceType {
   sensor,
   waterPump,
   tv,
+
+  /// Máy tính / laptop có cài HestaSmartHomePcService: báo bật / tắt và nhận
+  /// lệnh tắt máy từ xa (không bật được từ xa).
+  computer,
 }
 
 enum DeviceStatus { online, offline }
@@ -83,6 +87,10 @@ class Device {
 
   // Thuộc tính Cổng / Cửa cuốn (Gate / Rolling Door)
   final String? gateState;
+
+  /// Máy tính đang tắt thì không nhận được lệnh (agent chạy trên chính máy đó)
+  /// → chỉ cho tắt từ xa, không cho bật.
+  bool get canPowerOnRemotely => type != DeviceType.computer;
 
   bool get isGate {
     final raw = (rawType ?? '').toUpperCase();

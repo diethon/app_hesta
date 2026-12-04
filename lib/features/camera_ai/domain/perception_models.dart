@@ -548,7 +548,8 @@ class PerceptionNotification {
 
   final String id;
 
-  /// SCREEN_TIME (con xem TV / chơi máy tính quá giờ) | UNKNOWN_PERSON.
+  /// SCREEN_TIME (con xem TV / chơi máy tính quá giờ) | UNKNOWN_PERSON |
+  /// FACE_SPOOF (khuôn mặt giả mạo: ảnh in / màn hình trước camera).
   final String kind;
   final String title;
   final String message;

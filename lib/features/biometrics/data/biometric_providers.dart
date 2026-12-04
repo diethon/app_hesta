@@ -10,6 +10,7 @@ import '../domain/biometric_models.dart';
 import '../domain/biometric_repository.dart';
 import 'api_biometric_repository.dart';
 import 'mock_biometric_repository.dart';
+import '../../../core/refresh/app_data_refresh.dart';
 
 final biometricRepositoryProvider = Provider<BiometricRepository>((ref) {
   if (kUseMockData) {
@@ -49,7 +50,11 @@ class BiometricState {
 }
 
 /// Màn "Vân tay & khuôn mặt": tải tổng quan, tự làm mới khi AI đang học khuôn mặt.
-class BiometricController extends StateNotifier<BiometricState> {
+class BiometricController extends StateNotifier<BiometricState>
+    implements PullRefreshable {
+  @override
+  Future<void> pullRefresh() => load(silent: true);
+
   BiometricController(this._repository, this.homeId)
     : super(const BiometricState()) {
     load();

@@ -3,8 +3,10 @@ import 'package:syna/l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/widgets/app_pull_to_refresh.dart';
 import '../features/camera_ai/data/perception_alerts.dart';
 import '../features/notifications/data/notification_providers.dart';
+import '../features/security/data/safety_alert_watcher.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
@@ -20,6 +22,8 @@ class SynaApp extends ConsumerWidget {
     // Camera AI: con xem TV / chơi máy tính quá giờ, người lạ trước cửa chính
     // -> thông báo trên thanh thông báo của tablet.
     ref.watch(perceptionAlertWatcherProvider);
+    // Cảm biến khói / lửa báo động -> thông báo khẩn trên thanh thông báo.
+    ref.watch(safetyAlertWatcherProvider);
 
     return MaterialApp.router(
       title: 'Hesta',
@@ -30,6 +34,10 @@ class SynaApp extends ConsumerWidget {
       // Giao diện "Soft Studio" được thiết kế cho nền sáng.
       themeMode: ThemeMode.light,
       routerConfig: router,
+      // Danh sách dọc luôn kéo được + kéo xuống ở đầu trang để tải lại (mọi màn hình).
+      scrollBehavior: const AppScrollBehavior(),
+      builder: (context, child) =>
+          AppPullToRefresh.global(child: child ?? const SizedBox.shrink()),
       locale: const Locale('vi'),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [

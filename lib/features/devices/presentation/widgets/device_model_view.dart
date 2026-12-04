@@ -295,7 +295,7 @@ class _DeviceModelViewState extends State<DeviceModelView> {
   Widget build(BuildContext context) {
     final icon = _Fallback(
       image: widget.fallbackImage,
-      icon: widget.fallbackIcon ?? DeviceVisuals.icon(widget.device.type),
+      icon: widget.fallbackIcon ?? DeviceVisuals.iconFor(widget.device),
     );
 
     if (!DeviceModelView.isSupported) return icon;
@@ -520,6 +520,51 @@ const _bridgeJs = r'''
     var clip = on ? onClip : offClip;
     if (init) await seek(clip, 1); else if (changed) await once(clip);
   }
+  // Chờ clip phát 1 lần chạy xong (sự kiện 'finished'), có hạn chờ phòng khi
+  // không có sự kiện.
+  function finished() {
+    var ms = (mv.duration || 1.1) * 1000 + 400;
+    return new Promise(function (r) {
+      var done = false;
+      function f() {
+        if (done) return; done = true;
+        mv.removeEventListener('finished', f); r();
+      }
+      mv.addEventListener('finished', f);
+      setTimeout(f, ms);
+    });
+  }
+
+  // ── Máy tính: Power_On → PC_Run (lặp) / Power_Off ─────────────────
+  var PC = ['Computer_Screen_Emissive', 'Computer_Fan_Emissive',
+    'Computer_Case_Emissive', 'Computer_Keyboard_Emissive',
+    'Computer_Monitor_LED_Emissive'];
+  var PC_LED = 'Computer_Power_LED_Emissive';
+  var pcSeq = 0;
+  function pcLights(k) { PC.forEach(function (n) { emis(n, k); }); }
+  async function computer(init, changed, on) {
+    var seq = ++pcSeq;
+    // Mở màn / thẻ lưới / không đổi trạng thái: hiện ngay trạng thái cuối.
+    if (still || init || !changed) {
+      emis(PC_LED, on ? 1 : 0); pcLights(on ? 1 : 0);
+      if (on) await loop('PC_Run', 1); else await seek('Power_Off', 1);
+      return;
+    }
+    if (on) {
+      emis(PC_LED, 1);            // đèn nguồn sáng trước
+      await once('Power_On');     // nút nguồn lún, màn hình bung ra, quạt quay
+      await wait(250); if (seq !== pcSeq) return;
+      pcLights(1);                // LED RGB, bàn phím, màn hình sáng lên
+      await finished(); if (seq !== pcSeq) return;
+      await loop('PC_Run', 1);    // quạt quay đều
+    } else {
+      await once('Power_Off');    // màn hình thu lại, quạt chậm dần
+      await wait(200); if (seq !== pcSeq) return;
+      emis('Computer_Screen_Emissive', 0);
+      await finished(); if (seq !== pcSeq) return;
+      pcLights(0); emis(PC_LED, 0);
+    }
+  }
 
   async function apply(s) {
     if (!loaded) { pending = s; return; }
@@ -569,6 +614,14 @@ const _bridgeJs = r'''
         emis('TV_Standby_LED_Emissive', on ? 0 : 1);
         emis('TV_Screen_Emissive', on ? 1 : 0);
         await toggleClip(init, changed, 'TV_PowerOn', 'TV_PowerOff', on);
+        break;
+      case 'computer':
+        await computer(init, changed, on);
+        break;
+      case 'plug':
+        ['Plug_Icon_Emissive', 'Plug_Ring_Emissive', 'Plug_LED_Emissive']
+          .forEach(function (n) { emis(n, on ? 1 : 0); });
+        await toggleClip(init, changed, 'Power_On', 'Power_Off', on);
         break;
       case 'shutter':
         var g = s.gate, pg = prev.gate;

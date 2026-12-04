@@ -5,6 +5,45 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/glass_tokens.dart';
 
+/// Ghi đè độ kính cho một nhánh cây widget (mặc định mọi card đã dùng
+/// [GlassTokens.fill] + [GlassTokens.blurCardFactor]).
+///
+/// Chỉ ảnh hưởng [GlassContainer] KHÔNG truyền `fill` riêng; `blur` của
+/// từng thẻ được nhân với [blurFactor] thay cho factor mặc định.
+class GlassScope extends InheritedWidget {
+  const GlassScope({
+    required super.child,
+    this.fillLight,
+    this.fillLightActive,
+    this.fillDark,
+    this.fillDarkActive,
+    this.blurFactor = GlassTokens.blurCardFactor,
+    super.key,
+  });
+
+  final Color? fillLight;
+  final Color? fillLightActive;
+  final Color? fillDark;
+  final Color? fillDarkActive;
+  final double blurFactor;
+
+  static GlassScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassScope>();
+
+  Color? fill(Brightness brightness, {required bool active}) =>
+      brightness == Brightness.dark
+      ? (active ? fillDarkActive : fillDark)
+      : (active ? fillLightActive : fillLight);
+
+  @override
+  bool updateShouldNotify(GlassScope oldWidget) =>
+      fillLight != oldWidget.fillLight ||
+      fillLightActive != oldWidget.fillLightActive ||
+      fillDark != oldWidget.fillDark ||
+      fillDarkActive != oldWidget.fillDarkActive ||
+      blurFactor != oldWidget.blurFactor;
+}
+
 /// Thẻ kính nền tảng của design system — điểm DUY NHẤT trong app
 /// được phép gọi [BackdropFilter].
 ///
@@ -53,7 +92,16 @@ class GlassContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final effectiveFill = fill ?? GlassTokens.fill(brightness, active: active);
+    final scope = GlassScope.maybeOf(context);
+    final effectiveFill =
+        fill ??
+        scope?.fill(brightness, active: active) ??
+        GlassTokens.fill(brightness, active: active);
+    // Card dùng fill mặc định → blur nhẹ để nền xuyên qua; thẻ có fill
+    // riêng (app bar, nav, sheet, pill…) giữ nguyên blur được truyền.
+    final effectiveBlur = fill != null
+        ? blur
+        : blur * (scope?.blurFactor ?? GlassTokens.blurCardFactor);
     final gradient = borderGradient ?? GlassTokens.borderGradient(brightness);
 
     final borderRadius = shape == BoxShape.circle
@@ -68,7 +116,7 @@ class GlassContainer extends StatelessWidget {
             ),
       clipBehavior: clipBehavior,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+        filter: ImageFilter.blur(sigmaX: effectiveBlur, sigmaY: effectiveBlur),
         child: CustomPaint(
           foregroundPainter: _GlassBorderPainter(
             gradient: gradient,

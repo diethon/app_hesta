@@ -4,3 +4,6 @@
 -keep class io.flutter.view.** { *; }
 -keep class io.flutter.embedding.** { *; }
 -keep class io.flutter.plugins.** { *; }
+
+# Flutter engine references Play Core (deferred components) which this app does not use.
+-dontwarn com.google.android.play.core.**

@@ -201,7 +201,7 @@ class _HeaderAction extends ConsumerWidget {
           color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
         ),
         child: Icon(
-          DeviceVisuals.icon(device.type),
+          DeviceVisuals.iconFor(device),
           size: 19,
           color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
         ),
@@ -210,7 +210,7 @@ class _HeaderAction extends ConsumerWidget {
 
     return PowerCircleButton(
       isOn: device.isOn,
-      enabled: !offline,
+      enabled: !offline && (device.isOn || device.canPowerOnRemotely),
       size: 40,
       onTap: () => ref
           .read(devicesControllerProvider.notifier)
@@ -302,7 +302,8 @@ class _ModelArea extends StatelessWidget {
         device.isOn &&
         (device.type == DeviceType.light ||
             device.type == DeviceType.ledRgb ||
-            device.type == DeviceType.tv);
+            device.type == DeviceType.tv ||
+            device.type == DeviceType.computer);
     final glowColor = device.type == DeviceType.ledRgb
         ? (device.rgbColor ?? accent)
         : accent;
@@ -337,11 +338,11 @@ class _ModelArea extends StatelessWidget {
                   device: device,
                   spec: spec,
                   interactive: false,
-                  fallbackIcon: DeviceVisuals.icon(device.type),
+                  fallbackIcon: DeviceVisuals.iconFor(device),
                 )
               : Center(
                   child: Icon(
-                    DeviceVisuals.icon(device.type),
+                    DeviceVisuals.iconFor(device),
                     size: 54,
                     color: device.isOn
                         ? AppColors.ink70

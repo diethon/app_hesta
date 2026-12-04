@@ -61,7 +61,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: Icons.back_hand_outlined,
                         title: l10n.gestureControlTitle,
                         subtitle: l10n.gestureControlSubtitle,
+                        // "Cử chỉ mặc định" nằm trong màn này (mục "Có sẵn").
                         onTap: () => context.push('/profile/settings/gestures'),
+                      ),
+                      Divider(
+                        height: 0,
+                        indent: 56,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.08,
+                        ),
+                      ),
+                      _SettingsTile(
+                        icon: Icons.directions_car_filled_outlined,
+                        title: 'Biển số xe',
+                        subtitle: 'Thêm / xoá xe được tự mở cửa garage',
+                        onTap: () => context.push('/profile/settings/plates'),
                       ),
                       Divider(
                         height: 0,

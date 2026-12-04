@@ -216,8 +216,9 @@ class _DeviceDetailScaffold extends ConsumerWidget {
 }
 
 /// Nền full-bleed theo từng loại thiết bị: ảnh được làm mờ + lớp sương
-/// để thẻ kính và chữ phía trên vẫn dễ đọc. Ảnh nguồn khá nhỏ (ngang,
-/// ≤ 736px) nên blur cũng che bớt vỡ hạt khi phóng to theo màn dọc.
+/// nhẹ để thẻ kính và chữ phía trên vẫn dễ đọc. Blur giữ nhẹ
+/// ([GlassTokens.photoBackdropBlur]) để ảnh còn rõ, nhưng vẫn đủ che vỡ
+/// hạt vì ảnh nguồn khá nhỏ (≤ 736px) khi phóng to theo màn dọc.
 class _DeviceBackdrop extends StatelessWidget {
   const _DeviceBackdrop({required this.image});
 
@@ -239,7 +240,10 @@ class _DeviceBackdrop extends StatelessWidget {
           ),
           ClipRect(
             child: ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              imageFilter: ImageFilter.blur(
+                sigmaX: GlassTokens.photoBackdropBlur,
+                sigmaY: GlassTokens.photoBackdropBlur,
+              ),
               child: Image.asset(
                 image,
                 fit: BoxFit.cover,
@@ -250,16 +254,7 @@ class _DeviceBackdrop extends StatelessWidget {
           ),
           DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0, 0.45, 1],
-                colors: [
-                  base.withValues(alpha: isDark ? 0.35 : 0.15),
-                  base.withValues(alpha: isDark ? 0.5 : 0.3),
-                  base.withValues(alpha: isDark ? 0.7 : 0.55),
-                ],
-              ),
+              gradient: GlassTokens.haze(base, isDark: isDark),
             ),
           ),
         ],
@@ -1082,15 +1077,158 @@ class _MainControls extends ConsumerWidget {
         accent: accent,
       ),
       DeviceType.fan => _FanControls(device: device, accent: accent),
-      DeviceType.speaker => _SpeakerControls(device: device, accent: accent),
-      DeviceType.waterPump => _WaterPumpControls(
+      DeviceType.speaker when DeviceVisuals.isPlug(device) => _SwitchControls(
         device: device,
         accent: accent,
+        icon: Icons.power_rounded,
+        onLabel: 'Ổ cắm đang cấp điện',
+        offLabel: 'Ổ cắm đang ngắt điện',
+      ),
+      DeviceType.speaker => _SpeakerControls(device: device, accent: accent),
+      DeviceType.waterPump => _SwitchControls(
+        device: device,
+        accent: accent,
+        icon: Icons.water_drop_rounded,
+        onLabel: 'Máy bơm đang hoạt động',
+        offLabel: 'Máy bơm đang tắt',
       ),
       DeviceType.sensor ||
       DeviceType.camera => _SensorControls(device: device, accent: accent),
       DeviceType.tv => TvRemotePanel(device: device),
+      DeviceType.computer => _ComputerControls(device: device, accent: accent),
     };
+  }
+}
+
+/// Máy tính có HestaSmartHomePcService: chỉ tắt được từ xa. Máy nhận lệnh sẽ
+/// đếm ngược 60 giây (hiện thông báo để con lưu bài) rồi mới tắt.
+class _ComputerControls extends ConsumerWidget {
+  const _ComputerControls({required this.device, required this.accent});
+
+  final Device device;
+  final Color accent;
+
+  Future<void> _confirmShutdown(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tắt máy tính?'),
+        content: Text(
+          '${device.name} sẽ hiện thông báo và tự tắt sau 60 giây để con kịp '
+          'lưu bài. Máy đã tắt thì không bật lại từ xa được.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Tắt máy'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    unawaited(HapticFeedback.mediumImpact());
+    await ref
+        .read(devicesControllerProvider.notifier)
+        .updateDevice(device.id, const DeviceCommand(isOn: false));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final offline = device.status == DeviceStatus.offline;
+    final running = device.isOn && !offline;
+
+    return GlassContainer(
+      radius: AppRadius.hero,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      device.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      running ? 'Đang được sử dụng' : 'Máy tính đang tắt',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: running
+                            ? AppColors.auroraMint
+                            : AppColors.ink.withValues(alpha: 0.6),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.computer_rounded,
+                size: 32,
+                color: running ? accent : AppColors.ink.withValues(alpha: 0.3),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.ink.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  running ? Icons.timer_outlined : Icons.power_off_rounded,
+                  color: AppColors.ink.withValues(alpha: 0.5),
+                  size: 20,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    running
+                        ? 'Bấm "Tắt máy": máy đếm ngược 60 giây để con lưu bài rồi tự tắt.'
+                        : 'Máy tắt thì không nhận được lệnh, nên không bật từ xa được. '
+                              'Bạn sẽ nhận thông báo khi con bật máy.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.ink.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (running) ...[
+            const SizedBox(height: AppSpacing.md),
+            FilledButton.icon(
+              onPressed: () => _confirmShutdown(context, ref),
+              icon: const Icon(Icons.power_settings_new_rounded),
+              label: const Text('Tắt máy'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.ink,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -1696,11 +1834,22 @@ class _SpeakerControls extends ConsumerWidget {
   }
 }
 
-class _WaterPumpControls extends ConsumerWidget {
-  const _WaterPumpControls({required this.device, required this.accent});
+/// Khối bật/tắt đơn giản (máy bơm, ổ cắm): tên + trạng thái + nút nguồn
+/// và dòng mô tả kèm công tắc.
+class _SwitchControls extends ConsumerWidget {
+  const _SwitchControls({
+    required this.device,
+    required this.accent,
+    required this.icon,
+    required this.onLabel,
+    required this.offLabel,
+  });
 
   final Device device;
   final Color accent;
+  final IconData icon;
+  final String onLabel;
+  final String offLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1759,7 +1908,7 @@ class _WaterPumpControls extends ConsumerWidget {
             child: Row(
               children: [
                 Icon(
-                  Icons.water_drop_rounded,
+                  icon,
                   color: device.isOn
                       ? accent
                       : AppColors.ink.withValues(alpha: 0.4),
@@ -1768,9 +1917,7 @@ class _WaterPumpControls extends ConsumerWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    device.isOn
-                        ? (device.subtitle ?? 'Máy bơm đang hoạt động')
-                        : 'Máy bơm đang tắt',
+                    device.isOn ? (device.subtitle ?? onLabel) : offLabel,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: AppColors.ink.withValues(alpha: 0.8),
                     ),
@@ -1820,11 +1967,7 @@ class _SensorControls extends StatelessWidget {
               color: accent.withValues(alpha: 0.15),
               boxShadow: GlassTokens.glow(accent, intensity: 0.4),
             ),
-            child: Icon(
-              DeviceVisuals.icon(device.type),
-              color: accent,
-              size: 26,
-            ),
+            child: Icon(DeviceVisuals.iconFor(device), color: accent, size: 26),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(

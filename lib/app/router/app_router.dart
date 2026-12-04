@@ -24,6 +24,7 @@ import '../../features/groups/presentation/device_groups_screen.dart';
 import '../../features/energy/presentation/energy_screen.dart';
 import '../../features/biometrics/presentation/biometric_settings_screen.dart';
 import '../../features/gesture/presentation/gesture_settings_screen.dart';
+import '../../features/gesture/presentation/gesture_shortcut_screens.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/maintenance/presentation/create_maintenance_screen.dart';
 import '../../features/maintenance/presentation/maintenance_detail_screen.dart';
@@ -279,10 +280,21 @@ final routerProvider = Provider<GoRouter>((ref) {
                             const GestureSettingsScreen(),
                       ),
                       GoRoute(
+                        name: 'gesture-defaults',
+                        path: 'gesture-defaults',
+                        builder: (context, state) =>
+                            const GestureDefaultsScreen(),
+                      ),
+                      GoRoute(
                         name: 'biometric-settings',
                         path: 'biometrics',
                         builder: (context, state) =>
                             const BiometricSettingsScreen(),
+                      ),
+                      GoRoute(
+                        name: 'plate-settings',
+                        path: 'plates',
+                        builder: (context, state) => const GarageScreen(),
                       ),
                     ],
                   ),

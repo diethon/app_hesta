@@ -45,28 +45,28 @@ final cameraEventsProvider = FutureProvider.autoDispose<List<_CameraEvent>>((
         highlighted: true,
         cameraKey: 'tv_room',
       ),
-    for (final e in results[1] as List<PlateEvent>)
-      _CameraEvent(
-        title: switch (e.verdict) {
-          PlateVerdict.opened => 'Xe ${e.display} vào — đã mở cửa',
-          PlateVerdict.allowed => 'Xe ${e.display} được phép',
-          PlateVerdict.spoof => 'Nghi giả mạo biển ${e.display}',
-          PlateVerdict.unknown => 'Xe lạ ${e.display}',
-        },
-        location: 'Camera Garage${e.owner.isNotEmpty ? ' · ${e.owner}' : ''}',
-        time: e.time,
-        icon: Icons.directions_car_rounded,
-        color: e.verdict == PlateVerdict.opened
-            ? AppColors.auroraMint
-            : (e.verdict == PlateVerdict.allowed
-                  ? AppColors.orbAzure
-                  : AppColors.auroraWarning),
-        highlighted: e.verdict == PlateVerdict.spoof,
-        cameraKey: 'garage',
-      ),
+    for (final e in results[1] as List<PlateEvent>) _garageEvent(e),
   ]..sort((a, b) => (b.time ?? DateTime(0)).compareTo(a.time ?? DateTime(0)));
   return events.take(8).toList();
 });
+
+_CameraEvent _garageEvent(PlateEvent e) {
+  final style = plateVerdictStyle(e.verdict);
+  return _CameraEvent(
+    title: e.display.isEmpty ? 'Xe không rõ biển' : 'Xe ${e.display}',
+    location: 'Camera Garage${e.owner.isNotEmpty ? ' · ${e.owner}' : ''}',
+    time: e.time,
+    icon: Icons.directions_car_rounded,
+    color: style.color,
+    highlighted: e.verdict == PlateVerdict.spoof,
+    cameraKey: 'garage',
+    badge: style,
+  );
+}
+
+/// Khoá "camera" Phát hiện té ngã (YOLOv8-Pose trên Edge AI), nằm cùng dãy với các camera AI.
+const kFallCameraKey = 'fall_detection';
+const _fallCameraName = 'Phát hiện té ngã';
 
 /// Trang Camera: hình camera chạy ngay trong app (luồng MJPEG từ perception service). Bấm một camera bên
 /// dưới để xem và chạy AI tương ứng (cử chỉ, biển số, giờ học, khuôn mặt, giám sát con).
@@ -130,6 +130,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   Future<void> _snapshot(AiCamera? cam) async {
     final key = ref.read(selectedCameraKeyProvider);
     unawaited(HapticFeedback.mediumImpact());
+    if (key == kFallCameraKey) {
+      aiToast(
+        context,
+        'Camera té ngã chưa hỗ trợ chụp ảnh — dùng Toàn màn hình',
+      );
+      return;
+    }
     try {
       final bytes = await ref.read(perceptionClientProvider).snapshot(key);
       if (!mounted) return;
@@ -179,7 +186,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
               aiToast(
                 context,
                 'Không bật được ${cam.name}'
-                '${status.lastExitCode != null ? ' (mã ${status.lastExitCode})' : ''} — xem Nhật ký',
+                '${status.lastExitCode != null ? ' (mã ${status.lastExitCode})' : ''}',
               );
             }
             break;
@@ -194,21 +201,26 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     ref.invalidate(aiCamerasProvider);
   }
 
-  /// Tablet: khung camera đúng tỉ lệ ảnh (không viền đen) + cột camera AI bên phải cao bằng khung.
-  /// Điện thoại: khung camera trên, dãy camera AI cuộn ngang bên dưới.
+  /// Tablet: khung camera chính (đúng tỉ lệ ảnh, không viền đen) + cột ô camera bên phải cao bằng khung.
+  /// Điện thoại: khung camera trên, dãy ô camera cuộn ngang bên dưới.
+  /// Mỗi ô có khung hình xem trước như camera đang quay; bấm để đổi camera / chạy AI.
   Widget _feedAndCameras({
     required AsyncValue<AiCameraList> camerasAsync,
     required List<AiCamera> cameras,
     required AiCamera? selected,
     required String selectedKey,
     required String streamUrl,
+    required AiStatus? fallStatus,
   }) {
+    final isFall = selectedKey == kFallCameraKey;
     final feed = _MainFeedPlayer(
-      name: selected?.name ?? 'Camera',
+      name: isFall ? _fallCameraName : (selected?.name ?? 'Camera'),
       streamUrl: streamUrl,
-      aiRunning: selected?.running ?? false,
-      loading: _isLoading(selected),
-      purpose: selected?.purpose,
+      aiRunning: isFall
+          ? (fallStatus?.isOnline ?? false)
+          : (selected?.running ?? false),
+      loading: !isFall && _isLoading(selected),
+      purpose: isFall ? 'YOLOv8-Pose' : selected?.purpose,
       pulseAnimation: _pulseCtrl,
       onFrameSize: (size) {
         final aspect = size.width / size.height;
@@ -226,27 +238,33 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       onTap: () => _runAi(cam, cameras),
     );
 
-    Widget status(Widget whenReady) {
-      if (camerasAsync.hasError && cameras.isEmpty) {
-        return _ServerOffline(
-          message: camerasAsync.error.toString(),
-          onRetry: () => ref.invalidate(aiCamerasProvider),
-        );
-      }
-      if (cameras.isEmpty) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      return whenReady;
-    }
+    // Ô Phát hiện té ngã: luôn có (Edge AI chạy riêng, không phụ thuộc máy chủ camera AI).
+    Widget fallTile({required bool compact}) => _AiCameraTile.fall(
+      online: fallStatus?.isOnline ?? false,
+      fallen: fallStatus?.state == 'FALLEN',
+      selected: isFall,
+      compact: compact,
+      onTap: () {
+        unawaited(HapticFeedback.selectionClick());
+        ref.read(selectedCameraKeyProvider.notifier).state = kFallCameraKey;
+      },
+    );
+
+    final serverDown = camerasAsync.hasError && cameras.isEmpty;
+    final offline = _ServerOffline(
+      message: camerasAsync.error.toString(),
+      onRetry: () => ref.invalidate(aiCamerasProvider),
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= 720) {
-          const side = 250.0;
-          final maxHeight = MediaQuery.sizeOf(context).height * 0.64;
+        final maxWidth = constraints.maxWidth;
+        if (maxWidth >= 720) {
+          // Khung chính ~70% bề ngang; cột bên phải tối thiểu 300 cho ô có khung hình.
+          const minSide = 300.0;
           final feedWidth = math.min(
-            maxHeight * _aspect,
-            constraints.maxWidth - side - AppSpacing.md,
+            maxWidth * 0.70,
+            maxWidth - minSide - AppSpacing.md,
           );
           final feedHeight = feedWidth / _aspect;
           return AnimatedSize(
@@ -261,15 +279,27 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   SizedBox(width: feedWidth, child: feed),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
-                    child: status(
-                      Column(
-                        children: [
-                          for (var i = 0; i < cameras.length; i++) ...[
-                            if (i > 0) const SizedBox(height: AppSpacing.sm),
-                            Expanded(child: tile(cameras[i], compact: true)),
+                    child: Column(
+                      children: [
+                        if (serverDown)
+                          Expanded(
+                            flex: 3,
+                            child: SingleChildScrollView(child: offline),
+                          )
+                        else if (cameras.isEmpty)
+                          const Expanded(
+                            flex: 3,
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else
+                          for (final cam in cameras) ...[
+                            Expanded(child: tile(cam, compact: true)),
+                            const SizedBox(height: AppSpacing.sm),
                           ],
-                        ],
-                      ),
+                        if (serverDown || cameras.isEmpty)
+                          const SizedBox(height: AppSpacing.sm),
+                        Expanded(child: fallTile(compact: true)),
+                      ],
                     ),
                   ),
                 ],
@@ -281,18 +311,18 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
           children: [
             AspectRatio(aspectRatio: _aspect, child: feed),
             const SizedBox(height: AppSpacing.md),
+            if (serverDown) ...[offline, const SizedBox(height: AppSpacing.sm)],
             SizedBox(
-              height: 96,
-              child: status(
-                ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  itemCount: cameras.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(width: AppSpacing.sm),
-                  itemBuilder: (context, index) =>
-                      tile(cameras[index], compact: false),
-                ),
+              height: 150,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                itemCount: cameras.length + 1,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(width: AppSpacing.sm),
+                itemBuilder: (context, index) => index < cameras.length
+                    ? tile(cameras[index], compact: false)
+                    : fallTile(compact: false),
               ),
             ),
           ],
@@ -313,9 +343,10 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     for (final c in cameras) {
       if (c.key == selectedKey) selected = c;
     }
-    final streamUrl = ref
-        .watch(perceptionClientProvider)
-        .streamUrl(selectedKey);
+    final isFall = selectedKey == kFallCameraKey;
+    final streamUrl = isFall
+        ? _fallController.videoFeedUrl
+        : ref.watch(perceptionClientProvider).streamUrl(selectedKey);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -360,9 +391,37 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   selected: selected,
                   selectedKey: selectedKey,
                   streamUrl: streamUrl,
+                  fallStatus: fallState.aiStatus,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                if (selected != null) ...[
+                // Bảng điều khiển của ô đang chọn: té ngã -> các nút / chọn nguồn của
+                // phát hiện té ngã; camera AI -> bật / tắt AI và các nút của camera đó.
+                if (isFall) ...[
+                  _AiVisionHud(
+                    aiStatus: fallState.aiStatus,
+                    demoVideos: fallState.demoVideos,
+                    isSelectingVideo: fallState.isSelectingVideo,
+                    onSelectVideo: (videoId) async {
+                      final ok = await _fallController.selectVideo(videoId);
+                      if (!context.mounted) {
+                        return;
+                      }
+                      if (!ok) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Đã gửi chuyển nguồn AI (kiểm tra kết nối Edge AI).',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    onTriggerDemo: () {
+                      unawaited(_fallController.triggerDemoFall());
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                ] else if (selected != null) ...[
                   _AiPanel(
                     camera: selected,
                     loading: _isLoading(selected),
@@ -389,7 +448,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                         onTap: () => _openFullscreen(
                           context,
                           streamUrl,
-                          selected?.name ?? 'Camera',
+                          isFall
+                              ? _fallCameraName
+                              : (selected?.name ?? 'Camera'),
                         ),
                       ),
                     ),
@@ -429,32 +490,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // AI phát hiện té ngã (YOLOv8-Pose).
-                _AiVisionHud(
-                  aiStatus: fallState.aiStatus,
-                  demoVideos: fallState.demoVideos,
-                  isSelectingVideo: fallState.isSelectingVideo,
-                  onSelectVideo: (videoId) async {
-                    final ok = await _fallController.selectVideo(videoId);
-                    if (!context.mounted) {
-                      return;
-                    }
-                    if (!ok) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Đã gửi chuyển nguồn AI (kiểm tra kết nối Edge AI).',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  onTriggerDemo: () {
-                    unawaited(_fallController.triggerDemoFall());
-                  },
                 ),
                 const SizedBox(height: AppSpacing.lg),
 
@@ -795,17 +830,67 @@ class _AiLoadingOverlay extends StatelessWidget {
   }
 }
 
-/// Ô camera AI cạnh / dưới khung hình: bấm để xem camera đó và chạy AI tương ứng.
+/// Khung hình xem trước của từng camera (cảnh trong nhà): đoán theo tên camera, rồi theo chế độ AI.
+String _cameraScene({required String name, required String mode}) {
+  const dir = 'assets/images/rooms/horizontal_room';
+  final n = name.toLowerCase();
+  if (n.contains('garage') || n.contains('gara')) return '$dir/garage.jpg';
+  if (n.contains('khách')) return '$dir/livingroom.jpg';
+  if (n.contains('ngủ')) return '$dir/bedroom.jpg';
+  if (n.contains('bếp')) return '$dir/kitchen.jpg';
+  if (n.contains('tắm')) return '$dir/bathroom.jpg';
+  if (n.contains('vườn') || n.contains('cổng') || n.contains('cửa')) {
+    return '$dir/garden.jpg';
+  }
+  return switch (mode) {
+    'garage' => '$dir/garage.jpg',
+    'door' => '$dir/garden.jpg',
+    'tv' => '$dir/livingroom.jpg',
+    'study' => '$dir/bedroom.jpg',
+    'face-local' => '$dir/kitchen.jpg',
+    'fall' => '$dir/bedroom.jpg',
+    _ => '$dir/livingroom.jpg',
+  };
+}
+
+/// Ô camera: khung hình như đang quay (REC, giờ) + tên + trạng thái; bấm để xem camera đó và chạy AI.
 class _AiCameraTile extends StatelessWidget {
-  const _AiCameraTile({
-    required this.camera,
+  _AiCameraTile({
+    required AiCamera camera,
     required this.selected,
     required this.loading,
     required this.compact,
     required this.onTap,
-  });
+  }) : name = camera.name,
+       scene = _cameraScene(name: camera.name, mode: camera.mode),
+       running = camera.running,
+       crashed = camera.crashed,
+       runningLabel = 'AI đang chạy',
+       idleLabel = null;
 
-  final AiCamera camera;
+  /// Ô "Phát hiện té ngã": Edge AI chạy riêng (YOLOv8-Pose), không bật / tắt từ perception service.
+  _AiCameraTile.fall({
+    required bool online,
+    required bool fallen,
+    required this.selected,
+    required this.compact,
+    required this.onTap,
+  }) : name = _fallCameraName,
+       scene = _cameraScene(name: '', mode: 'fall'),
+       running = online,
+       crashed = fallen,
+       loading = false,
+       runningLabel = 'Đang giám sát',
+       idleLabel = 'Chưa kết nối';
+
+  final String name;
+  final String scene;
+  final bool running;
+
+  /// Lỗi (camera AI) / nghi vấn ngã (té ngã): chấm đỏ.
+  final bool crashed;
+  final String runningLabel;
+  final String? idleLabel;
   final bool selected;
   final bool loading;
 
@@ -817,41 +902,32 @@ class _AiCameraTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = theme.colorScheme.primary;
-    final running = camera.running && !loading;
-    final statusColor = running
-        ? AppColors.auroraMint
-        : (camera.crashed
-              ? theme.colorScheme.error
+    final running = this.running && !loading;
+    final isFall = idleLabel != null;
+    final statusColor = crashed
+        ? theme.colorScheme.error
+        : (running
+              ? AppColors.auroraMint
               : theme.colorScheme.onSurface.withValues(alpha: 0.35));
     // Camera chưa chạy AI thì không ghi chú gì thêm dưới tên.
     final statusText = loading
         ? 'Đang đổi Camera…'
-        : (running
-              ? 'AI đang chạy'
-              : (camera.crashed ? 'Lỗi — bấm để chạy lại' : null));
-    final icon = Icon(
-      cameraModeIcon(camera.mode),
-      size: 20,
-      color: running
-          ? AppColors.auroraMintOnLight
-          : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+        : (isFall && crashed
+              ? 'Nghi vấn ngã!'
+              : (running
+                    ? runningLabel
+                    : (crashed ? 'Lỗi — bấm để chạy lại' : idleLabel)));
+    final preview = ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: _CctvPreview(scene: scene, loading: loading, live: running),
     );
-    final indicator = loading
-        ? const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-        : Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: statusColor,
-              shape: BoxShape.circle,
-            ),
-          );
-    final name = Text(
-      camera.name,
+    final indicator = Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+    );
+    final nameText = Text(
+      name,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -863,58 +939,61 @@ class _AiCameraTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+              color: crashed
+                  ? theme.colorScheme.error
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.55),
             ),
           );
 
     return GlassCard(
       onTap: onTap,
-      radius: compact ? AppRadius.lg : AppRadius.lg,
-      padding: EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm + 4,
-        vertical: compact ? 4 : AppSpacing.sm + 2,
-      ),
+      radius: AppRadius.lg,
+      padding: const EdgeInsets.all(6),
       active: selected || running,
       borderGradient: selected
           ? LinearGradient(colors: [accent, accent.withValues(alpha: 0.4)])
           : null,
       shadows: selected ? GlassTokens.glow(accent, intensity: 0.4) : null,
-      semanticLabel: camera.name,
+      semanticLabel: name,
       child: compact
           ? Row(
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: (running ? AppColors.auroraMint : accent).withValues(
-                      alpha: 0.12,
-                    ),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Center(child: icon),
-                ),
+                // Khung hình 16:10 cao bằng ô.
+                AspectRatio(aspectRatio: 16 / 10, child: preview),
                 const SizedBox(width: AppSpacing.sm),
+                // Ô thấp (nhiều camera / khung chính thấp): 2 dòng chữ co lại thay vì tràn khi
+                // hiện thêm dòng trạng thái lúc đổi camera.
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [name, if (sub != null) sub],
+                    children: [
+                      Flexible(child: nameText),
+                      if (sub != null) Flexible(child: sub),
+                    ],
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 indicator,
+                const SizedBox(width: AppSpacing.xs),
               ],
             )
           : SizedBox(
-              width: 150,
+              width: 170,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(children: [icon, const Spacer(), indicator]),
-                  name,
-                  sub ?? const SizedBox.shrink(),
+                  Expanded(child: preview),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(child: nameText),
+                      const SizedBox(width: AppSpacing.xs),
+                      indicator,
+                    ],
+                  ),
+                  // Luôn giữ 1 dòng trạng thái cao cố định: đổi camera không làm ô đổi chiều cao.
+                  SizedBox(height: 16, child: sub ?? const SizedBox.shrink()),
                 ],
               ),
             ),
@@ -922,8 +1001,145 @@ class _AiCameraTile extends StatelessWidget {
   }
 }
 
+/// Khung hình nhỏ như camera giám sát đang quay: cảnh hơi nhạt màu, viền tối, "● REC" nhấp nháy
+/// và đồng hồ chạy từng giây.
+class _CctvPreview extends StatefulWidget {
+  const _CctvPreview({
+    required this.scene,
+    required this.loading,
+    required this.live,
+  });
+
+  final String scene;
+  final bool loading;
+
+  /// AI đang chạy trên camera này: nhãn "AI" xanh cạnh REC.
+  final bool live;
+
+  @override
+  State<_CctvPreview> createState() => _CctvPreviewState();
+}
+
+class _CctvPreviewState extends State<_CctvPreview> {
+  Timer? _clock;
+  bool _blink = true;
+
+  // Giảm bão hoà màu ~25% cho giống hình camera giám sát.
+  static const _cctvTone = ColorFilter.matrix(<double>[
+    0.80, 0.18, 0.02, 0, 0, //
+    0.06, 0.92, 0.02, 0, 0, //
+    0.06, 0.18, 0.76, 0, 0, //
+    0, 0, 0, 1, 0, //
+  ]);
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _blink = !_blink);
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const overlayText = TextStyle(
+      color: Colors.white,
+      fontSize: 9,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.4,
+      fontFeatures: [FontFeature.tabularFigures()],
+      shadows: [Shadow(blurRadius: 3)],
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColorFiltered(
+          colorFilter: _cctvTone,
+          child: Image.asset(
+            widget.scene,
+            fit: BoxFit.cover,
+            cacheWidth: 480,
+            errorBuilder: (_, __, ___) => const ColoredBox(
+              color: Colors.black87,
+              child: Icon(Icons.videocam_rounded, color: Colors.white54),
+            ),
+          ),
+        ),
+        // Viền tối 4 góc như ống kính camera.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              radius: 0.95,
+              colors: [Colors.transparent, Colors.black54],
+              stops: [0.6, 1],
+            ),
+          ),
+        ),
+        Positioned(
+          top: 4,
+          left: 5,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedOpacity(
+                opacity: _blink ? 1 : 0.2,
+                duration: const Duration(milliseconds: 300),
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(
+                    color: AppColors.auroraError,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              const Text('REC', style: overlayText),
+              if (widget.live) ...[
+                const SizedBox(width: 4),
+                Text(
+                  'AI',
+                  style: overlayText.copyWith(color: AppColors.auroraMint),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Positioned(
+          left: 5,
+          bottom: 3,
+          child: Text(
+            DateFormat('HH:mm:ss').format(DateTime.now()),
+            style: overlayText,
+          ),
+        ),
+        if (widget.loading)
+          const ColoredBox(
+            color: Colors.black45,
+            child: Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Bảng điều khiển AI của camera đang chọn: bật / tắt AI, các nút thay phím (A, D, G...), chạy thử,
-/// mở màn quản lý, nhật ký.
+/// mở màn quản lý.
 class _AiPanel extends ConsumerStatefulWidget {
   const _AiPanel({
     required this.camera,
@@ -1037,8 +1253,7 @@ class _AiPanelState extends ConsumerState<_AiPanel> {
                     ),
                     Text(
                       '${cam.sourceLabel}'
-                      '${child != null ? ' · đếm giờ của $child' : ''}'
-                      '${cam.options['dryRun'] == true ? ' · chạy thử' : ''}',
+                      '${child != null ? ' · đếm giờ của $child' : ''}',
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
                   ],
@@ -1085,34 +1300,14 @@ class _AiPanelState extends ConsumerState<_AiPanel> {
                 ),
               ),
           ],
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (manage != null)
-                OutlinedButton.icon(
-                  onPressed: () => openCameraManage(context, cam.mode),
-                  icon: const Icon(Icons.tune_rounded, size: 18),
-                  label: Text(cameraManageLabel(cam.mode)),
-                ),
-              TextButton.icon(
-                onPressed: () => showCameraLog(context, cam),
-                icon: const Icon(Icons.terminal_rounded, size: 18),
-                label: const Text('Nhật ký'),
-              ),
-              FilterChip(
-                label: const Text('Chạy thử'),
-                tooltip:
-                    'Nhận diện nhưng không mở cửa / điều khiển thiết bị thật '
-                    '(áp dụng khi bật AI)',
-                selected: ref.watch(aiDryRunProvider),
-                onSelected: (v) =>
-                    ref.read(aiDryRunProvider.notifier).state = v,
-              ),
-            ],
-          ),
+          if (manage != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: () => openCameraManage(context, cam.mode),
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              label: Text(cameraManageLabel(cam.mode)),
+            ),
+          ],
         ],
       ),
     );
@@ -1349,7 +1544,11 @@ class _CameraEvent {
     required this.color,
     required this.cameraKey,
     this.highlighted = false,
+    this.badge,
   });
+
+  /// Nhãn trạng thái nền đặc (vd. "Xe lạ", "Đã mở cửa").
+  final ({String label, Color color, IconData icon})? badge;
 
   final String title;
   final String location;
@@ -1386,8 +1585,9 @@ class _EventCard extends StatelessWidget {
             width: 60,
             height: 52,
             decoration: BoxDecoration(
-              color: event.color.withValues(alpha: 0.14),
+              color: event.color.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: event.color.withValues(alpha: 0.35)),
             ),
             child: Icon(event.icon, color: event.color),
           ),
@@ -1407,6 +1607,8 @@ class _EventCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   event.location,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
                   ),
@@ -1414,11 +1616,26 @@ class _EventCard extends StatelessWidget {
               ],
             ),
           ),
-          Text(
-            timeAgo(event.time),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-            ),
+          const SizedBox(width: AppSpacing.sm),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (event.badge case final badge?) ...[
+                AiVerdictBadge(
+                  label: badge.label,
+                  color: badge.color,
+                  icon: badge.icon,
+                ),
+                const SizedBox(height: 4),
+              ],
+              Text(
+                timeAgo(event.time),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                ),
+              ),
+            ],
           ),
         ],
       ),

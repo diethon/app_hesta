@@ -21,9 +21,8 @@ class AmbientBackground extends StatelessWidget {
   static const backgroundImage =
       'assets/images/backgrounds/background_smarthome.jpg';
 
-  /// Độ mờ ảnh nền và độ đậm lớp sương phủ lên trên.
+  /// Độ mờ ảnh nền. Lớp sương phủ lên trên lấy từ [GlassTokens.haze].
   static const blurSigma = 14.0;
-  static const hazeOpacity = 0.34;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +53,11 @@ class AmbientBackground extends StatelessWidget {
               ),
             ),
           ),
-          ColoredBox(color: Colors.white.withValues(alpha: hazeOpacity)),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: GlassTokens.haze(Colors.white, isDark: false),
+            ),
+          ),
           child,
         ],
       );

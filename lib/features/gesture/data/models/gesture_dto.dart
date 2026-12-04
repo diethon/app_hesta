@@ -1,7 +1,7 @@
 import '../../domain/gesture_models.dart';
 
-/// Parsers for `/api/v1/gestures/catalog`, `/api/v1/homes/{homeId}/gesture-shortcuts`
-/// and `/api/v1/homes/{homeId}/gesture-targets`.
+/// Parsers for `/api/v1/gestures/catalog`, `/api/v1/homes/{homeId}/gesture-shortcuts`,
+/// `/api/v1/homes/{homeId}/gesture-targets` and `/api/v1/homes/{homeId}/gesture-settings`.
 class GestureDto {
   const GestureDto._();
 
@@ -112,6 +112,8 @@ class GestureDto {
               roomId: d['roomId']?.toString(),
               roomName: d['roomName']?.toString(),
               defaultDevice: d['defaultDevice'] == true,
+              // Older backend without the flag: every device is enabled.
+              gestureEnabled: d['gestureEnabled'] != false,
             ),
           )
           .toList(),
@@ -130,6 +132,26 @@ class GestureDto {
           'target': s.target,
         },
     ],
+  };
+
+  static GestureSettings settingsFromJson(Map<String, dynamic> json) {
+    final timeout = json['idleTimeoutSeconds'];
+    return GestureSettings(
+      canEdit: json['canEdit'] == true,
+      idleTimeoutSeconds: timeout is num
+          ? timeout.toInt()
+          : GestureSettings.defaultIdleTimeoutSeconds,
+      disabledDeviceIds: _strings(json['disabledDeviceIds']).toSet(),
+    );
+  }
+
+  static Map<String, dynamic> settingsRequest({
+    int? idleTimeoutSeconds,
+    Set<String>? disabledDeviceIds,
+  }) => {
+    if (idleTimeoutSeconds != null) 'idleTimeoutSeconds': idleTimeoutSeconds,
+    if (disabledDeviceIds != null)
+      'disabledDeviceIds': disabledDeviceIds.toList(),
   };
 
   static List<String> _strings(Object? raw) =>

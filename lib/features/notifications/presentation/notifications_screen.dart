@@ -11,6 +11,7 @@ import '../../../app/theme/glass_tokens.dart';
 import '../../../core/widgets/glass/glass.dart';
 import '../data/notification_providers.dart';
 import '../domain/app_notification.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
@@ -74,7 +75,7 @@ class NotificationsScreen extends ConsumerWidget {
                     ),
                   );
                 }
-                return RefreshIndicator(
+                return AppPullToRefresh(
                   onRefresh: () =>
                       ref.read(notificationsControllerProvider.notifier).load(),
                   child: ListView.builder(
