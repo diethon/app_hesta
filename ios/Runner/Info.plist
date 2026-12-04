@@ -56,6 +56,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Hesta cần quyền micro để nghe lệnh điều khiển bằng giọng nói.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Hesta cần quyền truy cập máy ảnh để quét mã QR thiết bị.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>

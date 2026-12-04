@@ -136,6 +136,13 @@ class ApiAuthRepository implements AuthRepository {
       data = await _post('/api/v1/auth/refresh', {
         'refreshToken': currentRefreshToken,
       });
+    } on NetworkException {
+      // Lỗi mạng tạm thời: phiên vẫn còn, đừng để bên gọi xoá token.
+      rethrow;
+    } on RequestTimeoutException {
+      rethrow;
+    } on ServerException {
+      rethrow;
     } on AppException {
       throw const UnauthorizedException('Phiên đăng nhập đã hết hạn.');
     }

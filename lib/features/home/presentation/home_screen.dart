@@ -21,7 +21,9 @@ import '../../rooms/data/room_providers.dart';
 import '../../scene/data/scene_providers.dart';
 import '../../scene/domain/scene.dart';
 import '../../scene/presentation/scene_icons.dart';
+import '../../voice/presentation/voice_assistant_sheet.dart';
 import 'widgets/hero_house_model.dart';
+import 'widgets/home_energy_card.dart';
 
 /// Bộ lọc thiết bị trên Home: yêu thích / tất cả / theo phòng.
 const _filterFavorites = '__favorites';
@@ -126,7 +128,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(child: deviceSection),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    deviceSection,
+                                    const SizedBox(height: AppSpacing.lg),
+                                    const HomeEnergyCard(),
+                                  ],
+                                ),
+                              ),
                               const SizedBox(width: AppSpacing.lg),
                               SizedBox(width: 360, child: sidePanel),
                             ],
@@ -142,6 +154,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             const SizedBox(height: AppSpacing.lg),
                           ],
                           deviceSection,
+                          const SizedBox(height: AppSpacing.lg),
+                          const HomeEnergyCard(),
                           const SizedBox(height: AppSpacing.lg),
                           sidePanel,
                         ],
@@ -209,6 +223,9 @@ class _Header extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Trợ lý giọng nói (voice-service), giống nút micro trên web.
+        const VoiceAssistantButton(),
+        const SizedBox(width: AppSpacing.sm),
         GlassIconButton(
           icon: Icons.add_rounded,
           tooltip: 'Thêm thiết bị',

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/widgets/content_width.dart';
+import '../../../core/exceptions/app_exception.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
@@ -115,56 +117,76 @@ class _SecurityCenterScreenState extends ConsumerState<SecurityCenterScreen> {
       backgroundColor: Colors.transparent,
       body: Column(
         children: [
-          GlassAppBar(title: 'Trung tâm an ninh', onBack: () => context.pop()),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screen,
-              AppSpacing.md,
-              AppSpacing.screen,
-              0,
-            ),
-            child: GlassSegmentedControl(
-              selectedIndex: _tab,
-              onChanged: (index) => setState(() {
-                _tab = index;
-                _status = null;
-              }),
-              segments: const [
-                GlassSegment(label: 'Sự kiện', icon: Icons.shield_outlined),
-                GlassSegment(
-                  label: 'Bất thường',
-                  icon: Icons.warning_amber_rounded,
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: 56,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.screen,
-                vertical: AppSpacing.sm,
-              ),
-              children: [
-                for (final entry in {null: 'Tất cả', ...statuses}.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.sm),
-                    child: GlassFilterChip(
-                      label: entry.value,
-                      selected: _status == entry.key,
-                      onTap: () => setState(() => _status = entry.key),
-                    ),
-                  ),
-              ],
-            ),
+          GlassAppBar(
+            title: 'Trung tâm an ninh',
+            onBack: () =>
+                context.canPop() ? context.pop() : context.go('/profile'),
           ),
           Expanded(
-            child: homeId == null
-                ? const _Message('Bạn chưa có nhà nào.')
-                : _tab == 0
-                ? _buildEvents(homeId)
-                : _buildAnomalies(homeId),
+            child: ContentWidth(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screen,
+                      AppSpacing.md,
+                      AppSpacing.screen,
+                      0,
+                    ),
+                    child: GlassSegmentedControl(
+                      selectedIndex: _tab,
+                      onChanged: (index) => setState(() {
+                        _tab = index;
+                        _status = null;
+                      }),
+                      segments: const [
+                        GlassSegment(
+                          label: 'Sự kiện',
+                          icon: Icons.shield_outlined,
+                        ),
+                        GlassSegment(
+                          label: 'Bất thường',
+                          icon: Icons.warning_amber_rounded,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 56,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.screen,
+                        vertical: AppSpacing.sm,
+                      ),
+                      children: [
+                        for (final entry in {
+                          null: 'Tất cả',
+                          ...statuses,
+                        }.entries)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: AppSpacing.sm,
+                            ),
+                            child: GlassFilterChip(
+                              label: entry.value,
+                              selected: _status == entry.key,
+                              onTap: () => setState(() => _status = entry.key),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: homeId == null
+                        ? const _Message('Bạn chưa có nhà nào.')
+                        : _tab == 0
+                        ? _buildEvents(homeId)
+                        : _buildAnomalies(homeId),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -239,7 +261,7 @@ class _SecurityCenterScreenState extends ConsumerState<SecurityCenterScreen> {
           if ((anomaly.occurrenceCount ?? 1) > 1)
             'Lặp lại ${anomaly.occurrenceCount} lần',
         ].whereType<String>().join(' · '),
-        reason: anomaly.reason,
+        reason: _prettyTimes(anomaly.reason),
         time: anomaly.detectedAt,
         statusLabel: anomalyStatusLabels[anomaly.status] ?? anomaly.status,
         busy: _busy.contains(anomaly.id),
@@ -305,7 +327,7 @@ class _AsyncList<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return value.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => _Message(error.toString()),
+      error: (error, _) => _Message(_errorText(error)),
       data: (items) => AppPullToRefresh(
         onRefresh: onRefresh,
         child: items.isEmpty
@@ -436,31 +458,34 @@ class _IncidentCard extends StatelessWidget {
             ),
             if (actions.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: AppSpacing.sm,
-                children: [
-                  if (busy)
-                    const Padding(
-                      padding: EdgeInsets.all(AppSpacing.sm),
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  else
-                    for (final action in actions)
-                      action.primary
-                          ? FilledButton(
-                              onPressed: action.onTap,
-                              child: Text(action.label),
-                            )
-                          : OutlinedButton(
-                              onPressed: action.onTap,
-                              child: Text(action.label),
-                            ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: AppSpacing.sm,
+                  children: [
+                    if (busy)
+                      const Padding(
+                        padding: EdgeInsets.all(AppSpacing.sm),
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    else
+                      for (final action in actions)
+                        action.primary
+                            ? FilledButton(
+                                onPressed: action.onTap,
+                                child: Text(action.label),
+                              )
+                            : OutlinedButton(
+                                onPressed: action.onTap,
+                                child: Text(action.label),
+                              ),
+                  ],
+                ),
               ),
             ],
           ],
@@ -492,3 +517,15 @@ class _Message extends StatelessWidget {
     );
   }
 }
+
+String _errorText(Object error) => error is AppException
+    ? error.message
+    : 'Không tải được dữ liệu, kéo xuống để thử lại.';
+
+final _isoTime = RegExp(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z?');
+
+/// Backend ghi thời điểm dạng ISO-8601 trong lý do — đổi sang giờ địa phương.
+String? _prettyTimes(String? text) => text?.replaceAllMapped(_isoTime, (m) {
+  final t = DateTime.tryParse(m[0]!);
+  return t == null ? m[0]! : DateFormat('HH:mm dd/MM').format(t.toLocal());
+});

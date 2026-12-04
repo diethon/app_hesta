@@ -59,8 +59,8 @@ class StudioColors {
   static const light = StudioColors._(
     bg: AppColors.background,
     card: AppColors.surfaceContainerLowest,
-    // Đục hơn thẻ kính của app (16%) vì danh sách quy tắc/kịch bản nhiều chữ.
-    glass: Color(0xB8FFFFFF),
+    // Thẻ kính mặc định của app, để 3 trang cùng tông với phần còn lại.
+    glass: GlassTokens.fillCardLight,
     // Đặc, không trong suốt: thẻ kịch bản/quy tắc đang tắt dùng màu này làm nền.
     soft: AppColors.surfaceContainer,
     border: AppColors.ink10,
@@ -90,10 +90,7 @@ class StudioBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     return Theme(
       data: studioTheme(context),
-      // Lớp trắng mỏng để chữ nằm thẳng trên ảnh nền vẫn dễ đọc.
-      child: AmbientBackground(
-        child: ColoredBox(color: const Color(0x59FFFFFF), child: child),
-      ),
+      child: AmbientBackground(child: child),
     );
   }
 }
@@ -142,7 +139,10 @@ class StudioCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       side: BorderSide(
         color:
-            borderColor ?? (color == null ? const Color(0xCCFFFFFF) : c.border),
+            borderColor ??
+            (color == null
+                ? GlassTokens.borderSolid(Brightness.light)
+                : c.border),
       ),
     );
     return DecoratedBox(

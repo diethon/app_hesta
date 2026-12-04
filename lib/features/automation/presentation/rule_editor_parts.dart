@@ -394,7 +394,9 @@ class _StepCard extends StatelessWidget {
                     ),
                   ),
                   Icon(
-                    expanded ? LucideIcons500.chevronUp : LucideIcons500.chevronDown,
+                    expanded
+                        ? LucideIcons500.chevronUp
+                        : LucideIcons500.chevronDown,
                     color: c.muted,
                   ),
                   PopupMenuButton<VoidCallback>(
@@ -1230,7 +1232,9 @@ class _ActionStepCardState extends State<ActionStepCard> {
                     ),
                   ),
                   Icon(
-                    _jsonOpen ? LucideIcons500.chevronUp : LucideIcons500.chevronDown,
+                    _jsonOpen
+                        ? LucideIcons500.chevronUp
+                        : LucideIcons500.chevronDown,
                     color: c.faint,
                   ),
                 ],

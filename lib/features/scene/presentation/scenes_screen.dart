@@ -626,7 +626,9 @@ class _ScenarioCard extends StatelessWidget {
                       child: StudioButton(
                         onPressed: actions.isEmpty || running ? null : onRun,
                         loading: running,
-                        icon: runSuccess ? LucideIcons500.check : LucideIcons500.play,
+                        icon: runSuccess
+                            ? LucideIcons500.check
+                            : LucideIcons500.play,
                         label: runSuccess ? 'Xong' : 'Chạy',
                         semanticsLabel: 'Kích hoạt kịch bản ${scene.name}',
                         small: true,
@@ -681,7 +683,8 @@ class _ScenarioCard extends StatelessWidget {
             LucideIcons500.clock,
             onRunLater,
           ),
-        if (pending) item('Hủy hẹn giờ chạy', LucideIcons500.x, onCancelRunLater),
+        if (pending)
+          item('Hủy hẹn giờ chạy', LucideIcons500.x, onCancelRunLater),
         item('Xem lịch sử', LucideIcons500.history, onHistory),
         item('Nhân bản', LucideIcons500.copy, onDuplicate),
         const PopupMenuDivider(),

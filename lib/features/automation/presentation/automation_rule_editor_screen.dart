@@ -1375,7 +1375,11 @@ class _StepBar extends StatelessWidget {
                             ? c.accentSoft
                             : c.soft,
                         child: i < current
-                            ? Icon(LucideIcons500.check, size: 15, color: c.accent)
+                            ? Icon(
+                                LucideIcons500.check,
+                                size: 15,
+                                color: c.accent,
+                              )
                             : Text(
                                 '${i + 1}',
                                 style: TextStyle(
@@ -1831,7 +1835,9 @@ class _HistoryRow extends ConsumerWidget {
                 ),
               ),
               Icon(
-                expanded ? LucideIcons500.chevronUp : LucideIcons500.chevronDown,
+                expanded
+                    ? LucideIcons500.chevronUp
+                    : LucideIcons500.chevronDown,
                 size: 16,
                 color: c.faint,
               ),

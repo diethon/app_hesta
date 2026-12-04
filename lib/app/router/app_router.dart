@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/storage/app_preferences.dart';
+import '../../core/widgets/glass/ambient_background.dart';
 import '../../features/ai_assistant/presentation/ai_assistant_screen.dart';
 import '../../features/authentication/presentation/auth_controller.dart';
 import '../../features/authentication/presentation/auth_state.dart';
@@ -27,6 +28,9 @@ import '../../features/gesture/presentation/gesture_settings_screen.dart';
 import '../../features/gesture/presentation/gesture_shortcut_screens.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/maintenance/presentation/create_maintenance_screen.dart';
+import '../../features/members/presentation/member_access_screen.dart';
+import '../../features/members/presentation/members_screen.dart';
+import '../../features/maintenance/presentation/maintenance_assistant_screen.dart';
 import '../../features/maintenance/presentation/maintenance_detail_screen.dart';
 import '../../features/maintenance/presentation/maintenance_list_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
@@ -104,32 +108,65 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         name: 'security-center',
         path: '/security',
-        builder: (context, state) => SecurityCenterScreen(
-          initialTab: state.uri.queryParameters['tab'] == 'anomalies' ? 1 : 0,
+        builder: (context, state) => AmbientBackground(
+          child: SecurityCenterScreen(
+            initialTab: state.uri.queryParameters['tab'] == 'anomalies' ? 1 : 0,
+          ),
         ),
+      ),
+      GoRoute(
+        name: 'members',
+        path: '/members',
+        builder: (context, state) =>
+            const AmbientBackground(child: MembersScreen()),
+        routes: [
+          GoRoute(
+            name: 'member-access',
+            path: ':userId/access',
+            builder: (context, state) => AmbientBackground(
+              child: MemberAccessScreen(
+                userId: state.pathParameters['userId']!,
+              ),
+            ),
+          ),
+        ],
       ),
       GoRoute(
         name: 'maintenance',
         path: '/maintenance',
-        builder: (context, state) => const MaintenanceListScreen(),
+        builder: (context, state) =>
+            const AmbientBackground(child: MaintenanceListScreen()),
         routes: [
           GoRoute(
             name: 'maintenance-new',
             path: 'new',
             builder: (context, state) {
               final query = state.uri.queryParameters;
-              return CreateMaintenanceScreen(
-                initialDeviceId: query['deviceId'],
-                initialAnomalyId: query['anomalyId'],
-                initialNote: query['note'],
+              return AmbientBackground(
+                child: CreateMaintenanceScreen(
+                  initialDeviceId: query['deviceId'],
+                  initialAnomalyId: query['anomalyId'],
+                  initialNote: query['note'],
+                ),
               );
             },
           ),
           GoRoute(
+            name: 'maintenance-assistant',
+            path: 'assistant',
+            builder: (context, state) => AmbientBackground(
+              child: MaintenanceAssistantScreen(
+                deviceId: state.uri.queryParameters['deviceId'],
+              ),
+            ),
+          ),
+          GoRoute(
             name: 'maintenance-detail',
             path: ':ticketId',
-            builder: (context, state) => MaintenanceDetailScreen(
-              ticketId: state.pathParameters['ticketId']!,
+            builder: (context, state) => AmbientBackground(
+              child: MaintenanceDetailScreen(
+                ticketId: state.pathParameters['ticketId']!,
+              ),
             ),
           ),
         ],

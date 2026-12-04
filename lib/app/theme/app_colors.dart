@@ -71,6 +71,14 @@ abstract final class AppColors {
   static const orbTeal = Color(0xFF3FB6A8);
   static const orbWarm = Color(0xFFFFC58F);
 
+  /// Nền sáng mới — xám ngọc trai hơi lạnh, không ám vàng.
+  static const canvasLightTop = Color(0xFFF1F3F7);
+  static const canvasLightMid = Color(0xFFEDEFF4);
+  static const canvasLightBottom = Color(0xFFF6F7F9);
+  static const orbLightSky = Color(0xFFB9CDEB);
+  static const orbLightLavender = Color(0xFFD5CCEE);
+  static const orbLightMint = Color(0xFFC4E3DA);
+
   /// Chữ trên nền tối.
   static const onDark = Color(0xFFF4F4F2);
   static const onDarkMuted = Color(0xFFB4B4BA);
