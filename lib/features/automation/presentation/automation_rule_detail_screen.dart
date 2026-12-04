@@ -314,6 +314,7 @@ class _AutomationRuleDetailScreenState
                                         ? 'Tắt quy tắc'
                                         : 'Bật quy tắc',
                                     child: GlassToggle(
+                                      activeColor: StudioColors.of(context).on,
                                       value: _rule.enabled,
                                       onChanged: canEnable
                                           ? (_) => _toggle()

@@ -461,6 +461,9 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                         Semantics(
                                           label: 'Dùng kịch bản này',
                                           child: GlassToggle(
+                                            activeColor: StudioColors.of(
+                                              context,
+                                            ).on,
                                             value: _enabled,
                                             onChanged: (val) =>
                                                 setState(() => _enabled = val),

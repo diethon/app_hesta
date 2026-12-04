@@ -14,6 +14,7 @@ class GlassFilterChip extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.icon,
+    this.activeColor,
     super.key,
   });
 
@@ -22,12 +23,18 @@ class GlassFilterChip extends StatelessWidget {
   final VoidCallback onTap;
   final IconData? icon;
 
+  /// Có giá trị → chip đang chọn tô đặc màu này (chữ trắng) thay cho pill trắng.
+  final Color? activeColor;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final accent = activeColor;
     final foreground = selected
-        ? (isDark ? Colors.black : AppColors.ink)
+        ? (accent != null
+              ? Colors.white
+              : (isDark ? Colors.black : AppColors.ink))
         : theme.colorScheme.onSurface.withValues(alpha: 0.6);
 
     return Semantics(
@@ -42,11 +49,15 @@ class GlassFilterChip extends StatelessWidget {
           radius: AppRadius.pill,
           blur: GlassTokens.blurSm,
           fill: selected
-              ? Colors.white
+              ? (accent ?? Colors.white)
               : (isDark
                     ? Colors.white.withValues(alpha: 0.06)
                     : Colors.white.withValues(alpha: 0.38)),
-          shadows: selected ? GlassTokens.shadowSoft : null,
+          shadows: selected
+              ? (accent != null
+                    ? GlassTokens.glow(accent, intensity: 0.6)
+                    : GlassTokens.shadowSoft)
+              : null,
           child: AnimatedContainer(
             duration: GlassTokens.durationFast,
             curve: GlassTokens.curve,

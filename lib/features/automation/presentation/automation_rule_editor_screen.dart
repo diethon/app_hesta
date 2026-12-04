@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/network/error_mapper.dart';
+import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/glass/glass_toggle.dart';
 import '../../../core/widgets/studio.dart';
@@ -14,6 +15,8 @@ import '../../devices/data/device_providers.dart';
 import '../../devices/domain/device.dart';
 import '../../groups/domain/device_group.dart';
 import '../../home/data/home_providers.dart';
+import '../../recommendation/data/recommendation_providers.dart';
+import '../../recommendation/domain/recommendation_models.dart';
 import '../../rooms/data/room_providers.dart';
 import '../../scene/data/scene_providers.dart';
 import '../../scene/domain/scene.dart';
@@ -26,10 +29,14 @@ class AutomationRuleEditorScreen extends ConsumerStatefulWidget {
   const AutomationRuleEditorScreen({
     this.rule,
     this.openHistory = false,
+    this.recommendation,
     super.key,
   });
 
   final AutomationRule? rule;
+
+  /// Tạo mới từ gợi ý (như web "Chi tiết"): điền sẵn, lưu = chấp nhận gợi ý với quy tắc đã sửa.
+  final Recommendation? recommendation;
 
   /// Mở thẳng tab "Lịch sử" (menu "Xem lịch sử" ở danh sách).
   final bool openHistory;
@@ -98,7 +105,48 @@ class _AutomationRuleEditorScreenState
     _name.addListener(() => setState(() {}));
     _desc.addListener(() => setState(() {}));
     if (r != null && _trigger == 'SCHEDULE') _loadSchedules(r.id);
+    final rec = widget.recommendation;
+    if (r == null && rec != null) _prefillFrom(rec);
     _snapshot = _draftJson();
+  }
+
+  /// Giống web RuleEditorPanel khi mở từ gợi ý.
+  void _prefillFrom(Recommendation rec) {
+    final action = rec.proposedAction.action;
+    final time = displayTime(rec.triggerCondition.time);
+    final verb = switch (action) {
+      'TURN_ON' => 'Bật',
+      'TURN_OFF' => 'Tắt',
+      _ => action,
+    };
+    // Thông số học được chỉ dùng khi bật; "power" đã nằm trong hành động (giống backend).
+    final kept = action == 'TURN_ON'
+        ? {
+            for (final e in rec.proposedAction.parameters.entries)
+              if (e.key.toLowerCase() != 'power') e.key: e.value,
+          }
+        : <String, dynamic>{};
+    _name.text = '$verb ${rec.deviceName ?? 'thiết bị'} $time';
+    _desc.text = rec.explanation;
+    _showDesc = true;
+    _trigger = 'SCHEDULE';
+    _actions = [
+      RuleAction(
+        deviceId: rec.proposedAction.deviceId,
+        deviceName: rec.deviceName,
+        action: action,
+        parameters: kept,
+      ),
+    ];
+    _schedules = [
+      RuleSchedule(
+        time: formatHms(rec.triggerCondition.time),
+        repeatDays: rec.triggerCondition.repeatDays,
+      ),
+    ];
+    _showTemplates = false;
+    _reached = 2;
+    _step = 2;
   }
 
   @override
@@ -587,6 +635,20 @@ class _AutomationRuleEditorScreenState
           schedules: schedules,
           holdSeconds: _payloadHold,
         );
+      } else if (widget.recommendation case final rec?) {
+        await repo.approveRecommendation(
+          homeId,
+          rec.id,
+          name: _name.text.trim(),
+          description: desc.isEmpty ? null : desc,
+          triggerType: _trigger,
+          enabled: _enabled,
+          conditions: _payloadConditions,
+          actions: _payloadActions,
+          schedules: schedules,
+          holdSeconds: _payloadHold,
+        );
+        ref.invalidate(recommendationsListProvider);
       } else {
         await repo.createRule(
           homeId,
@@ -986,6 +1048,7 @@ class _AutomationRuleEditorScreenState
               ),
             ),
             GlassToggle(
+              activeColor: StudioColors.of(context).on,
               value: _enabled,
               onChanged: (v) => setState(() => _enabled = v),
             ),

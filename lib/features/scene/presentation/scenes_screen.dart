@@ -198,18 +198,21 @@ class _ScenesScreenState extends ConsumerState<ScenesScreen> {
             child: Row(
               children: [
                 GlassFilterChip(
+                  activeColor: StudioColors.of(context).accent,
                   label: 'Tất cả (${allScenes.length})',
                   selected: _selectedFilter == 'all',
                   onTap: () => setState(() => _selectedFilter = 'all'),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 GlassFilterChip(
+                  activeColor: StudioColors.of(context).accent,
                   label: 'Đang dùng ($enabledCount)',
                   selected: _selectedFilter == 'enabled',
                   onTap: () => setState(() => _selectedFilter = 'enabled'),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 GlassFilterChip(
+                  activeColor: StudioColors.of(context).accent,
                   label: 'Tạm dừng ($disabledCount)',
                   selected: _selectedFilter == 'disabled',
                   onTap: () => setState(() => _selectedFilter = 'disabled'),

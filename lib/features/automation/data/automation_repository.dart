@@ -35,23 +35,69 @@ class AutomationRepository {
     List<Map<String, dynamic>>? schedules,
     int holdSeconds = 0,
   }) async {
-    final payload = {
-      'name': name,
-      if (description != null) 'description': description,
-      'triggerType': triggerType,
-      'enabled': enabled,
-      'conditions': conditions.map((c) => c.toJson()).toList(),
-      'actions': actions.map((a) => a.toJson()).toList(),
-      'holdSeconds': holdSeconds,
-      // All times of a SCHEDULE rule (replaces the saved ones); at least one must be active.
-      if (schedules != null) 'schedules': schedules,
-    };
-
     final response = await client.post<dynamic>(
       '/api/v1/homes/$homeId/automation-rules',
-      data: payload,
+      data: _newRulePayload(
+        name: name,
+        description: description,
+        triggerType: triggerType,
+        enabled: enabled,
+        conditions: conditions,
+        actions: actions,
+        schedules: schedules,
+        holdSeconds: holdSeconds,
+      ),
     );
     return AutomationRule.fromJson(_extractMap(response.data));
+  }
+
+  Map<String, dynamic> _newRulePayload({
+    required String name,
+    String? description,
+    required String triggerType,
+    required bool enabled,
+    required List<RuleCondition> conditions,
+    required List<RuleAction> actions,
+    List<Map<String, dynamic>>? schedules,
+    int holdSeconds = 0,
+  }) => {
+    'name': name,
+    if (description != null) 'description': description,
+    'triggerType': triggerType,
+    'enabled': enabled,
+    'conditions': conditions.map((c) => c.toJson()).toList(),
+    'actions': actions.map((a) => a.toJson()).toList(),
+    'holdSeconds': holdSeconds,
+    // All times of a SCHEDULE rule (replaces the saved ones); at least one must be active.
+    if (schedules != null) 'schedules': schedules,
+  };
+
+  /// Accepts a pending recommendation with the rule the user edited (web `approveWithRule`).
+  Future<void> approveRecommendation(
+    String homeId,
+    String recommendationId, {
+    required String name,
+    String? description,
+    required String triggerType,
+    required bool enabled,
+    required List<RuleCondition> conditions,
+    required List<RuleAction> actions,
+    List<Map<String, dynamic>>? schedules,
+    int holdSeconds = 0,
+  }) async {
+    await client.post<dynamic>(
+      '/api/v1/homes/$homeId/recommendations/$recommendationId/approve',
+      data: _newRulePayload(
+        name: name,
+        description: description,
+        triggerType: triggerType,
+        enabled: enabled,
+        conditions: conditions,
+        actions: actions,
+        schedules: schedules,
+        holdSeconds: holdSeconds,
+      ),
+    );
   }
 
   Future<AutomationRule> updateRule(

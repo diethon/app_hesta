@@ -835,6 +835,7 @@ class _RuleListItem extends StatelessWidget {
                       ? 'Thêm hành động trước khi bật'
                       : '',
                   child: GlassToggle(
+                    activeColor: StudioColors.of(context).on,
                     value: on,
                     onChanged: noActions && !on ? null : (_) => onToggle(),
                   ),

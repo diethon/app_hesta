@@ -368,6 +368,7 @@ class _SceneDetailScreenState extends ConsumerState<SceneDetailScreen> {
                                       ? 'Tạm dừng kịch bản'
                                       : 'Dùng lại kịch bản',
                                   child: GlassToggle(
+                                    activeColor: StudioColors.of(context).on,
                                     value: enabled,
                                     onChanged: (_) async {
                                       await HapticFeedback.selectionClick();
