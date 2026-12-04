@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
-import '../../../core/widgets/glass/ambient_background.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/utils/search_text.dart';
@@ -13,11 +13,9 @@ import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/studio.dart';
 import '../../../core/widgets/glass/glass_toggle.dart';
 import '../../../core/widgets/state_views.dart';
-import '../../recommendation/presentation/recommendations_screen.dart';
 import '../../scene/presentation/scenes_screen.dart';
 import '../data/automation_providers.dart';
 import '../domain/automation_models.dart';
-import 'automation_rule_detail_screen.dart';
 import 'automation_rule_editor_screen.dart';
 import '../domain/rule_options.dart'
     show eventFriendlyNames, formatDuration, kDelayAction;
@@ -75,11 +73,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
               Expanded(
                 child: StudioCard(
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const AmbientBackground(
-                        child: RecommendationsScreen(),
-                      ),
-                    ),
+                    MaterialPageRoute(builder: (_) => const ScenesScreen()),
                   ),
                   radius: AppRadius.card,
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -94,52 +88,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                           color: StudioColors.of(context).accentSoft,
                         ),
                         child: Icon(
-                          LucideIcons.sparkles,
-                          color: StudioColors.of(context).accent,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        'Gợi ý thông minh',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        'Từ thói quen của bạn',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: StudioColors.of(context).muted,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: StudioCard(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          const AmbientBackground(child: ScenesScreen()),
-                    ),
-                  ),
-                  radius: AppRadius.card,
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: StudioColors.of(context).accentSoft,
-                        ),
-                        child: Icon(
-                          LucideIcons.layers,
+                          LucideIcons500.layers,
                           color: accent,
                           size: 20,
                         ),
@@ -176,8 +125,8 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                   controller: _search,
                   decoration: InputDecoration(
                     isDense: true,
-                    prefixIcon: const Icon(LucideIcons.search),
-                    hintText: 'Tìm quy tắc, thiết bị…',
+                    prefixIcon: const Icon(LucideIcons500.search),
+                    hintText: 'Tìm quy tắc, thiết bị, kịch bản…',
                     filled: true,
                     fillColor: StudioColors.of(context).card,
                     border: OutlineInputBorder(
@@ -204,7 +153,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                 child: IconButton.outlined(
                   tooltip: 'Lọc quy tắc',
                   onPressed: () => _openFilters(context, allRules),
-                  icon: const Icon(LucideIcons.slidersHorizontal),
+                  icon: const Icon(LucideIcons500.slidersHorizontal),
                   style: IconButton.styleFrom(
                     backgroundColor: StudioColors.of(context).card,
                     side: BorderSide(color: StudioColors.of(context).border),
@@ -224,7 +173,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                 padding: const EdgeInsets.only(top: 8),
                 child: StudioButton(
                   onPressed: _clearFilters,
-                  icon: LucideIcons.x,
+                  icon: LucideIcons500.x,
                   label: 'Đang lọc ($_filterCount) · Bỏ lọc',
                   kind: StudioButtonKind.secondary,
                   small: true,
@@ -254,23 +203,25 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       EmptyView(
-                        message: isFiltered
-                            ? 'Không có quy tắc nào khớp bộ lọc này.'
-                            : 'Chưa có quy tắc nào.\nTạo quy tắc để nhà tự bật/tắt thiết bị theo giờ hoặc cảm biến.',
-                        icon: LucideIcons.split,
+                        message: _query.isNotEmpty
+                            ? 'Không tìm thấy quy tắc\nThử từ khóa khác hoặc xóa bộ lọc tìm kiếm.'
+                            : isFiltered
+                            ? 'Chưa có quy tắc phù hợp\nThử đổi bộ lọc trạng thái hoặc loại kích hoạt.'
+                            : 'Chưa có quy tắc nào\nQuy tắc giúp ngôi nhà tự phản ứng với cảm biến, sự kiện hoặc giờ hẹn.',
+                        icon: LucideIcons500.split,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       if (isFiltered)
                         StudioButton(
                           onPressed: _clearFilters,
-                          icon: LucideIcons.filterX,
-                          label: 'Xoá bộ lọc',
+                          icon: LucideIcons500.filterX,
+                          label: 'Xóa bộ lọc',
                           kind: StudioButtonKind.outline,
                         )
                       else
                         StudioButton(
                           onPressed: () => _openEditor(context),
-                          icon: LucideIcons.plus,
+                          icon: LucideIcons500.plus,
                           label: 'Tạo quy tắc',
                         ),
                     ],
@@ -286,7 +237,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                 'Chạy khi giá trị cảm biến khớp điều kiện',
               ),
               ('EVENT', 'Sự kiện', 'Chạy khi thiết bị báo một sự kiện'),
-              ('SCHEDULE', 'Lịch giờ', 'Chạy vào giờ đã hẹn'),
+              ('SCHEDULE', 'Lịch', 'Chạy vào giờ đã hẹn'),
             ];
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,7 +260,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                         padding: const EdgeInsets.only(bottom: AppSpacing.md),
                         child: _RuleListItem(
                           rule: rule,
-                          onTap: () => _openDetail(context, rule),
+                          onTap: () => _openEditor(context, rule: rule),
                           onToggle: () async {
                             await HapticFeedback.selectionClick();
                             final ok = await ref
@@ -319,23 +270,23 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                             showStudioAlert(
                               context,
                               !ok
-                                  ? 'Không đổi được trạng thái quy tắc. Thử lại sau.'
+                                  ? 'Không thể đổi trạng thái quy tắc'
                                   : rule.enabled
-                                  ? 'Đã tắt "${rule.name}"'
-                                  : 'Đã bật "${rule.name}"',
+                                  ? 'Đã tắt quy tắc'
+                                  : 'Đã bật quy tắc',
                               success: ok,
                             );
                           },
                           menu: (ctx) => [
                             menuItem(
                               ctx,
-                              LucideIcons.pencil,
+                              LucideIcons500.pencil,
                               'Chỉnh sửa',
                               () => _openEditor(context, rule: rule),
                             ),
                             menuItem(
                               ctx,
-                              LucideIcons.history,
+                              LucideIcons500.history,
                               'Xem lịch sử',
                               () => _openEditor(
                                 context,
@@ -346,20 +297,20 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                             if (rule.triggerType.toUpperCase() == 'SCHEDULE')
                               menuItem(
                                 ctx,
-                                LucideIcons.alarmClock,
+                                LucideIcons500.alarmClock,
                                 'Lịch chạy',
                                 () => _openEditor(context, rule: rule),
                               ),
                             menuItem(
                               ctx,
-                              LucideIcons.copy,
+                              LucideIcons500.copy,
                               'Nhân bản',
                               () => _duplicate(context, rule),
                             ),
                             menuItem(
                               ctx,
-                              LucideIcons.trash2,
-                              'Xoá quy tắc',
+                              LucideIcons500.trash2,
+                              'Xóa quy tắc',
                               () => _delete(context, rule),
                               danger: true,
                             ),
@@ -375,7 +326,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
           error: (e, _) => Padding(
             padding: const EdgeInsets.only(top: 30),
             child: ErrorView(
-              message: 'Không tải được quy tắc. Kiểm tra kết nối rồi thử lại.',
+              message: 'Không thể tải danh sách quy tắc tự động.',
               onRetry: () =>
                   ref.read(automationRulesListProvider.notifier).refresh(),
             ),
@@ -411,7 +362,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
       },
     };
     final targets = <(String, String)>[
-      ('', 'Mọi thiết bị và nhóm'),
+      ('', 'Mọi thiết bị'),
       for (final g in groups) ('g:${g.id}', 'Nhóm · ${g.name}'),
       for (final e in devices.entries) ('d:${e.key}', e.value),
     ];
@@ -476,16 +427,16 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                           ),
                       ],
                     ),
-                    title('Kiểu kích hoạt'),
+                    title('Loại kích hoạt'),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
                         for (final (key, label) in const [
-                          ('all', 'Mọi kiểu'),
+                          ('all', 'Mọi loại'),
                           ('SENSOR', 'Cảm biến'),
                           ('EVENT', 'Sự kiện'),
-                          ('SCHEDULE', 'Giờ hẹn'),
+                          ('SCHEDULE', 'Lịch'),
                         ])
                           ChoiceChip(
                             label: Text(
@@ -505,7 +456,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(label, style: TextStyle(color: c.text)),
                         trailing: _target == value
-                            ? Icon(LucideIcons.check, color: c.accent)
+                            ? Icon(LucideIcons500.check, color: c.accent)
                             : null,
                         onTap: () => update(() => _target = value),
                       ),
@@ -574,21 +525,8 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
   }) async {
     await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(
-        builder: (_) => AmbientBackground(
-          child: AutomationRuleEditorScreen(rule: rule, openHistory: history),
-        ),
-      ),
-    );
-    if (mounted) {
-      unawaited(ref.read(automationRulesListProvider.notifier).refresh());
-    }
-  }
-
-  Future<void> _openDetail(BuildContext context, AutomationRule rule) async {
-    await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
         builder: (_) =>
-            AmbientBackground(child: AutomationRuleDetailScreen(rule: rule)),
+            AutomationRuleEditorScreen(rule: rule, openHistory: history),
       ),
     );
     if (mounted) {
@@ -600,11 +538,14 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
     try {
       await ref.read(automationRulesListProvider.notifier).duplicateRule(rule);
       if (context.mounted) {
-        showStudioAlert(context, 'Đã tạo bản sao (đang tắt)');
+        showStudioAlert(
+          context,
+          'Đã nhân bản quy tắc\nĐã tạo bản sao cho “${rule.name}”',
+        );
       }
     } catch (_) {
       if (context.mounted) {
-        showStudioAlert(context, 'Không nhân bản được quy tắc', success: false);
+        showStudioAlert(context, 'Không thể nhân bản quy tắc', success: false);
       }
     }
   }
@@ -612,9 +553,11 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
   Future<void> _delete(BuildContext context, AutomationRule rule) async {
     final ok = await showStudioConfirm(
       context,
-      title: 'Xoá quy tắc?',
-      message: '"${rule.name}" sẽ ngừng chạy và bị xoá vĩnh viễn.',
-      confirmLabel: 'Xoá quy tắc',
+      title: 'Xóa quy tắc tự động',
+      message:
+          'Bạn có chắc chắn muốn xóa quy tắc “${rule.name}”? Thao tác này không thể hoàn tác.',
+      confirmLabel: 'Xóa quy tắc',
+      cancelLabel: 'Hủy',
       destructive: true,
     );
     if (!ok) return;
@@ -625,8 +568,8 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
     showStudioAlert(
       context,
       deleted
-          ? 'Đã xoá "${rule.name}"'
-          : 'Không xoá được quy tắc. Thử lại sau.',
+          ? 'Đã xóa quy tắc\nQuy tắc “${rule.name}” đã được xóa.'
+          : 'Không thể xóa quy tắc',
       success: deleted,
     );
   }
@@ -649,7 +592,7 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
         padding: const EdgeInsets.only(bottom: AppSpacing.md),
         child: StudioButton(
           onPressed: () => _openEditor(context),
-          icon: LucideIcons.plus,
+          icon: LucideIcons500.plus,
           label: 'Tạo quy tắc',
         ),
       ),
@@ -664,11 +607,12 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
               automaticallyImplyLeading: false,
               toolbarHeight: 68,
               flexibleSpace: GlassAppBar(
-                title: 'Tự động hoá',
-                onBack: () => Navigator.of(context).maybePop(),
+                title: 'Tự động hóa',
+                onBack: () =>
+                    context.canPop() ? context.pop() : context.go('/home'),
                 actions: [
                   GlassIconButton(
-                    icon: LucideIcons.refreshCw,
+                    icon: LucideIcons500.refreshCw,
                     tooltip: 'Làm mới',
                     onTap: () => ref
                         .read(automationRulesListProvider.notifier)
@@ -745,9 +689,9 @@ class _RuleListItem extends StatelessWidget {
   final List<PopupMenuEntry<VoidCallback>> Function(BuildContext) menu;
 
   static IconData triggerIcon(String type) => switch (type.toUpperCase()) {
-    'SCHEDULE' => LucideIcons.clock,
-    'EVENT' => LucideIcons.zap,
-    _ => LucideIcons.radio,
+    'SCHEDULE' => LucideIcons500.clock,
+    'EVENT' => LucideIcons500.zap,
+    _ => LucideIcons500.radio,
   };
 
   String get _when {
@@ -817,7 +761,7 @@ class _RuleListItem extends StatelessWidget {
                       children: [
                         StudioTag(
                           label: on ? 'Đang bật' : 'Đang tắt',
-                          icon: LucideIcons.dot,
+                          icon: LucideIcons500.dot,
                           color: on ? c.on : null,
                         ),
                         StudioTag(
@@ -827,7 +771,7 @@ class _RuleListItem extends StatelessWidget {
                         if (noActions)
                           StudioTag(
                             label: 'Thiếu hành động',
-                            icon: LucideIcons.triangleAlert,
+                            icon: LucideIcons500.triangleAlert,
                             color: c.warn,
                           ),
                       ],
@@ -842,8 +786,10 @@ class _RuleListItem extends StatelessWidget {
                     : 'Bật quy tắc ${rule.name}',
                 child: Tooltip(
                   message: noActions && !on
-                      ? 'Thêm hành động trước khi bật'
-                      : '',
+                      ? 'Chưa thể bật · Thiếu hành động'
+                      : on
+                      ? 'Tắt quy tắc'
+                      : 'Bật quy tắc',
                   child: GlassToggle(
                     activeColor: StudioColors.of(context).on,
                     value: on,
@@ -852,8 +798,8 @@ class _RuleListItem extends StatelessWidget {
                 ),
               ),
               PopupMenuButton<VoidCallback>(
-                tooltip: 'Tuỳ chọn ${rule.name}',
-                icon: Icon(LucideIcons.ellipsis, color: c.muted),
+                tooltip: 'Thao tác khác',
+                icon: Icon(LucideIcons500.ellipsis, color: c.muted),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                   side: BorderSide(color: c.border),
@@ -865,82 +811,79 @@ class _RuleListItem extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Opacity(
-            opacity: on ? 1 : 0.6,
-            child: Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(right: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: on ? c.soft : c.card,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Column(
-                children: [
-                  _FlowLine(
-                    icon: triggerIcon(rule.triggerType),
-                    label: 'Khi',
-                    text: _when,
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Icon(
-                          LucideIcons.arrowRight,
-                          size: 16,
-                          color: c.accent,
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: on ? c.soft : c.card,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                _FlowLine(
+                  icon: triggerIcon(rule.triggerType),
+                  label: 'Khi',
+                  text: _when,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Icon(
+                        LucideIcons500.arrowRight,
+                        size: 16,
+                        color: c.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: SizedBox(
+                        width: 28,
+                        child: Text(
+                          'Thì',
+                          style: TextStyle(fontSize: 12.5, color: c.muted),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: SizedBox(
-                          width: 28,
-                          child: Text(
-                            'Thì',
-                            style: TextStyle(fontSize: 12.5, color: c.muted),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: noActions
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 5),
-                                child: Text(
-                                  'Chưa có hành động',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: c.warn,
-                                  ),
+                    ),
+                    Expanded(
+                      child: noActions
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: Text(
+                                'Chưa có hành động',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.warn,
                                 ),
-                              )
-                            : Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  for (final a in actions.take(3))
-                                    _ActionChip(
-                                      icon: _actionIcon(a),
-                                      text: capitalize(
-                                        actionSentence(a, null, null),
-                                      ),
-                                    ),
-                                  if (actions.length > 3)
-                                    StudioTag(
-                                      label: '+${actions.length - 3}',
-                                      color: c.accent,
-                                    ),
-                                ],
                               ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                            )
+                          : Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final a in actions.take(3))
+                                  _ActionChip(
+                                    icon: _actionIcon(a),
+                                    text: capitalize(
+                                      actionSentence(a, null, null),
+                                    ),
+                                  ),
+                                if (actions.length > 3)
+                                  StudioTag(
+                                    label: '+${actions.length - 3}',
+                                    color: c.accent,
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -950,9 +893,9 @@ class _RuleListItem extends StatelessWidget {
 }
 
 IconData _actionIcon(RuleAction a) {
-  if (a.action == kDelayAction) return LucideIcons.hourglass;
-  if (a.sceneId != null) return LucideIcons.sparkles;
-  if (a.groupId != null) return LucideIcons.layoutGrid;
+  if (a.action == kDelayAction) return LucideIcons500.hourglass;
+  if (a.sceneId != null) return LucideIcons500.sparkles;
+  if (a.groupId != null) return LucideIcons500.layoutGrid;
   return studioDeviceIcon(null, a.deviceName);
 }
 

@@ -224,6 +224,13 @@ class SceneExecutionDetail {
   }
 }
 
+/// A run counts as successful like on the web (sceneRunMessage.ts runSucceeded).
+bool runSucceeded(SceneExecution run) {
+  if (run.status == 'SUCCESS') return true;
+  if (run.status == 'PENDING' || run.resultDetail.isEmpty) return false;
+  return run.resultDetail.every((r) => r.success);
+}
+
 /// null when every device ran; otherwise which devices failed and why (same wording as web sceneRunMessage.ts).
 String? sceneRunMessage(Scene? scene, SceneExecution run) {
   final failed = run.resultDetail.where((r) => !r.success).toList();

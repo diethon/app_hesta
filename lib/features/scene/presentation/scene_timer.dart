@@ -32,7 +32,7 @@ String formatCountdown(Duration left) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
 }
 
-/// Live "Chạy sau m:ss" text; shows "Sắp chạy…" while waiting for the server to fire.
+/// Live "Chạy sau m:ss" text; shows "Đang chạy…" while waiting for the server to fire.
 class SceneCountdown extends StatefulWidget {
   const SceneCountdown({required this.runAt, this.style, super.key});
 
@@ -66,7 +66,7 @@ class _SceneCountdownState extends State<SceneCountdown> {
     final left = widget.runAt.difference(DateTime.now().add(sceneClockSkew));
     return Text(
       left.inMilliseconds <= 0
-          ? 'Sắp chạy…'
+          ? 'Đang chạy…'
           : 'Chạy sau ${formatCountdown(left)}',
       style: widget.style,
     );
@@ -74,19 +74,21 @@ class _SceneCountdownState extends State<SceneCountdown> {
 }
 
 /// Asks how long to wait; returns the delay in seconds, or null if dismissed.
-Future<int?> showRunLaterSheet(BuildContext context) {
+Future<int?> showRunLaterSheet(BuildContext context, {String? sceneName}) {
   return showModalBottomSheet<int>(
     useRootNavigator: true,
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: StudioColors.of(context).card,
-    builder: (_) => const _RunLaterSheet(),
+    builder: (_) => _RunLaterSheet(sceneName: sceneName),
   );
 }
 
 class _RunLaterSheet extends StatefulWidget {
-  const _RunLaterSheet();
+  const _RunLaterSheet({this.sceneName});
+
+  final String? sceneName;
 
   @override
   State<_RunLaterSheet> createState() => _RunLaterSheetState();
@@ -130,13 +132,18 @@ class _RunLaterSheetState extends State<_RunLaterSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Hẹn giờ chạy một lần',
+            widget.sceneName ?? 'Hẹn giờ chạy một lần',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
               color: c.text,
             ),
           ),
+          if (widget.sceneName != null)
+            Text(
+              'Hẹn giờ chạy một lần',
+              style: TextStyle(fontSize: 12.5, color: c.faint),
+            ),
           const SizedBox(height: 4),
           Text(
             'Kịch bản sẽ tự chạy một lần sau khoảng thời gian bạn chọn. Đặt lại sẽ thay hẹn giờ cũ.',

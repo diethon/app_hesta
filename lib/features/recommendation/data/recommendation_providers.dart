@@ -202,17 +202,20 @@ class RecommendationsListNotifier extends AsyncNotifier<List<Recommendation>> {
   }
 }
 
-/// Home banner pick, like the web SpotlightRecommendationBanner. Refetched whenever the list changes
-/// (approve/reject/dismiss/generate), so the banner never shows an answered suggestion.
+/// Home banner pick, like the web SpotlightRecommendationBanner: only `/top`, and a failure just
+/// hides the banner so Home keeps working.
 final topRecommendationProvider = FutureProvider.autoDispose<Recommendation?>((
   ref,
 ) async {
   final homeId = ref.watch(currentHomeIdProvider);
-  await ref.watch(recommendationsListProvider.future);
   if (homeId == null || kUseMockData) return null;
-  return ref
-      .read(recommendationRepositoryProvider)
-      .getTopRecommendation(homeId);
+  try {
+    return await ref
+        .read(recommendationRepositoryProvider)
+        .getTopRecommendation(homeId);
+  } catch (_) {
+    return null;
+  }
 });
 
 final mlModelStatusProvider =

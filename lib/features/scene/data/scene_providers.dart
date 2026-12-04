@@ -95,7 +95,7 @@ class ScenesListNotifier extends AsyncNotifier<List<Scene>> {
       _setPendingRun(sceneId, null);
       return null;
     } catch (_) {
-      return 'Không huỷ được hẹn giờ';
+      return 'Không hủy được hẹn giờ';
     }
   }
 

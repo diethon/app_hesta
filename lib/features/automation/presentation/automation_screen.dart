@@ -3,15 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
-import '../../../core/widgets/glass/ambient_background.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/studio.dart';
 import '../../../core/widgets/glass/glass_segmented_control.dart';
-import '../../recommendation/data/recommendation_providers.dart';
-import '../../recommendation/presentation/recommendations_screen.dart';
 import '../../scene/data/scene_providers.dart';
 import '../../scene/presentation/scene_editor_screen.dart';
 import '../../scene/presentation/scenes_screen.dart';
@@ -19,7 +17,8 @@ import '../data/automation_providers.dart';
 import 'automation_rule_editor_screen.dart';
 import 'automation_rules_screen.dart';
 
-/// Trung tâm Tự động hoá: 3 tab Quy tắc / Kịch bản / Gợi ý.
+/// Trung tâm Tự động hóa: 2 tab Quy tắc / Kịch bản.
+/// Gợi ý thói quen chạy ngầm ở backend, app không hiển thị.
 class AutomationScreen extends ConsumerStatefulWidget {
   const AutomationScreen({this.initialTab = 0, super.key});
 
@@ -35,18 +34,15 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedTab = widget.initialTab.clamp(0, 2);
+    _selectedTab = widget.initialTab.clamp(0, 1);
   }
 
   Future<void> _handleRefresh() async {
     await HapticFeedback.lightImpact();
     if (_selectedTab == 0) {
       await ref.read(automationRulesListProvider.notifier).refresh();
-    } else if (_selectedTab == 1) {
-      await ref.read(scenesListProvider.notifier).refresh();
     } else {
-      await ref.read(recommendationsListProvider.notifier).refresh();
-      await ref.read(mlModelStatusProvider.notifier).refresh();
+      await ref.read(scenesListProvider.notifier).refresh();
     }
   }
 
@@ -54,13 +50,13 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
     Widget editor,
     Future<void> Function() refresh,
   ) async {
-    await Navigator.of(context, rootNavigator: true).push<bool>(
-      MaterialPageRoute(builder: (_) => AmbientBackground(child: editor)),
-    );
+    await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<bool>(MaterialPageRoute(builder: (_) => editor));
     if (mounted) unawaited(refresh());
   }
 
-  /// Tab Gợi ý không có nút nổi: gợi ý tự xuất hiện khi hệ thống thấy thói quen.
   Widget? _buildFAB(Color accent) {
     final (String label, VoidCallback onTap)? fab = switch (_selectedTab) {
       0 => (
@@ -87,7 +83,7 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
       ),
       child: StudioButton(
         onPressed: fab.$2,
-        icon: LucideIcons.plus,
+        icon: LucideIcons500.plus,
         label: fab.$1,
       ),
     );
@@ -100,13 +96,6 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
     final rulesCount =
         ref.watch(automationRulesListProvider).valueOrNull?.length ?? 0;
     final scenesCount = ref.watch(scenesListProvider).valueOrNull?.length ?? 0;
-    final pendingRecsCount =
-        ref
-            .watch(recommendationsListProvider)
-            .valueOrNull
-            ?.where((r) => r.isPending)
-            .length ??
-        0;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -122,11 +111,17 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
               automaticallyImplyLeading: false,
               toolbarHeight: 68,
               flexibleSpace: GlassAppBar(
-                title: 'Tự động hoá',
-                onBack: () => Navigator.of(context).maybePop(),
+                title: 'Tự động hóa',
+                onBack: () =>
+                    context.canPop() ? context.pop() : context.go('/home'),
                 actions: [
                   GlassIconButton(
-                    icon: LucideIcons.refreshCw,
+                    icon: LucideIcons500.shield,
+                    tooltip: 'Giám hộ',
+                    onTap: () => context.push('/guardian'),
+                  ),
+                  GlassIconButton(
+                    icon: LucideIcons500.refreshCw,
                     tooltip: 'Làm mới',
                     onTap: _handleRefresh,
                   ),
@@ -151,17 +146,11 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
                     segments: [
                       GlassSegment(
                         label: 'Quy tắc ($rulesCount)',
-                        icon: LucideIcons.split,
+                        icon: LucideIcons500.split,
                       ),
                       GlassSegment(
                         label: 'Kịch bản ($scenesCount)',
-                        icon: LucideIcons.layers,
-                      ),
-                      GlassSegment(
-                        label: pendingRecsCount > 0
-                            ? 'Gợi ý ($pendingRecsCount)'
-                            : 'Gợi ý',
-                        icon: LucideIcons.sparkles,
+                        icon: LucideIcons500.layers,
                       ),
                     ],
                   ),
@@ -173,7 +162,6 @@ class _AutomationScreenState extends ConsumerState<AutomationScreen> {
                     children: const [
                       AutomationRulesScreen(isEmbedded: true),
                       ScenesScreen(isEmbedded: true),
-                      RecommendationsScreen(isEmbedded: true),
                     ],
                   ),
                 ]),

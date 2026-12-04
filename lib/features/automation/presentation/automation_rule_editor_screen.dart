@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
 import '../../../core/network/error_mapper.dart';
 import '../../../core/utils/time_format.dart';
@@ -451,7 +451,7 @@ class _AutomationRuleEditorScreenState
       devices: _devices,
       roomNames: _roomNames,
       mode: DevicePickMode.actionableOnly,
-      title: 'Chọn thiết bị',
+      title: 'Chọn thiết bị điều khiển',
       selectedId: act.deviceId,
     );
     if (d == null) return;
@@ -512,7 +512,7 @@ class _AutomationRuleEditorScreenState
       devices: _devices,
       roomNames: _roomNames,
       mode: DevicePickMode.all,
-      title: 'Chỉ khi từ thiết bị',
+      title: 'Chọn thiết bị phát sinh sự kiện',
       selectedId: current.deviceId,
     );
     if (d != null) {
@@ -531,12 +531,14 @@ class _AutomationRuleEditorScreenState
     String body,
     String ok, {
     bool danger = false,
+    String cancel = 'Hủy',
   }) async {
     return showStudioConfirm(
       context,
       title: title,
       message: body,
       confirmLabel: ok,
+      cancelLabel: cancel,
       destructive: danger,
     );
   }
@@ -545,8 +547,9 @@ class _AutomationRuleEditorScreenState
     if (_dirty &&
         !await _confirm(
           'Bỏ thay đổi?',
-          'Những thay đổi chưa lưu sẽ bị mất.',
+          'Bạn có các thay đổi chưa được lưu trong quy tắc này. Bạn có chắc chắn muốn thoát mà không lưu?',
           'Bỏ thay đổi',
+          cancel: 'Tiếp tục chỉnh sửa',
           danger: true,
         )) {
       return;
@@ -557,9 +560,9 @@ class _AutomationRuleEditorScreenState
   Future<void> _delete() async {
     final rule = widget.rule!;
     if (!await _confirm(
-      'Xoá quy tắc?',
-      '"${rule.name}" sẽ ngừng chạy và bị xoá vĩnh viễn.',
-      'Xoá',
+      'Xóa quy tắc tự động',
+      'Bạn có chắc chắn muốn xóa quy tắc “${rule.name}”? Hành động này không thể hoàn tác.',
+      'Xóa quy tắc',
       danger: true,
     )) {
       return;
@@ -569,15 +572,11 @@ class _AutomationRuleEditorScreenState
         .deleteRule(rule.id);
     if (!mounted) return;
     if (!deleted) {
-      showStudioAlert(
-        context,
-        'Không xoá được quy tắc. Thử lại sau.',
-        success: false,
-      );
+      showStudioAlert(context, 'Không thể xóa quy tắc', success: false);
       return;
     }
     Navigator.of(context).pop(true);
-    showStudioAlert(context, 'Đã xoá "${rule.name}"');
+    showStudioAlert(context, 'Đã xóa quy tắc');
   }
 
   Future<void> _duplicate() async {
@@ -587,22 +586,21 @@ class _AutomationRuleEditorScreenState
           .duplicateRule(widget.rule!);
       if (mounted) {
         Navigator.of(context).pop(true);
-        showStudioAlert(context, 'Đã tạo bản sao (đang tắt)');
+        showStudioAlert(
+          context,
+          'Đã nhân bản quy tắc\nĐã tạo bản sao cho “${widget.rule!.name}”',
+        );
       }
     } catch (e) {
       if (mounted) {
-        showStudioAlert(
-          context,
-          'Không nhân bản được: ${_reason(e)}',
-          success: false,
-        );
+        showStudioAlert(context, 'Không thể nhân bản quy tắc', success: false);
       }
     }
   }
 
-  String _reason(Object e) => e is DioException
-      ? readBackendError(e.response?.data).message ?? e.message ?? 'Lỗi mạng'
-      : e.toString();
+  /// The backend's message when it sent one (the web shows err.message), else null.
+  String? _reason(Object e) =>
+      e is DioException ? readBackendError(e.response?.data).message : null;
 
   Future<void> _save() async {
     if (_error != null) return;
@@ -665,13 +663,16 @@ class _AutomationRuleEditorScreenState
       await ref.read(automationRulesListProvider.notifier).refresh();
       if (mounted) {
         Navigator.of(context).pop(true);
-        showStudioAlert(context, _isEdit ? 'Đã lưu quy tắc' : 'Đã tạo quy tắc');
+        showStudioAlert(
+          context,
+          _isEdit ? 'Đã cập nhật quy tắc' : 'Đã tạo quy tắc thành công',
+        );
       }
     } catch (e) {
       if (mounted) {
         showStudioAlert(
           context,
-          'Lưu quy tắc thất bại: ${_reason(e)}',
+          _reason(e) ?? 'Không thể lưu quy tắc',
           success: false,
         );
       }
@@ -709,25 +710,32 @@ class _AutomationRuleEditorScreenState
                   child: GlassAppBar(
                     title: _showTemplates
                         ? 'Tạo quy tắc'
-                        : (_isEdit ? 'Sửa quy tắc' : 'Quy tắc mới'),
+                        : (_isEdit ? 'Chỉnh sửa quy tắc' : 'Quy tắc mới'),
+                    subtitle: _isEdit
+                        ? '${switch (_trigger) {
+                            'SENSOR' => 'Cảm biến',
+                            'EVENT' => 'Sự kiện',
+                            _ => 'Lịch giờ',
+                          }} · ${_enabled ? 'Đang bật' : 'Đang tắt'}'
+                        : null,
                     onBack: _close,
                     actions: [
                       if (_isEdit)
                         PopupMenuButton<VoidCallback>(
-                          tooltip: 'Tuỳ chọn',
-                          icon: Icon(LucideIcons.ellipsis, color: c.text),
+                          tooltip: 'Thao tác khác',
+                          icon: Icon(LucideIcons500.ellipsis, color: c.text),
                           onSelected: (fn) => fn(),
                           itemBuilder: (ctx) => [
                             menuItem(
                               ctx,
-                              LucideIcons.copy,
+                              LucideIcons500.copy,
                               'Nhân bản',
                               _duplicate,
                             ),
                             menuItem(
                               ctx,
-                              LucideIcons.trash2,
-                              'Xoá quy tắc',
+                              LucideIcons500.trash2,
+                              'Xóa quy tắc',
                               _delete,
                               danger: true,
                             ),
@@ -753,6 +761,11 @@ class _AutomationRuleEditorScreenState
                           onSelect: (i) =>
                               _applyTemplate(automationTemplates[i]),
                           onBlank: () => _applyTemplate(null),
+                          subtitle:
+                              'Chọn một mẫu có sẵn hoặc bắt đầu với quy tắc trống',
+                          blankTitle: 'Tạo quy tắc trống',
+                          blankDescription:
+                              'Tự thiết lập điều kiện và hành động tùy ý',
                         ),
                       ],
                     )
@@ -783,7 +796,10 @@ class _AutomationRuleEditorScreenState
                           ),
                         Expanded(
                           child: _tab == 1
-                              ? _History(ruleId: widget.rule!.id)
+                              ? _History(
+                                  ruleId: widget.rule!.id,
+                                  actionCount: widget.rule!.actions.length,
+                                )
                               : ListView(
                                   key: ValueKey('step$_step'),
                                   padding: const EdgeInsets.fromLTRB(
@@ -815,19 +831,19 @@ class _AutomationRuleEditorScreenState
     const triggers = [
       (
         'SENSOR',
-        LucideIcons.radio,
+        LucideIcons500.radio,
         'Theo cảm biến',
         'VD: có người đi qua, nhiệt độ trên 30°C',
       ),
       (
         'EVENT',
-        LucideIcons.zap,
+        LucideIcons500.zap,
         'Khi có sự kiện',
         'VD: cửa được mở, chuông cửa reo',
       ),
       (
         'SCHEDULE',
-        LucideIcons.clock,
+        LucideIcons500.clock,
         'Theo giờ hẹn',
         'VD: 18:00 mỗi ngày, 7:00 các ngày đi làm',
       ),
@@ -836,7 +852,7 @@ class _AutomationRuleEditorScreenState
       _StepTitle(
         'Khi nào quy tắc sẽ chạy?',
         _isEdit
-            ? 'Không thể đổi kiểu kích hoạt sau khi đã tạo.'
+            ? 'Không thể đổi loại kích hoạt sau khi tạo. Hãy tạo quy tắc mới.'
             : 'Chọn một kiểu kích hoạt, rồi điền chi tiết bên dưới.',
       ),
       for (final (type, icon, title, hint) in triggers)
@@ -916,7 +932,7 @@ class _AutomationRuleEditorScreenState
         children: [
           Expanded(
             child: _AddButton(
-              icon: LucideIcons.monitorSmartphone,
+              icon: LucideIcons500.monitorSmartphone,
               label: 'Điều khiển thiết bị',
               onTap: () => setState(() {
                 _actions.add(const RuleAction(action: 'TURN_ON'));
@@ -927,7 +943,7 @@ class _AutomationRuleEditorScreenState
           const SizedBox(width: 8),
           Expanded(
             child: _AddButton(
-              icon: LucideIcons.sparkles,
+              icon: LucideIcons500.sparkles,
               label: 'Chạy kịch bản',
               onTap: () => setState(() {
                 _actions.add(const RuleAction(action: 'EXECUTE_SCENE'));
@@ -942,7 +958,7 @@ class _AutomationRuleEditorScreenState
         children: [
           Expanded(
             child: _AddButton(
-              icon: LucideIcons.layoutGrid,
+              icon: LucideIcons500.layoutGrid,
               label: 'Điều khiển cả nhóm',
               onTap: () {
                 setState(() {
@@ -958,7 +974,7 @@ class _AutomationRuleEditorScreenState
           const SizedBox(width: 8),
           Expanded(
             child: _AddButton(
-              icon: LucideIcons.hourglass,
+              icon: LucideIcons500.hourglass,
               label: 'Chờ một lúc',
               onTap: () => setState(() {
                 _actions.add(
@@ -1001,22 +1017,25 @@ class _AutomationRuleEditorScreenState
         maxLength: 40,
         decoration: const InputDecoration(
           labelText: 'Tên quy tắc',
-          hintText: 'VD: Bật đèn khi có người',
+          hintText: 'Nhập tên quy tắc (vd: Bật đèn khi về nhà)...',
         ),
       ),
       if (_showDesc)
         TextField(
           controller: _desc,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: 'Ghi chú (tuỳ chọn)'),
+          decoration: const InputDecoration(
+            labelText: 'Mô tả',
+            hintText: 'Mô tả mục đích hoặc ghi chú cho quy tắc này...',
+          ),
         )
       else
         Align(
           alignment: Alignment.centerLeft,
           child: StudioButton(
             onPressed: () => setState(() => _showDesc = true),
-            icon: LucideIcons.plus,
-            label: 'Thêm ghi chú',
+            icon: LucideIcons500.plus,
+            label: 'Thêm mô tả',
             kind: StudioButtonKind.ghost,
             small: true,
           ),
@@ -1031,7 +1050,7 @@ class _AutomationRuleEditorScreenState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Bật quy tắc',
+                    'Kích hoạt quy tắc',
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,
@@ -1040,8 +1059,8 @@ class _AutomationRuleEditorScreenState
                   ),
                   Text(
                     _enabled
-                        ? 'Quy tắc chạy ngay sau khi lưu'
-                        : 'Lưu lại nhưng chưa cho chạy',
+                        ? 'Đang bật · Nhấn để tắt'
+                        : 'Đang tắt · Nhấn để bật',
                     style: TextStyle(fontSize: 12.5, color: c.muted),
                   ),
                 ],
@@ -1086,7 +1105,7 @@ class _AutomationRuleEditorScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Quy tắc cũ này dùng lẫn VÀ / HOẶC. Khi lưu, mọi điều kiện sẽ dùng chung một toán tử.',
+                  'Quy tắc dùng điều kiện kết hợp nâng cao. Chọn lại VÀ/HOẶC sẽ áp dụng đồng nhất.',
                   style: TextStyle(fontSize: 13, color: c.text),
                 ),
                 const SizedBox(height: 8),
@@ -1138,7 +1157,7 @@ class _AutomationRuleEditorScreenState
       ],
       const SizedBox(height: 4),
       _AddButton(
-        icon: LucideIcons.plus,
+        icon: LucideIcons500.plus,
         label: 'Thêm điều kiện',
         onTap: () => setState(() {
           _conditions.add(
@@ -1196,7 +1215,7 @@ class _AutomationRuleEditorScreenState
     return [
       const FieldLabel('Sự kiện hệ thống'),
       PickerField(
-        icon: known?.icon ?? LucideIcons.zap,
+        icon: known?.icon ?? LucideIcons500.zap,
         label: code.isEmpty
             ? 'Chọn sự kiện'
             : (known?.name ?? eventLabel(code)),
@@ -1216,7 +1235,7 @@ class _AutomationRuleEditorScreenState
                   () => _conditions[0] = cond!.copyWith(clearDevice: true),
                 ),
                 child: Text(
-                  'Xoá chọn thiết bị',
+                  'Xóa chọn thiết bị',
                   style: TextStyle(fontSize: 12, color: c.danger),
                 ),
               ),
@@ -1224,9 +1243,7 @@ class _AutomationRuleEditorScreenState
       PickerField(
         icon: deviceIconFor(src),
         label: src?.name ?? 'Mọi thiết bị',
-        caption: src == null
-            ? 'Để trống = mọi thiết bị'
-            : rooms[src.roomId] ?? 'Thiết bị',
+        caption: src == null ? 'Để trống = mọi thiết bị' : 'Thiết bị đã chọn',
         online: src == null ? null : src.status == DeviceStatus.online,
         onTap: _pickEventSource,
       ),
@@ -1253,7 +1270,7 @@ class _AutomationRuleEditorScreenState
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: [
-                    Icon(LucideIcons.info, size: 16, color: c.warn),
+                    Icon(LucideIcons500.info, size: 16, color: c.warn),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -1288,11 +1305,13 @@ class _AutomationRuleEditorScreenState
                         ? _save
                         : () => _goTo(_step + 1),
                     loading: busy,
-                    icon: last ? LucideIcons.check : null,
+                    icon: last ? LucideIcons500.check : null,
                     label: !last
                         ? 'Tiếp tục'
+                        : busy
+                        ? 'Đang lưu quy tắc...'
                         : _isEdit
-                        ? 'Lưu thay đổi'
+                        ? 'Lưu quy tắc'
                         : 'Tạo quy tắc',
                     expand: true,
                   ),
@@ -1356,7 +1375,11 @@ class _StepBar extends StatelessWidget {
                             ? c.accentSoft
                             : c.soft,
                         child: i < current
-                            ? Icon(LucideIcons.check, size: 15, color: c.accent)
+                            ? Icon(
+                                LucideIcons500.check,
+                                size: 15,
+                                color: c.accent,
+                              )
                             : Text(
                                 '${i + 1}',
                                 style: TextStyle(
@@ -1467,7 +1490,7 @@ class _ChoiceCard extends StatelessWidget {
               ),
             ),
             Icon(
-              selected ? LucideIcons.circleDot : LucideIcons.circle,
+              selected ? LucideIcons500.circleDot : LucideIcons500.circle,
               color: selected ? c.accent : c.faint,
             ),
           ],
@@ -1501,11 +1524,15 @@ class _AddButton extends StatelessWidget {
   }
 }
 
-/// Same filters as the web RuleHistoryPanel: status chips, and test runs hidden unless "Hiện lần kiểm tra".
+/// Same content as the web RuleHistoryPanel: status chips, test runs hidden unless
+/// "Hiện lần kiểm tra", runs grouped by day, each run expandable to its steps.
 class _History extends ConsumerStatefulWidget {
-  const _History({required this.ruleId});
+  const _History({required this.ruleId, required this.actionCount});
 
   final String ruleId;
+
+  /// Fallback step count when a run has no detail (web: rule.actions.length).
+  final int actionCount;
 
   @override
   ConsumerState<_History> createState() => _HistoryState();
@@ -1521,6 +1548,7 @@ class _HistoryState extends ConsumerState<_History> {
 
   String _filter = 'ALL';
   bool _showTests = false;
+  String? _expandedId;
 
   bool _matches(AutomationExecution log) {
     if (!_showTests && log.isTest) return false;
@@ -1533,29 +1561,50 @@ class _HistoryState extends ConsumerState<_History> {
     };
   }
 
+  static String _two(int n) => n.toString().padLeft(2, '0');
+
+  static String _dayLabel(DateTime d) {
+    final now = DateTime.now();
+    final day = DateTime(d.year, d.month, d.day);
+    final today = DateTime(now.year, now.month, now.day);
+    if (day == today) return 'Hôm nay';
+    if (day == today.subtract(const Duration(days: 1))) return 'Hôm qua';
+    return '${_two(d.day)}/${_two(d.month)}/${d.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = StudioColors.of(context);
+    final provider = automationRuleExecutionsProvider(widget.ruleId);
     return ref
-        .watch(automationRuleExecutionsProvider(widget.ruleId))
+        .watch(provider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, _) => Center(
-            child: Text(
-              'Không tải được lịch sử',
-              style: TextStyle(color: c.faint),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Không thể tải lịch sử chạy quy tắc. Vui lòng thử lại.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: c.danger),
+                ),
+                const SizedBox(height: 8),
+                StudioButton(
+                  label: 'Thử lại',
+                  kind: StudioButtonKind.outline,
+                  small: true,
+                  onPressed: () => ref.invalidate(provider),
+                ),
+              ],
             ),
           ),
           data: (all) {
-            if (all.isEmpty) {
-              return Center(
-                child: Text(
-                  'Quy tắc này chưa chạy lần nào.',
-                  style: TextStyle(color: c.faint),
-                ),
-              );
-            }
             final logs = all.where(_matches).toList();
+            final groups = <String, List<AutomationExecution>>{};
+            for (final log in logs) {
+              groups.putIfAbsent(_dayLabel(log.executedAt), () => []).add(log);
+            }
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
               children: [
@@ -1571,31 +1620,83 @@ class _HistoryState extends ConsumerState<_History> {
                       ),
                   ],
                 ),
-                SwitchListTile.adaptive(
+                CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
                   title: Text(
                     'Hiện lần kiểm tra',
                     style: TextStyle(fontSize: 13, color: c.muted),
                   ),
                   value: _showTests,
-                  onChanged: (v) => setState(() => _showTests = v),
+                  onChanged: (v) => setState(() => _showTests = v ?? false),
                 ),
                 if (logs.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 24),
-                    child: Center(
+                    child: Column(
+                      children: [
+                        Text(
+                          all.isEmpty
+                              ? 'Chưa có lần chạy nào cho quy tắc này.'
+                              : 'Không có kết quả phù hợp với bộ lọc hiện tại.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: c.muted),
+                        ),
+                        if (all.isNotEmpty && _filter != 'ALL') ...[
+                          const SizedBox(height: 8),
+                          StudioButton(
+                            label: 'Xóa bộ lọc',
+                            kind: StudioButtonKind.ghost,
+                            small: true,
+                            onPressed: () => setState(() {
+                              _filter = 'ALL';
+                              _showTests = true;
+                            }),
+                          ),
+                        ],
+                      ],
+                    ),
+                  )
+                else ...[
+                  for (final MapEntry(key: day, value: items)
+                      in groups.entries) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12, bottom: 6),
                       child: Text(
-                        'Không có lần chạy nào khớp bộ lọc.',
-                        style: TextStyle(color: c.faint),
+                        day.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 0.6,
+                          fontWeight: FontWeight.w700,
+                          color: c.faint,
+                        ),
                       ),
                     ),
-                  ),
-                for (final log in logs)
+                    for (final log in items)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _HistoryRow(
+                          log: log,
+                          actionCount: widget.actionCount,
+                          expanded: _expandedId == log.id,
+                          onTap: () => setState(
+                            () => _expandedId = _expandedId == log.id
+                                ? null
+                                : log.id,
+                          ),
+                        ),
+                      ),
+                  ],
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _HistoryRow(log: log),
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Hiển thị tối đa 100 lần chạy gần nhất',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: c.faint),
+                    ),
                   ),
+                ],
               ],
             );
           },
@@ -1603,36 +1704,194 @@ class _HistoryState extends ConsumerState<_History> {
   }
 }
 
-class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({required this.log});
+class _HistoryRow extends ConsumerWidget {
+  const _HistoryRow({
+    required this.log,
+    required this.actionCount,
+    required this.expanded,
+    required this.onTap,
+  });
 
   final AutomationExecution log;
+  final int actionCount;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  static String _trigger(String? raw) => switch (raw?.toUpperCase()) {
+    'SCHEDULE' => 'Lịch hẹn giờ',
+    'SENSOR' => 'Dữ liệu cảm biến',
+    'EVENT' => 'Sự kiện thiết bị',
+    'MANUAL_OVERRIDE' => 'Ghi đè thủ công',
+    _ => 'Tự động',
+  };
+
+  static String _actionName(AutomationStepResult step) {
+    if (step.sceneId != null || step.action == 'EXECUTE_SCENE') {
+      return 'Chạy kịch bản';
+    }
+    return switch (step.action) {
+      'TURN_ON' => 'Bật thiết bị',
+      'TURN_OFF' => 'Tắt thiết bị',
+      'TOGGLE' => 'Đổi bật ⇄ tắt',
+      'SET_BRIGHTNESS' => 'Đặt độ sáng',
+      'SET_COLOR' => 'Đổi màu đèn',
+      'SET_TEMPERATURE' => 'Đặt nhiệt độ',
+      'SET_SPEED' => 'Đặt tốc độ quạt',
+      'OPEN_GATE' => 'Mở cổng',
+      'CLOSE_GATE' => 'Đóng cổng',
+      _ => step.action,
+    };
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = StudioColors.of(context);
-    final (icon, color, fallback) = switch (log.status.toUpperCase()) {
-      'SUCCESS' => (LucideIcons.circleCheck, c.on, 'Chạy thành công'),
-      'SKIPPED' => (LucideIcons.circleMinus, c.faint, 'Đã bỏ qua'),
-      _ => (LucideIcons.circleAlert, c.danger, 'Chạy không thành công'),
+    final (icon, color, label) = switch (log.status.toUpperCase()) {
+      'SUCCESS' => (LucideIcons500.check, c.on, 'Thành công'),
+      'PARTIAL' => (LucideIcons500.triangleAlert, c.warn, 'Một phần'),
+      'FAILED' => (LucideIcons500.x, c.danger, 'Thất bại'),
+      'PENDING' => (LucideIcons500.clock, c.accent, 'Đang chạy (có bước chờ)'),
+      _ => (LucideIcons500.clock, c.faint, 'Bỏ qua'),
     };
+    final passed = log.steps.where((s) => s.success).length;
+    final total = log.steps.isNotEmpty ? log.steps.length : actionCount;
+    final t = log.executedAt;
+    String two(int n) => n.toString().padLeft(2, '0');
+
+    String targetName(AutomationStepResult step) {
+      if (step.action == 'DELAY') {
+        return 'Chờ ${formatDuration(step.seconds ?? 0)}';
+      }
+      if (step.sceneId != null) {
+        return (ref.read(scenesListProvider).valueOrNull ?? const <Scene>[])
+                .where((s) => s.id == step.sceneId)
+                .firstOrNull
+                ?.name ??
+            'Kịch bản đã bị xóa';
+      }
+      if (step.deviceId != null) {
+        return (ref.read(devicesControllerProvider).valueOrNull ??
+                    const <Device>[])
+                .where((d) => d.id == step.deviceId)
+                .firstOrNull
+                ?.name ??
+            'Thiết bị đã bị xóa';
+      }
+      return 'Thiết bị';
+    }
+
     return StudioCard(
+      onTap: onTap,
       padding: const EdgeInsets.all(12),
       radius: 16,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: color),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              log.details ?? fallback,
-              style: TextStyle(fontSize: 13.5, color: c.text),
-            ),
+          Row(
+            children: [
+              Text(
+                '${two(t.hour)}:${two(t.minute)}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: c.text,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Icon(icon, size: 14, color: color),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: color,
+                          ),
+                        ),
+                        if (log.isTest) const StudioTag(label: 'Kiểm tra'),
+                      ],
+                    ),
+                    Text(
+                      _trigger(log.triggerSource),
+                      style: TextStyle(fontSize: 11.5, color: c.muted),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '$passed/$total hành động',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: c.muted,
+                ),
+              ),
+              Icon(
+                expanded
+                    ? LucideIcons500.chevronUp
+                    : LucideIcons500.chevronDown,
+                size: 16,
+                color: c.faint,
+              ),
+            ],
           ),
-          Text(
-            describeWhen(log.executedAt),
-            style: TextStyle(fontSize: 12, color: c.faint),
-          ),
+          if (expanded) ...[
+            Divider(height: 16, color: c.border),
+            if (log.steps.isEmpty)
+              Text(
+                'Không có dữ liệu chi tiết cho lần chạy này.',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
+                  color: c.faint,
+                ),
+              ),
+            for (final step in log.steps)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            targetName(step),
+                            style: TextStyle(fontSize: 12.5, color: c.text),
+                          ),
+                          Text(
+                            _actionName(step),
+                            style: TextStyle(fontSize: 11.5, color: c.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      step.success ? LucideIcons500.check : LucideIcons500.x,
+                      size: 13,
+                      color: step.success ? c.on : c.danger,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      step.success ? 'Thành công' : 'Thất bại',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: step.success ? c.on : c.danger,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
       ),
     );
