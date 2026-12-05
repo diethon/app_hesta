@@ -362,19 +362,11 @@ class _AutomationRuleEditorScreenState
               expectedValue: true,
             ),
           ];
-        case 'door-ac':
-          _conditions = [
-            const RuleCondition(
-              attribute: 'eventType',
-              operator: 'EQ',
-              expectedValue: 'EVENT',
-            ),
-          ];
         default:
           _conditions = [];
           _schedules = [const RuleSchedule(time: '18:00')];
       }
-      final target = t.id == 'door-ac' ? firstOf('AC') : firstOf('LIGHT');
+      final target = firstOf('LIGHT');
       _actions = [
         RuleAction(
           deviceId: target?.id,
@@ -401,17 +393,7 @@ class _AutomationRuleEditorScreenState
         _showDesc = false;
       }
       _templateDesc = null;
-      if (t == 'EVENT') {
-        _conditions = [
-          const RuleCondition(
-            attribute: 'eventType',
-            operator: 'EQ',
-            expectedValue: 'MOTION_DETECTED',
-          ),
-        ];
-      } else {
-        _conditions = [];
-      }
+      _conditions = [];
     });
   }
 
@@ -860,7 +842,8 @@ class _AutomationRuleEditorScreenState
             : 'Chọn một kiểu kích hoạt, rồi điền chi tiết bên dưới.',
       ),
       for (final (type, icon, title, hint) in triggers)
-        if (!_isEdit || type == _trigger)
+        // EVENT is no longer offered for new rules; an existing EVENT rule still shows its card.
+        if (_isEdit ? type == _trigger : type != 'EVENT')
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _ChoiceCard(

@@ -435,7 +435,6 @@ class _AutomationRulesScreenState extends ConsumerState<AutomationRulesScreen> {
                         for (final (key, label) in const [
                           ('all', 'Mọi loại'),
                           ('SENSOR', 'Cảm biến'),
-                          ('EVENT', 'Sự kiện'),
                           ('SCHEDULE', 'Lịch'),
                         ])
                           ChoiceChip(

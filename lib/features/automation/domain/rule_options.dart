@@ -450,7 +450,6 @@ class AutomationTemplate {
     required this.description,
     required this.triggerType,
     required this.icon,
-    this.eventCode,
     this.action = 'TURN_ON',
     this.preferDeviceType,
     this.sampleTime,
@@ -461,7 +460,6 @@ class AutomationTemplate {
   final String description;
   final String triggerType;
   final IconData icon;
-  final String? eventCode;
   final String action;
   final String? preferDeviceType;
   final TimeOfDay? sampleTime;
@@ -474,15 +472,6 @@ const automationTemplates = <AutomationTemplate>[
     description: 'Phát hiện có người, tự động bật đèn chiếu sáng',
     triggerType: 'SENSOR',
     icon: LucideIcons500.footprints,
-  ),
-  AutomationTemplate(
-    id: 'door-ac',
-    name: 'Tắt điều hòa khi có sự kiện mở cửa',
-    description: 'Nhận sự kiện mở cửa, tự động tắt điều hòa tiết kiệm điện',
-    triggerType: 'EVENT',
-    icon: LucideIcons500.doorClosed,
-    eventCode: 'EVENT',
-    action: 'TURN_OFF',
   ),
   AutomationTemplate(
     id: 'evening-lights',
