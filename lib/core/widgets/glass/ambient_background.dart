@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/app_colors.dart';
-import '../../../app/theme/glass_tokens.dart';
 
-/// Nền toàn màn hình đặt sau lớp kính — đây là thứ làm kính "có gì để mà
-/// mờ".
+/// Nền toàn màn hình đặt sau lớp kính, sao từ nền web (frontend_hesta
+/// `.app-shell` + `.mesh-one/two/three`): một màu nền phẳng và ba quầng màu
+/// tròn làm mờ rất mạnh (CSS `filter: blur(50–80px)`, `opacity: .85`) nên các
+/// màu loang mềm vào nhau.
 ///
-/// Light: gradient xám ngọc trai lạnh + quầng pastel (xanh trời, oải hương,
-/// bạc hà) — trung tính, hợp accent đen của thẻ kính.
-/// Dark: gradient tối + các orb radial gradient.
+/// Light: nền #EEF2F7 + xanh dương nhạt (trên trái), be ấm (phải), bạc hà
+/// (dưới). Dark: nền #0B0F17 + navy, tím, xanh rêu — đúng biến dark của web.
 ///
-/// Tất cả đều tĩnh để không phá `pumpAndSettle` trong test.
+/// Vẽ tĩnh bằng một [CustomPainter] để không phá `pumpAndSettle` trong test.
 class AmbientBackground extends StatelessWidget {
   const AmbientBackground({required this.child, super.key});
 
@@ -19,89 +19,14 @@ class AmbientBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final alphas = isDark
-        ? GlassTokens.orbAlphaDark
-        : GlassTokens.orbAlphaLight;
-
-    if (!isDark) {
-      // Nền sáng trung tính (xám ngọc trai lạnh) + vài quầng pastel rất nhẹ
-      // để lớp kính vẫn có thứ để làm mờ — thay ảnh phòng khách ám vàng.
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  AppColors.canvasLightTop,
-                  AppColors.canvasLightMid,
-                  AppColors.canvasLightBottom,
-                ],
-              ),
-            ),
-          ),
-          const _Orb(
-            alignment: Alignment(-1.15, -1.0),
-            diameterFactor: 1.1,
-            color: AppColors.orbLightSky,
-            alpha: 0.55,
-          ),
-          const _Orb(
-            alignment: Alignment(1.25, -0.35),
-            diameterFactor: 0.9,
-            color: AppColors.orbLightLavender,
-            alpha: 0.45,
-          ),
-          const _Orb(
-            alignment: Alignment(-0.4, 1.25),
-            diameterFactor: 1.0,
-            color: AppColors.orbLightMint,
-            alpha: 0.40,
-          ),
-          child,
-        ],
-      );
-    }
     return Stack(
       fit: StackFit.expand,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDark
-                  ? const [
-                      AppColors.auroraCanvasTop,
-                      AppColors.auroraCanvasMid,
-                      AppColors.auroraCanvasBottom,
-                    ]
-                  : const [
-                      AppColors.auroraCanvasTopLight,
-                      AppColors.auroraCanvasBottomLight,
-                    ],
-            ),
+        RepaintBoundary(
+          child: CustomPaint(
+            painter: _MeshPainter(isDark: isDark),
+            child: const SizedBox.expand(),
           ),
-        ),
-        _Orb(
-          alignment: const Alignment(-1.2, -0.9),
-          diameterFactor: 0.9,
-          color: GlassTokens.orbColors[0],
-          alpha: alphas[0],
-        ),
-        _Orb(
-          alignment: const Alignment(1.3, -0.2),
-          diameterFactor: 0.75,
-          color: GlassTokens.orbColors[1],
-          alpha: alphas[1],
-        ),
-        _Orb(
-          alignment: const Alignment(-0.6, 1.2),
-          diameterFactor: 0.8,
-          color: GlassTokens.orbColors[2],
-          alpha: alphas[2],
         ),
         child,
       ],
@@ -109,43 +34,74 @@ class AmbientBackground extends StatelessWidget {
   }
 }
 
-class _Orb extends StatelessWidget {
-  const _Orb({
-    required this.alignment,
-    required this.diameterFactor,
-    required this.color,
-    required this.alpha,
-  });
+/// Một quầng: tâm và đường kính tính theo tỉ lệ màn hình.
+class _Mesh {
+  const _Mesh(this.center, this.diameterFactor, this.light, this.dark);
 
-  final Alignment alignment;
+  /// Tâm theo tỉ lệ (0..1) của chiều rộng / chiều cao.
+  final Offset center;
+
+  /// Đường kính theo cạnh ngắn của màn hình.
   final double diameterFactor;
-  final Color color;
-  final double alpha;
+  final Color light;
+  final Color dark;
+}
+
+class _MeshPainter extends CustomPainter {
+  const _MeshPainter({required this.isDark});
+
+  final bool isDark;
+
+  /// Vị trí quy đổi từ bố cục web trên desktop (1440×900): mesh-one ở trên,
+  /// lệch trái; mesh-two tràn mép phải giữa màn; mesh-three tràn mép dưới.
+  static const _meshes = [
+    _Mesh(
+      Offset(0.30, 0.06),
+      1.25,
+      AppColors.meshBlueLight,
+      AppColors.meshBlueDark,
+    ),
+    _Mesh(
+      Offset(0.98, 0.46),
+      1.10,
+      AppColors.meshPeachLight,
+      AppColors.meshPurpleDark,
+    ),
+    _Mesh(
+      Offset(0.42, 0.98),
+      1.15,
+      AppColors.meshMintLight,
+      AppColors.meshGreenDark,
+    ),
+  ];
+
+  /// Web `opacity: .85` trên mỗi quầng.
+  static const _opacity = 0.85;
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final diameter = constraints.biggest.shortestSide * diameterFactor;
-        return Align(
-          alignment: alignment,
-          child: IgnorePointer(
-            child: Container(
-              width: diameter,
-              height: diameter,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    color.withValues(alpha: alpha),
-                    color.withValues(alpha: 0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..color = isDark ? AppColors.meshBaseDark : AppColors.meshBaseLight,
     );
+    final shortest = size.shortestSide;
+    // Web mobile dùng blur(50px); quy theo cạnh ngắn để máy to/nhỏ trông
+    // giống nhau.
+    final sigma = shortest * 0.14;
+    for (final m in _meshes) {
+      final base = isDark ? m.dark : m.light;
+      final paint = Paint()
+        ..color = base.withValues(alpha: base.a * _opacity)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma);
+      canvas.drawCircle(
+        Offset(m.center.dx * size.width, m.center.dy * size.height),
+        shortest * m.diameterFactor / 2,
+        paint,
+      );
+    }
   }
+
+  @override
+  bool shouldRepaint(_MeshPainter oldDelegate) => oldDelegate.isDark != isDark;
 }
