@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
 import '../../devices/domain/device.dart';
+import 'automation_models.dart' show RuleAction, RuleCondition;
 
 enum ActionValueKind { none, percentage, number, text, color, json }
 
@@ -61,6 +62,34 @@ const actionOptions = <ActionOption>[
   ActionOption('CLOSE', 'Đóng cửa', ActionValueKind.none),
   ActionOption('STOP', 'Dừng cửa', ActionValueKind.none),
   ActionOption('SET_STATE', 'Đặt trạng thái nâng cao', ActionValueKind.json),
+  // Lệnh riêng của firmware (giống web): quạt gió máy lạnh, góc cửa, phím TV, đèn garage tự sáng.
+  ActionOption(
+    'SET_FAN',
+    'Đặt tốc độ quạt',
+    ActionValueKind.text,
+    parameterKey: 'fan',
+  ),
+  ActionOption(
+    'SET_ANGLE',
+    'Đặt góc mở',
+    ActionValueKind.number,
+    parameterKey: 'angle',
+  ),
+  ActionOption('VOL_UP', 'Tăng âm lượng', ActionValueKind.none),
+  ActionOption('VOL_DOWN', 'Giảm âm lượng', ActionValueKind.none),
+  ActionOption('MUTE', 'Tắt / mở tiếng', ActionValueKind.none),
+  ActionOption('CH_UP', 'Kênh tiếp theo', ActionValueKind.none),
+  ActionOption('CH_DOWN', 'Kênh trước', ActionValueKind.none),
+  ActionOption(
+    'ENABLE_AUTO_LIGHT',
+    'Bật tự sáng khi có người',
+    ActionValueKind.none,
+  ),
+  ActionOption(
+    'DISABLE_AUTO_LIGHT',
+    'Tắt tự sáng khi có người',
+    ActionValueKind.none,
+  ),
 ];
 
 const _actionsByType = <String, List<String>>{
@@ -81,7 +110,7 @@ const _actionsByType = <String, List<String>>{
     'TOGGLE',
     'SET_TEMPERATURE',
     'SET_MODE',
-    'SET_SPEED',
+    'SET_FAN',
   ],
   'AIR_CONDITIONER': [
     'TURN_ON',
@@ -89,15 +118,26 @@ const _actionsByType = <String, List<String>>{
     'TOGGLE',
     'SET_TEMPERATURE',
     'SET_MODE',
-    'SET_SPEED',
+    'SET_FAN',
   ],
   'SOCKET': ['TURN_ON', 'TURN_OFF', 'TOGGLE'],
   'SMART_PLUG': ['TURN_ON', 'TURN_OFF', 'TOGGLE'],
   'WATER_PUMP': ['TURN_ON', 'TURN_OFF', 'TOGGLE'],
-  'TV': ['TURN_ON', 'TURN_OFF', 'TOGGLE'],
+  // Firmware báo loại máy bơm là PUMP.
+  'PUMP': ['TURN_ON', 'TURN_OFF', 'TOGGLE'],
+  'TV': [
+    'TURN_ON',
+    'TURN_OFF',
+    'TOGGLE',
+    'VOL_UP',
+    'VOL_DOWN',
+    'MUTE',
+    'CH_UP',
+    'CH_DOWN',
+  ],
   // Máy tính chỉ tắt được từ xa (vd. tự động tắt lúc 21:30).
   'COMPUTER': ['TURN_OFF'],
-  'DOOR': ['OPEN', 'CLOSE', 'STOP'],
+  'DOOR': ['OPEN', 'CLOSE', 'STOP', 'SET_ANGLE'],
   'GATE': ['OPEN', 'CLOSE', 'STOP'],
   'ROLLING_DOOR': ['OPEN', 'CLOSE', 'STOP'],
   'CURTAIN': ['OPEN', 'CLOSE', 'STOP', 'TURN_ON', 'TURN_OFF', 'TOGGLE'],
@@ -160,8 +200,24 @@ List<ActionOption> deviceActions(Device d) {
   if (allowed.contains('SET_RGB') || allowed.contains('SET_COLOR')) {
     allowed.addAll(const ['SET_RGB', 'SET_COLOR']);
   }
-  if (allowed.contains('SET_FAN')) allowed.add('SET_SPEED');
+  // Máy lạnh chỉ hiểu SET_FAN (AUTO/LOW…), quạt chỉ hiểu SET_SPEED (số 1–3): đưa đúng một lệnh.
+  if (allowed.remove('SET_SPEED') | allowed.remove('SET_FAN')) {
+    allowed.add(_isAc(d) ? 'SET_FAN' : 'SET_SPEED');
+  }
+  final type = deviceTypeCode(d);
+  if (type == 'DOOR') allowed.add('SET_ANGLE');
+  if (type == 'TV') {
+    allowed.addAll(const ['VOL_UP', 'VOL_DOWN', 'MUTE', 'CH_UP', 'CH_DOWN']);
+  }
+  if (d.autoLight != null) {
+    allowed.addAll(const ['ENABLE_AUTO_LIGHT', 'DISABLE_AUTO_LIGHT']);
+  }
   return actionOptions.where((o) => allowed.contains(o.code)).toList();
+}
+
+bool _isAc(Device d) {
+  final t = deviceTypeCode(d);
+  return t == 'AC' || t == 'AIR_CONDITIONER';
 }
 
 const _powerActions = ['TURN_ON', 'TURN_OFF', 'TOGGLE'];
@@ -200,6 +256,9 @@ const sensorAttributes = <SensorAttribute>[
   SensorAttribute('humidity', 'Độ ẩm', '%'),
   SensorAttribute('motion', 'Chuyển động', '', isBool: true),
   SensorAttribute('light', 'Ánh sáng', 'lux'),
+  // Cảm biến lửa/khói chỉ báo 0/1 (có hoặc không), không có nồng độ.
+  SensorAttribute('flame', 'Lửa', '', isBool: true),
+  SensorAttribute('smoke', 'Khói', '', isBool: true),
   SensorAttribute('power', 'Công suất', 'W'),
   SensorAttribute('state', 'Trạng thái', '', isBool: true),
 ];
@@ -232,6 +291,8 @@ List<SensorAttribute> attributesFor(Device? d) {
     return only(['temperature', 'humidity']);
   }
   if (t.contains('MOTION') || t.contains('PIR')) return only(['motion']);
+  if (t.contains('SMOKE') || t.contains('GAS')) return only(['smoke']);
+  if (t.contains('FLAME') || t.contains('FIRE')) return only(['flame']);
   if (t.contains('LIGHT') || t.contains('LDR')) return only(['light']);
   if (t.contains('POWER') || t.contains('ENERGY') || t.contains('SOCKET')) {
     return only(['power', 'state']);
@@ -252,10 +313,10 @@ String? liveValue(Device? d, String attribute) {
 }
 
 /// Chỉ 3 phép so sánh người dùng phổ thông cần (giống web).
-const operatorOptions = <(String, String, String)>[
-  ('GT', '>', 'Lớn hơn'),
-  ('LT', '<', 'Nhỏ hơn'),
-  ('EQ', '=', 'Bằng'),
+const operatorOptions = <(String, String)>[
+  ('GT', 'Lớn hơn'),
+  ('LT', 'Nhỏ hơn'),
+  ('EQ', 'Bằng'),
 ];
 
 // ── Sự kiện ─────────────────────────────────────────────────────────
@@ -339,8 +400,10 @@ Map<String, dynamic> defaultParamsFor(String code) => switch (code) {
   'SET_BRIGHTNESS' => {'level': 50},
   'SET_RGB' || 'SET_COLOR' => colorParams('#ffc107'),
   'SET_TEMPERATURE' => {'temperature': 26},
-  'SET_SPEED' => {'speed': 50},
+  'SET_SPEED' => {'speed': 2},
+  'SET_FAN' => {'fan': 'AUTO'},
   'SET_MODE' => {'mode': 'COOL'},
+  'SET_ANGLE' => {'angle': 90},
   'SET_STATE' => {'state': 'ON'},
   _ => <String, dynamic>{},
 };
@@ -350,8 +413,33 @@ const acModes = <(String, String)>[
   ('HEAT', 'Sưởi'),
   ('DRY', 'Hút ẩm'),
   ('FAN', 'Quạt'),
-  ('AUTO', 'Tự động'),
 ];
+
+/// Quạt chỉ có 3 số (firmware giới hạn 0–3), không phải %.
+const fanSpeedLevels = <(int, String)>[(1, 'Số 1'), (2, 'Số 2'), (3, 'Số 3')];
+
+/// Tốc độ quạt gió máy lạnh Daikin (lệnh SET_FAN).
+const acFanSpeeds = <(String, String)>[
+  ('AUTO', 'Tự động'),
+  ('QUIET', 'Êm'),
+  ('LOW', 'Thấp'),
+  ('MID', 'Vừa'),
+  ('HIGH', 'Cao'),
+  ('TURBO', 'Turbo'),
+];
+
+String _labelOf<T>(List<(T, String)> items, Object? v) =>
+    items.where((e) => '${e.$1}' == '$v'.toUpperCase()).firstOrNull?.$2 ??
+    '${v ?? ''}';
+
+/// Giá trị đã chọn thành chữ, vd. "số 2", "tự động", "45°" (giống web).
+String actionValueLabel(String code, Map<String, dynamic> p) => switch (code) {
+  'SET_SPEED' => 'số ${p['speed'] ?? 2}',
+  'SET_FAN' => _labelOf(acFanSpeeds, p['fan'] ?? 'AUTO').toLowerCase(),
+  'SET_MODE' => _labelOf(acModes, p['mode'] ?? 'COOL').toLowerCase(),
+  'SET_ANGLE' => '${p['angle'] ?? 90}°',
+  _ => '',
+};
 
 // ── Mẫu tạo nhanh ───────────────────────────────────────────────────
 
@@ -454,6 +542,91 @@ String? validateRuleDraft({
     return a.groupId != null ? a.groupId!.isEmpty : a.deviceId == null;
   });
   if (incomplete) return 'Chọn thiết bị, nhóm hoặc kịch bản cho hành động';
+  return null;
+}
+
+// ── Trùng / mâu thuẫn trong một quy tắc (giống findRuleConflict của web) ──
+
+// Các lệnh cùng chỉnh một thứ trên thiết bị: hai lệnh trước bước chờ là trùng hoặc mâu thuẫn.
+const _commandGroups = {
+  'TURN_ON': 'power',
+  'TURN_OFF': 'power',
+  'TOGGLE': 'power',
+  'SET_POWER': 'power',
+  'OPEN': 'aperture',
+  'CLOSE': 'aperture',
+  'STOP': 'aperture',
+  'SET_ANGLE': 'aperture',
+  'ENABLE_AUTO_LIGHT': 'autoLight',
+  'DISABLE_AUTO_LIGHT': 'autoLight',
+  'SET_RGB': 'color',
+  'SET_COLOR': 'color',
+  'SET_SPEED': 'speed',
+  'SET_FAN': 'speed',
+};
+
+String _target({String? deviceId, String? groupId, String? sceneId}) =>
+    groupId != null
+    ? 'group:$groupId'
+    : sceneId != null
+    ? 'scene:$sceneId'
+    : 'device:${deviceId ?? ''}';
+
+String _sortedParams(Map<String, dynamic> p) =>
+    (p.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+        .map((e) => '${e.key}=${e.value}')
+        .join('&');
+
+/// Điều kiện lặp, lệnh lặp/mâu thuẫn trên cùng thiết bị trước bước chờ, hoặc
+/// bật/tắt chính thiết bị đang làm điều kiện (quy tắc tự kích hoạt lại).
+String? findRuleConflict(
+  List<RuleCondition> conditions,
+  List<RuleAction> actions,
+) {
+  String condKey(RuleCondition c) =>
+      '${_target(deviceId: c.deviceId, groupId: c.groupId)}|'
+      '${c.attribute.toLowerCase()}|${c.operator}|${c.expectedValue}';
+  for (var i = 0; i < conditions.length; i++) {
+    final first = conditions.indexWhere(
+      (c) => condKey(c) == condKey(conditions[i]),
+    );
+    if (first < i) return 'Điều kiện ${i + 1} trùng với điều kiện ${first + 1}';
+  }
+
+  String actTarget(RuleAction a) =>
+      _target(deviceId: a.deviceId, groupId: a.groupId, sceneId: a.sceneId);
+  var segmentStart = 0;
+  for (var i = 0; i < actions.length; i++) {
+    final act = actions[i];
+    if (act.action == kDelayAction) {
+      segmentStart = i + 1;
+      continue;
+    }
+    final group = _commandGroups[act.action] ?? act.action;
+    for (var j = segmentStart; j < i; j++) {
+      final prev = actions[j];
+      if (actTarget(prev) != actTarget(act) ||
+          (_commandGroups[prev.action] ?? prev.action) != group) {
+        continue;
+      }
+      return prev.action == act.action &&
+              _sortedParams(prev.parameters) == _sortedParams(act.parameters)
+          ? 'Hành động ${i + 1} trùng với hành động ${j + 1}'
+          : 'Hành động ${i + 1} mâu thuẫn với hành động ${j + 1} trên cùng thiết bị. '
+                'Thêm bước chờ ở giữa nếu muốn chạy lần lượt';
+    }
+    if (group == 'power') {
+      final watched = conditions.indexWhere(
+        (c) =>
+            const ['power', 'state'].contains(c.attribute.toLowerCase()) &&
+            _target(deviceId: c.deviceId, groupId: c.groupId) == actTarget(act),
+      );
+      if (watched >= 0) {
+        return 'Hành động ${i + 1} bật/tắt chính thiết bị ở điều kiện ${watched + 1}, '
+            'quy tắc sẽ tự kích hoạt lại hoặc không có tác dụng';
+      }
+    }
+  }
   return null;
 }
 

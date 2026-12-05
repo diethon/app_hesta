@@ -214,6 +214,10 @@ class _AutomationRuleEditorScreenState
   };
 
   String? _validate({String name = '-', bool skipActions = false}) =>
+      _validateDraft(name: name, skipActions: skipActions) ??
+      findRuleConflict(_conditions, skipActions ? const [] : _actions);
+
+  String? _validateDraft({required String name, required bool skipActions}) =>
       validateRuleDraft(
         name: name,
         triggerType: _trigger,
