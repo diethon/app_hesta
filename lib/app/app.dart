@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/widgets/app_pull_to_refresh.dart';
 import '../features/camera_ai/data/perception_alerts.dart';
 import '../features/notifications/data/notification_providers.dart';
-import '../features/security/data/safety_alert_watcher.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
@@ -22,8 +21,7 @@ class SynaApp extends ConsumerWidget {
     // Camera AI: con xem TV / chơi máy tính quá giờ, người lạ trước cửa chính
     // -> thông báo trên thanh thông báo của tablet.
     ref.watch(perceptionAlertWatcherProvider);
-    // Cảm biến khói / lửa báo động -> thông báo khẩn trên thanh thông báo.
-    ref.watch(safetyAlertWatcherProvider);
+    // Khói / lửa: backend tạo cảnh báo (ANOMALY) và gửi qua notificationsController, giống web.
 
     return MaterialApp.router(
       title: 'Hesta',

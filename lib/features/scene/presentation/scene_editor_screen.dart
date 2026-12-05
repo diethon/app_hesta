@@ -15,7 +15,13 @@ import '../../../core/widgets/glass/glass_toggle.dart';
 import '../../devices/data/device_providers.dart';
 import '../../automation/domain/automation_models.dart' show RuleSchedule;
 import '../../automation/domain/rule_options.dart'
-    show ActionOption, ActionValueKind, deviceActions, isControllableDevice;
+    show
+        ActionOption,
+        ActionValueKind,
+        acFanSpeeds,
+        acModes,
+        deviceActions,
+        isControllableDevice;
 import '../../automation/presentation/rule_editor_parts.dart'
     show ScheduleSection, TemplateGrid;
 import '../../devices/domain/device.dart';
@@ -857,7 +863,7 @@ class _AddActionSheetState extends State<_AddActionSheet> {
     });
   }
 
-  // shortcut: colour / mode / JSON steps need their own inputs; the web editor covers them.
+  // shortcut: colour / JSON steps need their own inputs; the web editor covers them.
   List<ActionOption> get _options => _selectedDevice == null
       ? const []
       : deviceActions(_selectedDevice!)
@@ -865,9 +871,28 @@ class _AddActionSheetState extends State<_AddActionSheet> {
               (o) =>
                   o.kind == ActionValueKind.none ||
                   o.kind == ActionValueKind.percentage ||
-                  o.kind == ActionValueKind.number,
+                  o.kind == ActionValueKind.number ||
+                  _textChoices(o.code) != null,
             )
             .toList();
+
+  /// Máy lạnh: tốc độ quạt gió và chế độ là chữ (AUTO, COOL…), chọn từ danh sách firmware nhận.
+  static List<(String, String)>? _textChoices(String code) => switch (code) {
+    'SET_FAN' => acFanSpeeds,
+    'SET_MODE' => acModes,
+    _ => null,
+  };
+
+  void _selectAction(String code) {
+    _selectedAction = code;
+    _actionValue = switch (code) {
+      'SET_SPEED' => 2,
+      'SET_ANGLE' => 90,
+      'SET_TEMPERATURE' => 26,
+      _ => 50,
+    };
+    _textValue = _textChoices(code)?.first.$1 ?? '';
+  }
 
   ActionOption? get _option {
     for (final o in _options) {
@@ -880,14 +905,16 @@ class _AddActionSheetState extends State<_AddActionSheet> {
   void _syncAction() {
     final options = _options;
     if (options.isNotEmpty && !options.any((o) => o.code == _selectedAction)) {
-      _selectedAction = options.first.code;
+      _selectAction(options.first.code);
     }
   }
 
   ({double min, double max, String label, String unit}) get _range =>
       switch (_selectedAction) {
         'SET_TEMPERATURE' => (min: 16, max: 30, label: 'Nhiệt độ', unit: '°C'),
-        'SET_SPEED' => (min: 0, max: 100, label: 'Tốc độ', unit: '%'),
+        // Quạt chỉ có số 1–3; cửa servo mở 0–90°.
+        'SET_SPEED' => (min: 1, max: 3, label: 'Tốc độ quạt: số', unit: ''),
+        'SET_ANGLE' => (min: 0, max: 90, label: 'Góc mở', unit: '°'),
         _ => (min: 1, max: 100, label: 'Độ sáng', unit: '%'),
       };
 
@@ -912,6 +939,7 @@ class _AddActionSheetState extends State<_AddActionSheet> {
   }
 
   double _actionValue = 50;
+  String _textValue = '';
 
   @override
   void initState() {
@@ -924,6 +952,7 @@ class _AddActionSheetState extends State<_AddActionSheet> {
       _selectedAction = initial.action.toUpperCase();
       final v = initial.value;
       if (v is num) _actionValue = v.toDouble();
+      if (v is String) _textValue = v.toUpperCase();
     }
     _selectedDevice ??= widget.devices.isEmpty ? null : widget.devices.first;
     _syncAction();
@@ -1059,7 +1088,7 @@ class _AddActionSheetState extends State<_AddActionSheet> {
                 ),
             ],
             onChanged: (a) {
-              if (a != null) setState(() => _selectedAction = a);
+              if (a != null) setState(() => _selectAction(a));
             },
             decoration: const InputDecoration(
               contentPadding: EdgeInsets.symmetric(
@@ -1069,7 +1098,26 @@ class _AddActionSheetState extends State<_AddActionSheet> {
             ),
           ),
 
-          if (_option != null && _option!.kind != ActionValueKind.none) ...[
+          if (_textChoices(_selectedAction) case final choices?) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              _selectedAction == 'SET_FAN' ? 'Tốc độ quạt gió' : 'Chế độ',
+              style: theme.textTheme.labelMedium,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              runSpacing: 6,
+              children: [
+                for (final (code, label) in choices)
+                  _chip(
+                    label,
+                    _textValue == code,
+                    () => setState(() => _textValue = code),
+                  ),
+              ],
+            ),
+          ] else if (_option != null &&
+              _option!.kind != ActionValueKind.none) ...[
             const SizedBox(height: AppSpacing.md),
             Text(
               '${_range.label}: ${_actionValue.clamp(_range.min, _range.max).round()}${_range.unit}',
@@ -1100,6 +1148,8 @@ class _AddActionSheetState extends State<_AddActionSheet> {
                       action: _selectedAction,
                       value: _option!.kind == ActionValueKind.none
                           ? null
+                          : _textChoices(_selectedAction) != null
+                          ? _textValue
                           : _actionValue.clamp(_range.min, _range.max).round(),
                       order: widget.currentOrder,
                     );

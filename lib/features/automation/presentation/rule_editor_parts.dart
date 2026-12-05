@@ -460,6 +460,10 @@ String conditionSentence(RuleCondition cond, Device? device) {
         ? '$dev phát hiện có người'
         : '$dev không còn thấy người';
   }
+  if ((a == 'flame' || a == 'smoke') && (yes || no)) {
+    final what = a == 'flame' ? 'lửa' : 'khói';
+    return (yes != neg) ? '$dev phát hiện $what' : '$dev không còn thấy $what';
+  }
   if ((a == 'state' || a == 'power') && (yes || no)) {
     return '$dev ${(yes != neg) ? 'đang bật' : 'đang tắt'}';
   }
@@ -529,8 +533,6 @@ class ConditionCard extends StatefulWidget {
 }
 
 class _ConditionCardState extends State<ConditionCard> {
-  bool _customOpen = false;
-
   @override
   Widget build(BuildContext context) {
     final c = StudioColors.of(context);
@@ -623,16 +625,7 @@ class _ConditionCardState extends State<ConditionCard> {
               ),
           ],
           const SizedBox(height: 14),
-          FieldLabel(
-            'Theo dõi gì',
-            trailing: GestureDetector(
-              onTap: () => setState(() => _customOpen = !_customOpen),
-              child: Text(
-                _customOpen ? 'Ẩn chỉ số khác' : '+ Chỉ số khác',
-                style: TextStyle(fontSize: 12, color: c.accent),
-              ),
-            ),
-          ),
+          const FieldLabel('Theo dõi gì'),
           ChoiceChipRow<String>(
             items: [for (final a in attributesFor(dev)) (a.key, a.label)],
             selected: cond.attribute.toLowerCase(),
@@ -658,27 +651,11 @@ class _ConditionCardState extends State<ConditionCard> {
               );
             },
           ),
-          if (_customOpen)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: TextFormField(
-                initialValue: attr == null ? cond.attribute : '',
-                decoration: const InputDecoration(
-                  isDense: true,
-                  hintText: 'Nhập tên thuộc tính tùy chỉnh (vd: co2, aqi)...',
-                ),
-                onChanged: (v) {
-                  if (v.trim().isNotEmpty) {
-                    widget.onChanged(cond.copyWith(attribute: v.trim()));
-                  }
-                },
-              ),
-            ),
           const SizedBox(height: 14),
           const FieldLabel('Điều kiện so sánh'),
           Row(
             children: [
-              for (final (code, symbol, label) in operatorOptions) ...[
+              for (final (code, label) in operatorOptions) ...[
                 if (code != operatorOptions.first.$1) const SizedBox(width: 6),
                 Expanded(
                   child: _OptionTile(
@@ -686,7 +663,7 @@ class _ConditionCardState extends State<ConditionCard> {
                     onTap: () =>
                         widget.onChanged(cond.copyWith(operator: code)),
                     child: Text(
-                      '$symbol  $label',
+                      label,
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 13),
                     ),
@@ -727,14 +704,16 @@ class _ConditionCardState extends State<ConditionCard> {
                       selected:
                           cond.expectedValue == v ||
                           '${cond.expectedValue}' == '$v',
-                      onTap: () =>
-                          widget.onChanged(cond.copyWith(expectedValue: v)),
-                      child: Text(
-                        cond.attribute == 'motion'
-                            ? (v ? 'Có chuyển động' : 'Không có')
-                            : (v ? 'Bật (ON)' : 'Tắt (OFF)'),
-                        textAlign: TextAlign.center,
+                      // Rule khói cũ lưu "GT 300": chọn có/không phải về EQ.
+                      onTap: () => widget.onChanged(
+                        cond.copyWith(operator: 'EQ', expectedValue: v),
                       ),
+                      child: Text(switch (cond.attribute) {
+                        'motion' => v ? 'Có chuyển động' : 'Không có',
+                        'flame' => v ? 'Có lửa' : 'Không có lửa',
+                        'smoke' => v ? 'Có khói' : 'Không có khói',
+                        _ => v ? 'Bật (ON)' : 'Tắt (OFF)',
+                      }, textAlign: TextAlign.center),
                     ),
                   ),
                 ],
@@ -838,9 +817,13 @@ String _commandSentence(RuleAction act, Device? device, Scene? scene) {
     'SET_RGB' ||
     'SET_COLOR' => 'Đổi màu $dev (${p['color'] ?? p['hex'] ?? '#ffc107'})',
     'SET_TEMPERATURE' => 'Đặt nhiệt độ $dev thành ${p['temperature'] ?? 26}°C',
-    'SET_SPEED' => 'Đặt tốc độ $dev thành ${p['speed'] ?? 50}%',
+    'SET_SPEED' => 'Đặt tốc độ $dev thành ${actionValueLabel('SET_SPEED', p)}',
+    'SET_FAN' => 'Đặt quạt gió $dev: ${actionValueLabel('SET_FAN', p)}',
+    'SET_MODE' => 'Đặt chế độ $dev: ${actionValueLabel('SET_MODE', p)}',
+    'SET_ANGLE' => 'Mở $dev một góc ${actionValueLabel('SET_ANGLE', p)}',
     'SET_STATE' => 'Đặt trạng thái tùy chỉnh $dev',
-    final code => '$code $dev',
+    final code =>
+      '${actionOptions.where((o) => o.code == code).firstOrNull?.label ?? code} $dev',
   };
 }
 
@@ -1086,33 +1069,6 @@ class _ActionStepCardState extends State<ActionStepCard> {
               ),
           ],
 
-          if (!isScene &&
-              const ['OPEN', 'CLOSE', 'STOP'].contains(_a.action)) ...[
-            const SizedBox(height: 14),
-            const FieldLabel('Trạng thái cổng'),
-            Row(
-              children: [
-                for (final (code, label) in const [
-                  ('OPEN', 'Mở (OPEN)'),
-                  ('STOP', 'Dừng (STOP)'),
-                  ('CLOSE', 'Đóng (CLOSE)'),
-                ]) ...[
-                  if (code != 'OPEN') const SizedBox(width: 6),
-                  Expanded(
-                    child: _OptionTile(
-                      solid: true,
-                      selected: _a.action == code,
-                      onTap: () => widget.onChanged(
-                        _a.copyWith(action: code, parameters: const {}),
-                      ),
-                      child: Text(label, textAlign: TextAlign.center),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-
           if (!isScene && _a.action == 'SET_BRIGHTNESS') ...[
             const SizedBox(height: 14),
             _Panel(
@@ -1194,14 +1150,34 @@ class _ActionStepCardState extends State<ActionStepCard> {
 
           if (!isScene && _a.action == 'SET_SPEED') ...[
             const SizedBox(height: 14),
-            const FieldLabel('Tốc độ'),
+            const FieldLabel('Tốc độ quạt'),
+            ChoiceChipRow<int>(
+              items: fanSpeedLevels,
+              selected: p(['speed'], 2).round(),
+              onSelected: (v) => _setParam('speed', v),
+            ),
+          ],
+
+          if (!isScene && _a.action == 'SET_FAN') ...[
+            const SizedBox(height: 14),
+            const FieldLabel('Tốc độ quạt gió'),
+            ChoiceChipRow<String>(
+              items: acFanSpeeds,
+              selected: '${_a.parameters['fan'] ?? 'AUTO'}'.toUpperCase(),
+              onSelected: (f) => _setParam('fan', f),
+            ),
+          ],
+
+          if (!isScene && _a.action == 'SET_ANGLE') ...[
+            const SizedBox(height: 14),
+            const FieldLabel('Góc mở'),
             StepperInput(
-              value: p(['speed', 'fan'], 50),
-              min: 1,
-              max: 100,
-              step: 5,
-              unit: '%',
-              onChanged: (v) => _setParam('speed', v),
+              value: p(['angle'], 90),
+              min: 0,
+              max: 90,
+              step: 10,
+              unit: '°',
+              onChanged: (v) => _setParam('angle', v),
             ),
           ],
 

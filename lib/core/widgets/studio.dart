@@ -6,10 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/glass_tokens.dart';
-import 'glass/ambient_background.dart';
 
-/// Bộ màu của Scene / Automation / Recommendation, lấy từ bảng màu chung của app:
-/// mực đen làm màu nhấn, nền ảnh mờ, thẻ kính trắng; xanh lá/đỏ chỉ cho trạng thái.
+/// Bộ màu kịch bản, tự động hóa và gợi ý theo giao diện Studio trên web.
 class StudioColors {
   const StudioColors._({
     required this.bg,
@@ -33,7 +31,7 @@ class StudioColors {
   /// Nền đặc: sheet, dialog, dropdown, ô nhập.
   final Color card;
 
-  /// Nền thẻ trên ảnh nền mờ, như thẻ kính của app.
+  /// Nền thẻ mặc định.
   final Color glass;
 
   /// Nền ô bên trong thẻ (dòng thiết bị, chip, khối KHI/THÌ…).
@@ -54,33 +52,29 @@ class StudioColors {
   final Color danger;
   final Color warn;
 
-  Color get accentSoft => accent.withValues(alpha: 0.10);
+  Color get accentSoft => accent.withValues(alpha: 0.08);
 
   static const light = StudioColors._(
-    bg: AppColors.background,
-    card: AppColors.surfaceContainerLowest,
-    // Thẻ kính mặc định của app, để 3 trang cùng tông với phần còn lại.
-    glass: GlassTokens.fillCardLight,
-    // Đặc, không trong suốt: thẻ kịch bản/quy tắc đang tắt dùng màu này làm nền.
-    soft: AppColors.surfaceContainer,
-    border: AppColors.ink10,
-    text: AppColors.ink,
-    muted: AppColors.onSurfaceVariant,
-    // outline (#8E8E95) quá nhạt cho chữ phụ trên nền xám.
-    faint: Color(0xFF6B6B72),
-    accent: AppColors.primary,
+    bg: Color(0xFFF5F6F8),
+    card: AppColors.surface,
+    glass: AppColors.surface,
+    soft: Color(0xFFF2F4F7),
+    border: Color(0xFFE4E7EC),
+    text: Color(0xFF101828),
+    muted: Color(0xFF475467),
+    faint: AppColors.onSurfaceVariant,
+    accent: Color(0xFF2563EB),
     on: AppColors.auroraMintOnLight,
     off: AppColors.outline,
     danger: AppColors.error,
-    // Vàng của app (#F59E0B) quá nhạt để làm màu chữ trên nền trắng.
-    warn: Color(0xFFA16207),
+    warn: AppColors.warning,
   );
 
   /// App chỉ dùng giao diện sáng.
   static StudioColors of(BuildContext context) => light;
 }
 
-/// Nền ảnh mờ của app + theme của 3 tính năng.
+/// Nền và theme của các màn hình Studio.
 class StudioBackground extends StatelessWidget {
   const StudioBackground({required this.child, super.key});
 
@@ -90,7 +84,7 @@ class StudioBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     return Theme(
       data: studioTheme(context),
-      child: AmbientBackground(child: child),
+      child: ColoredBox(color: StudioColors.of(context).bg, child: child),
     );
   }
 }
@@ -100,8 +94,8 @@ class StudioBackground extends StatelessWidget {
 ThemeData studioTheme(BuildContext context) {
   final c = StudioColors.of(context);
   final theme = Theme.of(context);
-  // Nút, switch, chip, slider dùng nguyên theme mực đen của app.
   return theme.copyWith(
+    colorScheme: theme.colorScheme.copyWith(primary: c.accent),
     dividerColor: c.border,
     // App bar trong suốt trên nền sáng: icon thanh trạng thái phải tối.
     appBarTheme: theme.appBarTheme.copyWith(
@@ -137,13 +131,7 @@ class StudioCard extends StatelessWidget {
     final c = StudioColors.of(context);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(
-        color:
-            borderColor ??
-            (color == null
-                ? GlassTokens.borderSolid(Brightness.light)
-                : c.border),
-      ),
+      side: BorderSide(color: borderColor ?? c.border),
     );
     return DecoratedBox(
       decoration: BoxDecoration(

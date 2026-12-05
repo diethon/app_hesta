@@ -294,4 +294,98 @@ void main() {
       ['TURN_ON'],
     );
   });
+
+  test('deviceActions only offers commands the firmware accepts', () {
+    Device device(
+      String type, {
+      Map<String, List<String>>? caps,
+      bool? autoLight,
+    }) => Device(
+      id: 'd',
+      name: 'd',
+      roomId: 'r',
+      type: DeviceType.light,
+      status: DeviceStatus.online,
+      isOn: false,
+      rawType: type,
+      capabilities: caps,
+      autoLight: autoLight,
+    );
+    List<String> codes(Device d) =>
+        deviceActions(d).map((o) => o.code).toList();
+    const speed = {
+      'SPEED': ['SET_SPEED', 'SET_FAN'],
+    };
+
+    // Máy lạnh: SET_FAN; quạt: SET_SPEED — không bao giờ cả hai.
+    expect(codes(device('AIR_CONDITIONER', caps: speed)), contains('SET_FAN'));
+    expect(
+      codes(device('AIR_CONDITIONER', caps: speed)),
+      isNot(contains('SET_SPEED')),
+    );
+    expect(codes(device('FAN', caps: speed)), contains('SET_SPEED'));
+    expect(codes(device('FAN', caps: speed)), isNot(contains('SET_FAN')));
+
+    expect(codes(device('TV')), containsAll(['VOL_UP', 'MUTE', 'CH_DOWN']));
+    expect(codes(device('DOOR')), contains('SET_ANGLE'));
+    expect(codes(device('CURTAIN')), isNot(contains('SET_ANGLE')));
+    expect(codes(device('LIGHT')), isNot(contains('ENABLE_AUTO_LIGHT')));
+    expect(
+      codes(device('LIGHT', autoLight: true)),
+      contains('ENABLE_AUTO_LIGHT'),
+    );
+
+    expect(actionValueLabel('SET_SPEED', {'speed': 3}), 'số 3');
+    expect(actionValueLabel('SET_FAN', {'fan': 'mid'}), 'vừa');
+    expect(actionValueLabel('SET_ANGLE', {'angle': 45}), '45°');
+  });
+
+  test('findRuleConflict chặn điều kiện/hành động trùng và mâu thuẫn', () {
+    RuleCondition cond(String d, String attr, Object v, [String op = 'EQ']) =>
+        RuleCondition(
+          deviceId: d,
+          attribute: attr,
+          operator: op,
+          expectedValue: v,
+        );
+    RuleAction act(String d, String a, [Map<String, dynamic> p = const {}]) =>
+        RuleAction(deviceId: d, action: a, parameters: p);
+    const wait = RuleAction(action: 'DELAY', parameters: {'seconds': 5});
+
+    final hot = cond('t', 'temperature', 30, 'GT');
+    expect(findRuleConflict([hot], [act('fan', 'TURN_ON')]), isNull);
+    expect(
+      findRuleConflict([hot, hot], [act('fan', 'TURN_ON')]),
+      'Điều kiện 2 trùng với điều kiện 1',
+    );
+    expect(
+      findRuleConflict([], [act('fan', 'TURN_ON'), act('fan', 'TURN_ON')]),
+      'Hành động 2 trùng với hành động 1',
+    );
+    expect(
+      findRuleConflict([], [act('fan', 'TURN_ON'), act('fan', 'TURN_OFF')]),
+      contains('mâu thuẫn'),
+    );
+    expect(
+      findRuleConflict([], [
+        act('fan', 'TURN_ON'),
+        wait,
+        act('fan', 'TURN_OFF'),
+      ]),
+      isNull,
+    );
+    expect(
+      findRuleConflict([cond('fan', 'power', true)], [act('fan', 'TURN_OFF')]),
+      contains('chính thiết bị ở điều kiện 1'),
+    );
+    expect(
+      findRuleConflict(
+        [cond('fan', 'power', true)],
+        [
+          act('fan', 'SET_SPEED', {'speed': 3}),
+        ],
+      ),
+      isNull,
+    );
+  });
 }

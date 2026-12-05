@@ -13,6 +13,7 @@ import '../../features/camera/presentation/widgets/emergency_sos_dialog.dart';
 import '../localization/l10n_extensions.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/dashboard_theme.dart';
 
 /// Khung chính sau đăng nhập.
 ///
@@ -20,9 +21,14 @@ import '../theme/app_spacing.dart';
 ///   nội dung chiếm phần còn lại.
 /// - Điện thoại: pill nav nổi phía dưới như ảnh mẫu.
 class ShellScaffold extends ConsumerStatefulWidget {
-  const ShellScaffold({required this.navigationShell, super.key});
+  const ShellScaffold({
+    required this.navigationShell,
+    this.dashboardStyle = false,
+    super.key,
+  });
 
   final StatefulNavigationShell navigationShell;
+  final bool dashboardStyle;
 
   @override
   ConsumerState<ShellScaffold> createState() => _ShellScaffoldState();
@@ -115,6 +121,10 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
       ),
     ];
 
+    Widget backdrop(Widget child) => widget.dashboardStyle
+        ? DashboardBackground(child: child)
+        : AmbientBackground(child: child);
+
     if (isTablet) {
       return Scaffold(
         backgroundColor: Colors.transparent,
@@ -130,7 +140,11 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
                 onTap: _onTap,
                 header: const _BrandMark(),
               ),
-              Expanded(child: widget.navigationShell),
+              Expanded(
+                child: widget.dashboardStyle
+                    ? DashboardBackground(child: widget.navigationShell)
+                    : widget.navigationShell,
+              ),
             ],
           ),
         ),
@@ -140,7 +154,7 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
     return Scaffold(
       extendBody: true,
       backgroundColor: Colors.transparent,
-      body: AmbientBackground(child: widget.navigationShell),
+      body: backdrop(widget.navigationShell),
       bottomNavigationBar: GlassBottomNav(
         items: items,
         currentIndex: widget.navigationShell.currentIndex,
@@ -168,11 +182,11 @@ class _BrandMark extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: AppColors.primary,
+          color: AppColors.ink,
           borderRadius: BorderRadius.circular(15),
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.28),
+              color: AppColors.ink.withValues(alpha: 0.28),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),

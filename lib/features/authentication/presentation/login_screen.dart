@@ -105,15 +105,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       l10n.loginSubtitle,
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.6,
-                        ),
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
 
                     GlassContainer(
                       radius: AppRadius.xl,
+                      fill: theme.colorScheme.surface,
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       shadows: GlassTokens.shadowSoft,
                       child: Column(
@@ -191,8 +190,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     l10n.orContinueWith.toUpperCase(),
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       fontSize: 11,
-                                      color: theme.colorScheme.onSurface
-                                          .withValues(alpha: 0.4),
+                                      color: theme.colorScheme.onSurfaceVariant,
                                     ),
                                   ),
                                 ),
@@ -246,9 +244,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           Text(
                             '${l10n.newToApp} ',
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.6,
-                              ),
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                           GestureDetector(

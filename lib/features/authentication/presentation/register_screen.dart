@@ -135,15 +135,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     Text(
                       l10n.registerSubtitle,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.6,
-                        ),
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
 
                     GlassContainer(
                       radius: AppRadius.xl,
+                      fill: theme.colorScheme.surface,
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       shadows: GlassTokens.shadowSoft,
                       child: Column(

@@ -88,6 +88,7 @@ DateTime parseDate(Object? value) =>
 const anomalyTitles = <String, String>{
   'GAS_LEAKAGE': 'Rò rỉ khí gas',
   'SMOKE_DETECTED': 'Phát hiện khói',
+  'FIRE_DETECTED': 'Phát hiện lửa',
   'HIGH_TEMPERATURE': 'Nhiệt độ cao bất thường',
   'SENSOR_OFFLINE': 'Cảm biến mất kết nối',
 };

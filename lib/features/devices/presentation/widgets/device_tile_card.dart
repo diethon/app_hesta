@@ -6,32 +6,41 @@ import '../../../../app/localization/l10n_extensions.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
+import '../../../../app/theme/dashboard_theme.dart';
 import '../../../../app/theme/glass_tokens.dart';
 import '../../../../core/widgets/glass/glass.dart';
 import '../../data/device_providers.dart';
 import '../../domain/device.dart';
 import '../device_visuals.dart';
-import 'device_model_view.dart';
+import 'device_artwork.dart';
 
 /// Thẻ thiết bị kiểu bento (theo ảnh mẫu): tên + mã ở trên, nút nguồn tròn
-/// góc phải, mô hình 3D (nền trong suốt) ở giữa, chip giá trị + nút mũi tên mở
+/// góc phải, ảnh thiết bị ở giữa, chip giá trị + nút mũi tên mở
 /// chi tiết nổi trên ảnh.
 class DeviceTileCard extends ConsumerWidget {
   const DeviceTileCard({
     required this.device,
     required this.onOpen,
     this.height,
+    this.dashboard = false,
     super.key,
   });
 
   final Device device;
   final VoidCallback onOpen;
+  final bool dashboard;
 
   /// Chiều cao cố định (dùng trong lưới thiết bị); null → co theo cha.
   final double? height;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (dashboard) {
+      return SizedBox(
+        height: height,
+        child: _DashboardDeviceTile(device: device, onOpen: onOpen),
+      );
+    }
     final theme = Theme.of(context);
     final offline = device.status == DeviceStatus.offline;
 
@@ -92,7 +101,7 @@ class DeviceTileCard extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _ModelArea(device: device),
+                  _ArtworkArea(device: device),
                   if (device.isOverrideActive)
                     Positioned(
                       left: 10,
@@ -148,11 +157,119 @@ class DeviceTileCard extends ConsumerWidget {
   }
 }
 
-/// Góc phải header: nút nguồn tròn (hoặc biểu tượng khoá / cổng).
-class _HeaderAction extends ConsumerWidget {
-  const _HeaderAction({required this.device});
+class _DashboardDeviceTile extends StatelessWidget {
+  const _DashboardDeviceTile({required this.device, required this.onOpen});
 
   final Device device;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final online = device.status == DeviceStatus.online;
+    return DashboardSurface(
+      padding: const EdgeInsets.all(12),
+      onTap: onOpen,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      device.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      online
+                          ? (device.subtitle ?? l10n.deviceOnline)
+                          : l10n.deviceOffline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: online
+                            ? DashboardPalette.muted
+                            : theme.colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              _HeaderAction(device: device, dashboard: true),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: SizedBox.expand(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: device.isOn
+                      ? DashboardPalette.accentSoft
+                      : DashboardPalette.tint,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Center(
+                  child: DeviceArtwork(
+                    deviceType: device.rawType ?? device.type.name,
+                    name: device.name,
+                    isOn: device.isOn,
+                    isOnline: online,
+                    gateState: device.gateState,
+                    size: 84,
+                    fallbackIcon: DeviceVisuals.iconFor(device),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _ValueChip(device: device),
+                  ),
+                ),
+              ),
+              if (device.isOverrideActive)
+                Tooltip(
+                  message: device.formattedOverrideTime,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4),
+                    child: Icon(Icons.lock_clock_outlined, size: 16),
+                  ),
+                ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: DashboardPalette.accent,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Góc phải header: nút nguồn tròn (hoặc biểu tượng khoá / cổng).
+class _HeaderAction extends ConsumerWidget {
+  const _HeaderAction({required this.device, this.dashboard = false});
+
+  final Device device;
+  final bool dashboard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -203,15 +320,41 @@ class _HeaderAction extends ConsumerWidget {
       );
     }
 
+    final enabled = !offline && (device.isOn || device.canPowerOnRemotely);
     // TV / điều hoà: không biết đang bật hay tắt → nút nguồn trung tính,
     // bấm là gửi lệnh đảo trạng thái.
+    final shownOn = device.isOn && !device.hasUnknownPowerState;
+    void togglePower() => ref
+        .read(devicesControllerProvider.notifier)
+        .updateDevice(device.id, DeviceCommand(isOn: !device.isOn));
+    if (dashboard) {
+      return IconButton.filledTonal(
+        tooltip: device.hasUnknownPowerState
+            ? 'Bật / tắt ${device.name}'
+            : (device.isOn ? 'Tắt ${device.name}' : 'Bật ${device.name}'),
+        isSelected: shownOn,
+        onPressed: enabled
+            ? () {
+                HapticFeedback.mediumImpact();
+                togglePower();
+              }
+            : null,
+        style: IconButton.styleFrom(
+          backgroundColor: shownOn
+              ? DashboardPalette.accentSoft
+              : DashboardPalette.tint,
+          foregroundColor: shownOn
+              ? DashboardPalette.accent
+              : DashboardPalette.muted,
+        ),
+        icon: const Icon(Icons.power_settings_new_rounded, size: 20),
+      );
+    }
     return PowerCircleButton(
-      isOn: device.isOn && !device.hasUnknownPowerState,
-      enabled: !offline && (device.isOn || device.canPowerOnRemotely),
+      isOn: shownOn,
+      enabled: enabled,
       size: 40,
-      onTap: () => ref
-          .read(devicesControllerProvider.notifier)
-          .updateDevice(device.id, DeviceCommand(isOn: !device.isOn)),
+      onTap: togglePower,
     );
   }
 }
@@ -283,10 +426,9 @@ class PowerCircleButton extends StatelessWidget {
   }
 }
 
-/// Vùng giữa thẻ: CHỈ có mô hình 3D của thiết bị (nền trong suốt, không
-/// tường / phông) đặt trên lớp kính, kèm quầng sáng nhẹ khi đang bật.
-class _ModelArea extends StatelessWidget {
-  const _ModelArea({required this.device});
+/// Ảnh thiết bị trên lớp kính, kèm quầng sáng nhẹ khi đang bật.
+class _ArtworkArea extends StatelessWidget {
+  const _ArtworkArea({required this.device});
 
   final Device device;
 
@@ -294,7 +436,6 @@ class _ModelArea extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = DeviceVisuals.accent(device.type, theme.brightness);
-    final spec = DeviceVisuals.model(device);
     final glowing =
         (device.isOn || device.hasUnknownPowerState) &&
         (device.type == DeviceType.light ||
@@ -308,7 +449,7 @@ class _ModelArea extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Quầng sáng sau model khi thiết bị phát sáng đang bật.
+        // Quầng sáng sau ảnh khi thiết bị phát sáng đang bật.
         IgnorePointer(
           child: AnimatedOpacity(
             duration: GlassTokens.durationSlow,
@@ -330,22 +471,17 @@ class _ModelArea extends StatelessWidget {
         Padding(
           // Chừa chỗ cho hàng chip + nút ở đáy.
           padding: const EdgeInsets.only(bottom: 44),
-          child: spec != null
-              ? DeviceModelView(
-                  device: device,
-                  spec: spec,
-                  interactive: false,
-                  fallbackIcon: DeviceVisuals.iconFor(device),
-                )
-              : Center(
-                  child: Icon(
-                    DeviceVisuals.iconFor(device),
-                    size: 54,
-                    color: device.isOn
-                        ? AppColors.ink70
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.28),
-                  ),
-                ),
+          child: Center(
+            child: DeviceArtwork(
+              deviceType: device.rawType ?? device.type.name,
+              name: device.name,
+              isOn: device.isOn,
+              isOnline: device.status == DeviceStatus.online,
+              gateState: device.gateState,
+              size: 112,
+              fallbackIcon: DeviceVisuals.iconFor(device),
+            ),
+          ),
         ),
       ],
     );
@@ -580,6 +716,7 @@ class DeviceMasonryGrid extends StatelessWidget {
     required this.onOpen,
     this.minColumnWidth = 220,
     this.tileHeight = 272,
+    this.dashboard = false,
     super.key,
   });
 
@@ -587,15 +724,20 @@ class DeviceMasonryGrid extends StatelessWidget {
   final void Function(Device device) onOpen;
   final double minColumnWidth;
   final double tileHeight;
+  final bool dashboard;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = AppSpacing.md;
-        final cols = ((constraints.maxWidth + gap) / (minColumnWidth + gap))
-            .floor()
-            .clamp(2, 5);
+        final scale = dashboard
+            ? MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4)
+            : 1.0;
+        final cols =
+            ((constraints.maxWidth + gap) / (minColumnWidth * scale + gap))
+                .floor()
+                .clamp(dashboard ? 1 : 2, 5);
         final rows = <Widget>[];
         for (var start = 0; start < devices.length; start += cols) {
           if (rows.isNotEmpty) rows.add(const SizedBox(height: gap));
@@ -610,7 +752,8 @@ class DeviceMasonryGrid extends StatelessWidget {
                         ? DeviceTileCard(
                             key: ValueKey(devices[start + i].id),
                             device: devices[start + i],
-                            height: tileHeight,
+                            height: tileHeight + (scale - 1) * 85,
+                            dashboard: dashboard,
                             onOpen: () => onOpen(devices[start + i]),
                           )
                         : const SizedBox.shrink(),
