@@ -25,6 +25,7 @@ class DeviceDto {
     this.timerHour,
     this.timerHalfHour,
     this.gateState,
+    this.autoLight,
     this.manualOverrideUntil,
     this.manualOverrideActive,
     this.switchCycles,
@@ -46,6 +47,10 @@ class DeviceDto {
     final currentState = json['currentState'] is Map<String, dynamic>
         ? json['currentState'] as Map<String, dynamic>
         : <String, dynamic>{};
+
+    // Chỉ đèn garage báo autoLight (tự sáng khi có người).
+    final autoLightRaw = currentState['autoLight'] ?? json['autoLight'];
+    final autoLight = autoLightRaw is bool ? autoLightRaw : null;
 
     String? gateState;
     if (currentState.containsKey('state')) {
@@ -190,6 +195,7 @@ class DeviceDto {
       timerHour: timerHour,
       timerHalfHour: timerHalfHour,
       gateState: gateState,
+      autoLight: autoLight,
       manualOverrideUntil: manualOverrideUntil,
       manualOverrideActive: manualOverrideActive,
       switchCycles: switchCycles,
@@ -225,6 +231,7 @@ class DeviceDto {
   final int? timerHour;
   final bool? timerHalfHour;
   final String? gateState;
+  final bool? autoLight;
   final String? manualOverrideUntil;
   final bool? manualOverrideActive;
   final int? switchCycles;
@@ -258,6 +265,7 @@ class DeviceDto {
     'timerHour': timerHour,
     'timerHalfHour': timerHalfHour,
     'gateState': gateState,
+    'autoLight': autoLight,
     'manualOverrideUntil': manualOverrideUntil,
     'manualOverrideActive': manualOverrideActive,
     'switchCycles': switchCycles,
@@ -294,6 +302,7 @@ class DeviceDto {
       timerHalfHour: timerHalfHour,
       rawType: type,
       gateState: gateState,
+      autoLight: autoLight,
       manualOverrideUntil: manualOverrideUntil,
       manualOverrideActive: manualOverrideActive,
       switchCycles: switchCycles,

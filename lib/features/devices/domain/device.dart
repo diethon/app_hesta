@@ -44,6 +44,7 @@ class Device {
     this.timerHalfHour,
     this.rawType,
     this.gateState,
+    this.autoLight,
     this.manualOverrideUntil,
     this.manualOverrideActive,
     this.switchCycles,
@@ -87,6 +88,9 @@ class Device {
 
   // Thuộc tính Cổng / Cửa cuốn (Gate / Rolling Door)
   final String? gateState;
+
+  /// Có khi thiết bị là đèn garage hỗ trợ tự sáng khi có người.
+  final bool? autoLight;
 
   /// Máy tính đang tắt thì không nhận được lệnh (agent chạy trên chính máy đó)
   /// → chỉ cho tắt từ xa, không cho bật.
@@ -242,6 +246,7 @@ class Device {
     bool? timerHalfHour,
     String? rawType,
     String? gateState,
+    bool? autoLight,
     String? manualOverrideUntil,
     bool? manualOverrideActive,
     int? switchCycles,
@@ -275,6 +280,7 @@ class Device {
       timerHalfHour: timerHalfHour ?? this.timerHalfHour,
       rawType: rawType ?? this.rawType,
       gateState: gateState ?? this.gateState,
+      autoLight: autoLight ?? this.autoLight,
       manualOverrideUntil: manualOverrideUntil ?? this.manualOverrideUntil,
       manualOverrideActive: manualOverrideActive ?? this.manualOverrideActive,
       switchCycles: switchCycles ?? this.switchCycles,
