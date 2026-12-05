@@ -20,7 +20,7 @@ import 'package:path_provider/path_provider.dart';
 abstract final class ModelSnapshotCache {
   /// Tăng khi đổi cách render (camera, ánh sáng, bridge JS…) để bỏ cache cũ.
   // v3: bỏ các ảnh trong suốt (chụp lúc model chưa vẽ) đã lỡ lưu ở v2.
-  static const _version = 3;
+  static const _version = 4;
   static const _maxMemory = 80;
 
   static final _memory = <String, Uint8List>{}; // LinkedHashMap → LRU

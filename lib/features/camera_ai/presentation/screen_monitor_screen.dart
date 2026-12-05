@@ -5,6 +5,8 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass.dart';
+import '../../devices/data/device_providers.dart';
+import '../../devices/domain/device.dart';
 import '../data/perception_client.dart';
 import '../domain/perception_models.dart';
 import 'ai_common.dart';
@@ -487,11 +489,15 @@ Future<void> confirmPowerOff(
     title: 'Tắt $name?',
     message: device == 'computer'
         ? 'Gửi lệnh tắt tới máy tính của con (cần agent trên máy tính nhận lệnh).'
-        : 'Gửi lệnh tắt TV qua backend.',
+        : 'Gửi lệnh tắt TV.',
     confirmLabel: 'Tắt $name',
     destructive: true,
   );
   if (!ok || !context.mounted) return;
+  if (device == 'tv') {
+    await _powerOffTv(context, ref);
+    return;
+  }
   try {
     final msg = await ref.read(perceptionClientProvider).powerOff(device);
     if (context.mounted) aiToast(context, msg);
@@ -505,6 +511,29 @@ Future<void> confirmPowerOff(
       );
     }
   }
+}
+
+/// Tắt TV bằng đúng lệnh của nút nguồn ở màn hình thiết bị (TvRemotePanel / _PowerButton): app gửi
+/// thẳng `DeviceCommand(isOn: false)` tới backend, không đi qua perception service. Lỗi (vd TV ngoại
+/// tuyến) hiện bằng thông báo chung của DevicesController, giống màn hình thiết bị.
+Future<void> _powerOffTv(BuildContext context, WidgetRef ref) async {
+  final controller = ref.read(devicesControllerProvider.notifier);
+  var devices = ref.read(devicesControllerProvider).valueOrNull;
+  if (devices == null) {
+    // Danh sách thiết bị chưa tải (chưa mở màn hình thiết bị lần nào): tải rồi mới tìm TV.
+    await controller.refresh();
+    if (!context.mounted) return;
+    devices = ref.read(devicesControllerProvider).valueOrNull ?? const <Device>[];
+  }
+  final tvs = devices.where((d) => d.type == DeviceType.tv).toList();
+  if (tvs.isEmpty) {
+    aiToast(context, 'Không tìm thấy TV trong danh sách thiết bị của nhà');
+    return;
+  }
+  // Nhiều TV: ưu tiên TV đang bật.
+  final tv = tvs.firstWhere((d) => d.isOn, orElse: () => tvs.first);
+  aiToast(context, 'Đang tắt ${tv.name}…');
+  await controller.updateDevice(tv.id, const DeviceCommand(isOn: false));
 }
 
 class _PowerOffCard extends ConsumerWidget {

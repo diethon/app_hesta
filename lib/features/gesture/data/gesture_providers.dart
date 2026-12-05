@@ -246,6 +246,14 @@ class GestureSettingsController extends StateNotifier<GestureSettingsState>
   Future<bool> setIdleTimeout(int seconds) =>
       _saveSettings(idleTimeoutSeconds: seconds);
 
+  /// Speaker announcements of the gesture camera on / off (gestures only, not the voice assistant).
+  Future<bool> setSpeakerAnnouncements(bool enabled) =>
+      _saveSettings(speakerAnnouncements: enabled);
+
+  /// true = gesture control starts only after both hands show SHAKA; false = always on (no idle timeout).
+  Future<bool> setRequireActivation(bool required) =>
+      _saveSettings(requireActivation: required);
+
   /// Turns gesture control on / off for one device. The backend may drop shortcuts of devices that are
   /// no longer reachable by a shortcut, so the shortcuts and targets are reloaded.
   Future<bool> setDeviceGestureEnabled(String deviceId, bool enabled) {
@@ -264,6 +272,8 @@ class GestureSettingsController extends StateNotifier<GestureSettingsState>
   Future<bool> _saveSettings({
     int? idleTimeoutSeconds,
     Set<String>? disabledDeviceIds,
+    bool? speakerAnnouncements,
+    bool? requireActivation,
   }) async {
     final homeId = _homeId;
     if (homeId == null || !state.canEdit) return false;
@@ -273,6 +283,8 @@ class GestureSettingsController extends StateNotifier<GestureSettingsState>
         homeId: homeId,
         idleTimeoutSeconds: idleTimeoutSeconds,
         disabledDeviceIds: disabledDeviceIds,
+        speakerAnnouncements: speakerAnnouncements,
+        requireActivation: requireActivation,
       );
       if (disabledDeviceIds == null) {
         state = state.copyWith(settings: settings, isSaving: false);

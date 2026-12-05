@@ -264,7 +264,8 @@ class _DeviceModelViewState extends State<DeviceModelView> {
 
     return jsonEncode({
       'kind': kind.name,
-      'on': d.isOn,
+      // TV / điều hoà không biết trạng thái thật → luôn vẽ đang bật.
+      'on': d.isOn || d.hasUnknownPowerState,
       if (kind == DeviceModelKind.lamp || kind == DeviceModelKind.rgb)
         'level': (level * 100).round() / 100,
       if (kind == DeviceModelKind.rgb && color != null)
@@ -586,6 +587,7 @@ const _bridgeJs = r'''
       case 'ac':
         emis('AC_Display_Emissive', on ? 1 : 0);
         emis('AC_Air_Emissive', on ? 1 : 0);
+        // Tư thế mặc định của cánh trong GLB là mở → Airflow vẫn thấy cánh mở.
         if (on) await loop(s.swing ? 'Louver_Swing' : 'Airflow', s.speed);
         else await seek('Louver_Close', 1);
         break;

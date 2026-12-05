@@ -599,9 +599,7 @@ class _RemoteShortcut extends StatelessWidget {
             height: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withValues(
-                alpha: (tv?.isOn ?? false) ? 0.3 : 0.1,
-              ),
+              color: Colors.white.withValues(alpha: tv != null ? 0.3 : 0.1),
             ),
             child: const Icon(
               Icons.settings_remote_rounded,
@@ -622,9 +620,7 @@ class _RemoteShortcut extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tv == null
-                      ? 'Chưa kết nối TV'
-                      : '${tv.name} • ${tv.isOn ? 'Đang bật' : 'Đang tắt'}',
+                  tv == null ? 'Chưa kết nối TV' : tv.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(

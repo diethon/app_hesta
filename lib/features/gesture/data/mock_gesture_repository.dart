@@ -9,6 +9,8 @@ class MockGestureRepository implements GestureRepository {
   final bool canEdit;
   List<GestureShortcut> _shortcuts = const [];
   int _idleTimeoutSeconds = GestureSettings.defaultIdleTimeoutSeconds;
+  bool _speakerAnnouncements = GestureSettings.defaultSpeakerAnnouncements;
+  bool _requireActivation = GestureSettings.defaultRequireActivation;
   Set<String> _disabled = const {};
 
   /// Types the left hand selects with 1-5 fingers (they have a default device).
@@ -186,7 +188,6 @@ class MockGestureRepository implements GestureRepository {
     'FAN_SPEED_NEXT': 'Tốc độ quạt AC tiếp theo',
     'FAN_SPEED_PREV': 'Tốc độ quạt AC trước đó',
     'TIMER_SETUP': 'Vào chế độ hẹn giờ tắt',
-    'CANCEL_TIMER': 'Hủy hẹn giờ',
     'OPEN': 'Mở',
     'CLOSE': 'Đóng',
     'STOP': 'Dừng',
@@ -248,7 +249,6 @@ class MockGestureRepository implements GestureRepository {
       'SWIPE_RIGHT': 'FAN_SPEED_NEXT',
       'SWIPE_LEFT': 'FAN_SPEED_PREV',
       'THREE_FINGERS': 'TIMER_SETUP',
-      'THUMBS_DOWN': 'CANCEL_TIMER',
     }),
     ..._right('FAN', _power),
     ..._right('ROLLING_DOOR', _openable),
@@ -469,6 +469,8 @@ class MockGestureRepository implements GestureRepository {
     canEdit: canEdit,
     idleTimeoutSeconds: _idleTimeoutSeconds,
     disabledDeviceIds: _disabled,
+    speakerAnnouncements: _speakerAnnouncements,
+    requireActivation: _requireActivation,
   );
 
   @override
@@ -482,6 +484,8 @@ class MockGestureRepository implements GestureRepository {
     required String homeId,
     int? idleTimeoutSeconds,
     Set<String>? disabledDeviceIds,
+    bool? speakerAnnouncements,
+    bool? requireActivation,
   }) async {
     await _delay();
     if (!canEdit) {
@@ -515,6 +519,8 @@ class MockGestureRepository implements GestureRepository {
       ];
     }
     _idleTimeoutSeconds = idleTimeoutSeconds ?? _idleTimeoutSeconds;
+    _speakerAnnouncements = speakerAnnouncements ?? _speakerAnnouncements;
+    _requireActivation = requireActivation ?? _requireActivation;
     return _settings();
   }
 

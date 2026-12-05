@@ -389,6 +389,77 @@ void main() {
     });
 
     test(
+      'speaker announcements: parsed, saved and kept by other changes',
+      () async {
+        expect(
+          GestureDto.settingsFromJson(const {}).speakerAnnouncements,
+          isTrue,
+        );
+        expect(
+          GestureDto.settingsFromJson(const {
+            'speakerAnnouncements': false,
+          }).speakerAnnouncements,
+          isFalse,
+        );
+        expect(GestureDto.settingsRequest(speakerAnnouncements: false), {
+          'speakerAnnouncements': false,
+        });
+
+        final c = container(MockGestureRepository());
+        final notifier = c.read(gestureSettingsControllerProvider.notifier);
+        final state = await loaded(c);
+        expect(state.settings.speakerAnnouncements, isTrue);
+        expect(await notifier.setSpeakerAnnouncements(false), isTrue);
+        expect(
+          c
+              .read(gestureSettingsControllerProvider)
+              .settings
+              .speakerAnnouncements,
+          isFalse,
+        );
+        expect(await notifier.setIdleTimeout(30), isTrue);
+        expect(
+          c
+              .read(gestureSettingsControllerProvider)
+              .settings
+              .speakerAnnouncements,
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'require 2-hand SHAKA: parsed, saved and kept by other changes',
+      () async {
+        expect(GestureDto.settingsFromJson(const {}).requireActivation, isTrue);
+        expect(
+          GestureDto.settingsFromJson(const {
+            'requireActivation': false,
+          }).requireActivation,
+          isFalse,
+        );
+        expect(GestureDto.settingsRequest(requireActivation: false), {
+          'requireActivation': false,
+        });
+
+        final c = container(MockGestureRepository());
+        final notifier = c.read(gestureSettingsControllerProvider.notifier);
+        final state = await loaded(c);
+        expect(state.settings.requireActivation, isTrue);
+        expect(await notifier.setRequireActivation(false), isTrue);
+        expect(
+          c.read(gestureSettingsControllerProvider).settings.requireActivation,
+          isFalse,
+        );
+        expect(await notifier.setSpeakerAnnouncements(false), isTrue);
+        expect(
+          c.read(gestureSettingsControllerProvider).settings.requireActivation,
+          isFalse,
+        );
+      },
+    );
+
+    test(
       'disabling devices: not default, next one becomes default, its shortcut is dropped',
       () async {
         final c = container(MockGestureRepository());

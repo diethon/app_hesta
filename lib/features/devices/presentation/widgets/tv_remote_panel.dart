@@ -39,15 +39,15 @@ abstract final class TvKeys {
 }
 
 /// Bảng điều khiển remote TV — dùng trong màn chi tiết TV và màn Remote
-/// toàn màn hình. Trạng thái âm lượng / kênh / tắt tiếng là trạng thái UI
-/// lạc quan (TV IR không phản hồi lại), lệnh thật gửi qua
+/// toàn màn hình. TV IR không phản hồi lại nên không biết âm lượng / kênh /
+/// tắt tiếng hiện tại → chỉ có nút tăng / giảm, không hiện giá trị. Lệnh gửi qua
 /// [DevicesController.updateDevice] với `customAction: TV_KEY`.
 class TvRemotePanel extends ConsumerStatefulWidget {
   const TvRemotePanel({required this.device, this.onFeedback, super.key});
 
   final Device device;
 
-  /// Gọi mỗi khi bấm phím — để màn ngoài hiện OSD (VD "Âm lượng 24").
+  /// Gọi mỗi khi bấm phím — để màn ngoài hiện OSD (VD "Âm lượng +").
   final ValueChanged<String>? onFeedback;
 
   @override
@@ -55,9 +55,6 @@ class TvRemotePanel extends ConsumerStatefulWidget {
 }
 
 class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
-  int _volume = 20;
-  int _channel = 1;
-  bool _muted = false;
   bool _playing = true;
 
   Device get _device => widget.device;
@@ -87,7 +84,7 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
 
   Future<void> _power() async {
     unawaited(HapticFeedback.mediumImpact());
-    widget.onFeedback?.call(_device.isOn ? 'Tắt TV' : 'Bật TV');
+    widget.onFeedback?.call('Bật / tắt TV');
     try {
       await ref
           .read(devicesControllerProvider.notifier)
@@ -101,21 +98,16 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
   }
 
   void _volumeStep(int delta) {
-    setState(() {
-      _muted = false;
-      _volume = (_volume + delta).clamp(0, 100);
-    });
     _send(
       delta > 0 ? TvKeys.volumeUp : TvKeys.volumeDown,
-      feedback: 'Âm lượng $_volume',
+      feedback: delta > 0 ? 'Âm lượng +' : 'Âm lượng −',
     );
   }
 
   void _channelStep(int delta) {
-    setState(() => _channel = (_channel + delta).clamp(1, 999));
     _send(
       delta > 0 ? TvKeys.channelUp : TvKeys.channelDown,
-      feedback: 'Kênh $_channel',
+      feedback: delta > 0 ? 'Kênh +' : 'Kênh −',
     );
   }
 
@@ -126,7 +118,6 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
       builder: (_) => const _NumberPadSheet(),
     );
     if (channel == null) return;
-    setState(() => _channel = channel);
     widget.onFeedback?.call('Kênh $channel');
     for (final digit in channel.toString().split('')) {
       await _send(TvKeys.digit(int.parse(digit)));
@@ -136,7 +127,6 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final on = _device.isOn;
     final offline = _device.status == DeviceStatus.offline;
 
     return GlassContainer(
@@ -157,9 +147,10 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
                 children: [
                   _RemoteKey.circle(
                     icon: Icons.power_settings_new_rounded,
-                    tooltip: on ? 'Tắt TV' : 'Bật TV',
+                    // Không biết TV thật đang bật hay tắt → nút trung tính.
+                    tooltip: 'Bật / tắt TV',
                     filled: true,
-                    color: on ? AppColors.ink : AppColors.ink38,
+                    color: AppColors.ink,
                     onTap: _power,
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -169,11 +160,7 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
                       children: [
                         Text('Remote', style: theme.textTheme.titleLarge),
                         Text(
-                          offline
-                              ? 'TV ngoại tuyến'
-                              : (on
-                                    ? 'Đang bật • Kênh $_channel'
-                                    : 'TV đang tắt — chạm nút nguồn'),
+                          offline ? 'TV ngoại tuyến' : 'Điều khiển hồng ngoại',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurface.withValues(
                               alpha: 0.5,
@@ -189,19 +176,12 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
                     onTap: () => _send(TvKeys.input, feedback: 'Nguồn vào'),
                   ),
                   const SizedBox(width: AppSpacing.sm),
+                  // Không biết TV đang tắt tiếng hay không → nút trung tính.
                   _RemoteKey.circle(
-                    icon: _muted
-                        ? Icons.volume_off_rounded
-                        : Icons.volume_up_rounded,
-                    tooltip: 'Tắt tiếng',
-                    active: _muted,
-                    onTap: () {
-                      setState(() => _muted = !_muted);
-                      _send(
-                        TvKeys.mute,
-                        feedback: _muted ? 'Tắt tiếng' : 'Âm lượng $_volume',
-                      );
-                    },
+                    icon: Icons.volume_off_rounded,
+                    tooltip: 'Tắt / bật tiếng',
+                    onTap: () =>
+                        _send(TvKeys.mute, feedback: 'Tắt / bật tiếng'),
                   ),
                 ],
               ),
@@ -249,7 +229,6 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
                 children: [
                   _Rocker(
                     label: 'VOL',
-                    value: _muted ? 'Mute' : '$_volume',
                     upIcon: Icons.add_rounded,
                     downIcon: Icons.remove_rounded,
                     onUp: () => _volumeStep(1),
@@ -258,8 +237,6 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
                   Expanded(
                     child: Column(
                       children: [
-                        _VolumeMeter(level: _muted ? 0 : _volume / 100),
-                        const SizedBox(height: AppSpacing.md),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -300,7 +277,6 @@ class _TvRemotePanelState extends ConsumerState<TvRemotePanel> {
                   ),
                   _Rocker(
                     label: 'CH',
-                    value: '$_channel',
                     upIcon: Icons.keyboard_arrow_up_rounded,
                     downIcon: Icons.keyboard_arrow_down_rounded,
                     onUp: () => _channelStep(1),
@@ -516,10 +492,10 @@ class _RepeatButtonState extends State<_RepeatButton> {
 }
 
 /// Rocker dọc kiểu remote (VOL / CH): + ở trên, nhãn giữa, − ở dưới.
+/// Không hiện giá trị vì TV IR không báo lại âm lượng / kênh hiện tại.
 class _Rocker extends StatelessWidget {
   const _Rocker({
     required this.label,
-    required this.value,
     required this.upIcon,
     required this.downIcon,
     required this.onUp,
@@ -527,7 +503,6 @@ class _Rocker extends StatelessWidget {
   });
 
   final String label;
-  final String value;
   final IconData upIcon;
   final IconData downIcon;
   final VoidCallback onUp;
@@ -561,11 +536,10 @@ class _Rocker extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.45),
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
             ),
           ),
-          Text(value, style: theme.textTheme.titleMedium),
           const SizedBox(height: 6),
           Semantics(
             button: true,
@@ -578,40 +552,6 @@ class _Rocker extends StatelessWidget {
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Vạch âm lượng dạng cột nhỏ.
-class _VolumeMeter extends StatelessWidget {
-  const _VolumeMeter({required this.level});
-
-  final double level;
-
-  @override
-  Widget build(BuildContext context) {
-    const bars = 14;
-    return SizedBox(
-      height: 34,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var i = 0; i < bars; i++)
-            AnimatedContainer(
-              duration: GlassTokens.durationFast,
-              width: 5,
-              height: 8 + 26 * (i / (bars - 1)),
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(3),
-                color: (i + 1) / bars <= level + 0.001
-                    ? AppColors.primary
-                    : AppColors.ink.withValues(alpha: 0.1),
-              ),
-            ),
         ],
       ),
     );
@@ -665,7 +605,6 @@ class _RemoteKey extends StatelessWidget {
     this.tooltip,
     this.size = 52,
     this.filled = false,
-    this.active = false,
     this.color,
   });
 
@@ -674,17 +613,12 @@ class _RemoteKey extends StatelessWidget {
   final String? tooltip;
   final double size;
   final bool filled;
-  final bool active;
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final bg = filled
-        ? (color ?? AppColors.ink)
-        : (active ? AppColors.primarySoft : Colors.white);
-    final fg = filled
-        ? Colors.white
-        : (active ? AppColors.primary : AppColors.ink);
+    final bg = filled ? (color ?? AppColors.ink) : Colors.white;
+    final fg = filled ? Colors.white : AppColors.ink;
 
     final button = Semantics(
       button: true,

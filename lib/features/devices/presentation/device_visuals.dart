@@ -312,6 +312,7 @@ abstract final class DeviceVisuals {
       DeviceType.lock => '$_backgrounds/door.jpg',
       DeviceType.waterPump => '$_backgrounds/water pump.jpg',
       DeviceType.tv => '$_backgrounds/TV.jpg',
+      DeviceType.computer => '$_backgrounds/pc.jpg',
       _ => null,
     };
   }

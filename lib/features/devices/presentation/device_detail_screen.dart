@@ -997,10 +997,12 @@ class _StatusBlock extends StatelessWidget {
       ]);
     } else {
       pills.addAll([
-        GlassStatusPill(
-          label: device.isOn ? l10n.deviceOn : l10n.deviceOff,
-          color: device.isOn ? AppColors.auroraMint : AppColors.ink54,
-        ),
+        // TV / điều hoà không biết trạng thái thật → không hiện bật / tắt.
+        if (!device.hasUnknownPowerState)
+          GlassStatusPill(
+            label: device.isOn ? l10n.deviceOn : l10n.deviceOff,
+            color: device.isOn ? AppColors.auroraMint : AppColors.ink54,
+          ),
         GlassStatusPill(
           icon: device.status == DeviceStatus.online
               ? Icons.wifi_rounded

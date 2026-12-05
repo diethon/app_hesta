@@ -42,7 +42,7 @@ class DeviceTileCard extends ConsumerWidget {
 
     final card = GlassCard(
       onTap: onOpen,
-      active: device.isOn,
+      active: device.isOn && !device.hasUnknownPowerState,
       radius: AppRadius.card,
       blur: GlassTokens.blurLg,
       padding: const EdgeInsets.all(10),
@@ -208,8 +208,10 @@ class _HeaderAction extends ConsumerWidget {
       );
     }
 
+    // TV / điều hoà: không biết đang bật hay tắt → nút nguồn trung tính,
+    // bấm là gửi lệnh đảo trạng thái.
     return PowerCircleButton(
-      isOn: device.isOn,
+      isOn: device.isOn && !device.hasUnknownPowerState,
       enabled: !offline && (device.isOn || device.canPowerOnRemotely),
       size: 40,
       onTap: () => ref
@@ -299,7 +301,7 @@ class _ModelArea extends StatelessWidget {
     final accent = DeviceVisuals.accent(device.type, theme.brightness);
     final spec = DeviceVisuals.model(device);
     final glowing =
-        device.isOn &&
+        (device.isOn || device.hasUnknownPowerState) &&
         (device.type == DeviceType.light ||
             device.type == DeviceType.ledRgb ||
             device.type == DeviceType.tv ||
@@ -426,6 +428,17 @@ class _ValueChip extends ConsumerWidget {
         label: device.isOn ? '${device.brightness}%' : l10n.deviceOff,
         color: device.isOn ? AppColors.primary : null,
       );
+    }
+
+    // TV / điều hoà (không có nhiệt độ): không hiện chữ bật / tắt.
+    if (device.hasUnknownPowerState) {
+      return device.status == DeviceStatus.offline
+          ? _FrostChip(
+              icon: Icons.circle_outlined,
+              iconSize: 9,
+              label: l10n.deviceOffline,
+            )
+          : const SizedBox.shrink();
     }
 
     if (device.type == DeviceType.sensor && device.temperature != null) {

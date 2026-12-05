@@ -92,6 +92,13 @@ class Device {
   /// → chỉ cho tắt từ xa, không cho bật.
   bool get canPowerOnRemotely => type != DeviceType.computer;
 
+  /// TV và điều hoà điều khiển qua hồng ngoại: không có phản hồi trạng thái
+  /// thật (có thể bật bằng remote rời) nên [isOn] không đáng tin. Giao diện
+  /// không hiện chữ bật / tắt, model 3D luôn vẽ ở trạng thái bật và mọi điều
+  /// khiển luôn dùng được.
+  bool get hasUnknownPowerState =>
+      type == DeviceType.tv || type == DeviceType.thermostat;
+
   bool get isGate {
     final raw = (rawType ?? '').toUpperCase();
     if (raw.contains('GATE') ||

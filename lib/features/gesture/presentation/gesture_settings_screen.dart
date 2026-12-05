@@ -8,7 +8,8 @@ import '../domain/gesture_models.dart';
 import 'gesture_common.dart';
 import 'gesture_shortcut_screens.dart';
 
-/// Settings → Cử chỉ điều khiển: activation (idle timeout), the user shortcuts and the default gestures.
+/// Settings → Cử chỉ điều khiển: activation (2-hand SHAKA on / off, idle timeout), the user shortcuts and the
+/// default gestures.
 class GestureSettingsScreen extends ConsumerWidget {
   const GestureSettingsScreen({super.key});
 
@@ -48,6 +49,7 @@ class GestureSettingsScreen extends ConsumerWidget {
         final assignable = enabledDevices.where((d) => !d.defaultDevice).length;
         final disabledCount = devices.length - enabledDevices.length;
         final idle = state.settings.idleTimeoutSeconds;
+        final requireActivation = state.settings.requireActivation;
         final groupGestures =
             state.countFor(GestureShortcutAction.groupOn) +
             state.countFor(GestureShortcutAction.groupOff);
@@ -62,7 +64,7 @@ class GestureSettingsScreen extends ConsumerWidget {
                 ? Icons.back_hand_rounded
                 : Icons.lock_outline_rounded,
             text:
-                'Giơ 2 tay SHAKA để bắt đầu / kết thúc điều khiển. '
+                '${requireActivation ? 'Giơ 2 tay SHAKA để bắt đầu / kết thúc điều khiển. ' : 'Camera điều khiển ngay khi thấy cử chỉ (không cần 2 tay SHAKA). '}'
                 'Mặc định: tay trái chọn thiết bị ($selectors), tay phải ra lệnh. '
                 'Khi đang chọn Đèn, tay phải làm hình chữ L (ngón cái + ngón trỏ) để chuyển sang đèn tiếp theo. '
                 '${state.canEdit ? 'Bạn có thể gán thêm cử chỉ riêng ở các mục dưới đây.' : 'Chỉ chủ nhà mới được gán cử chỉ; bạn đang xem cấu hình hiện tại.'}',
@@ -70,18 +72,84 @@ class GestureSettingsScreen extends ConsumerWidget {
           const GestureSectionHeader(title: 'Kích hoạt'),
           GestureGroupCard(
             rows: [
-              _MenuRow(
-                icon: Icons.timer_outlined,
-                title: 'Tự tắt khi không thấy cử chỉ',
-                subtitle: idle > 0
-                    ? 'Sau ${idleTimeoutLabel(idle)} không nhận diện được cử chỉ thì trở về chưa kích hoạt'
-                    : 'Không tự tắt · chỉ tắt khi giơ 2 tay SHAKA',
-                value: idleTimeoutLabel(idle),
-                onTap: state.canEdit
-                    ? () => _pickIdleTimeout(context, ref, idle)
+              _SwitchRow(
+                icon: Icons.back_hand_outlined,
+                title: 'Yêu cầu 2 tay SHAKA để bắt đầu',
+                subtitle: requireActivation
+                    ? 'Chỉ điều khiển sau khi giơ 2 tay SHAKA; giơ lại để kết thúc'
+                    : 'Đang tắt · camera điều khiển ngay khi thấy cử chỉ, không tự tắt',
+                value: requireActivation,
+                onChanged: state.canEdit && !state.isSaving
+                    ? (required) async {
+                        final ok = await controller.setRequireActivation(
+                          required,
+                        );
+                        if (ok && context.mounted) {
+                          gestureToast(
+                            context,
+                            required
+                                ? 'Cần giơ 2 tay SHAKA để bắt đầu điều khiển'
+                                : 'Đã tắt yêu cầu 2 tay SHAKA',
+                          );
+                        }
+                      }
+                    : null,
+                onDisabledTap: state.canEdit
+                    ? null
                     : () => gestureToast(
                         context,
-                        'Chỉ chủ nhà mới đổi được thời gian tự tắt',
+                        'Chỉ chủ nhà mới bật / tắt được yêu cầu 2 tay SHAKA',
+                      ),
+              ),
+              if (requireActivation)
+                _MenuRow(
+                  icon: Icons.timer_outlined,
+                  title: 'Tự tắt khi không thấy cử chỉ',
+                  subtitle: idle > 0
+                      ? 'Sau ${idleTimeoutLabel(idle)} không nhận diện được cử chỉ thì trở về chưa kích hoạt'
+                      : 'Không tự tắt · chỉ tắt khi giơ 2 tay SHAKA',
+                  value: idleTimeoutLabel(idle),
+                  onTap: state.canEdit
+                      ? () => _pickIdleTimeout(context, ref, idle)
+                      : () => gestureToast(
+                          context,
+                          'Chỉ chủ nhà mới đổi được thời gian tự tắt',
+                        ),
+                ),
+            ],
+          ),
+          const GestureSectionHeader(title: 'Loa thông báo'),
+          GestureGroupCard(
+            rows: [
+              _SwitchRow(
+                icon: state.settings.speakerAnnouncements
+                    ? Icons.volume_up_rounded
+                    : Icons.volume_off_rounded,
+                title: 'Đọc thông báo cử chỉ qua loa',
+                subtitle: state.settings.speakerAnnouncements
+                    ? 'Loa đọc khi bật / tắt thiết bị, chọn thiết bị và bật / tắt điều khiển. Không ảnh hưởng trợ lý giọng nói'
+                    : 'Đang tắt · cử chỉ vẫn điều khiển bình thường. Trợ lý giọng nói không bị ảnh hưởng',
+                value: state.settings.speakerAnnouncements,
+                onChanged: state.canEdit && !state.isSaving
+                    ? (enabled) async {
+                        final ok = await controller.setSpeakerAnnouncements(
+                          enabled,
+                        );
+                        if (ok && context.mounted) {
+                          gestureToast(
+                            context,
+                            enabled
+                                ? 'Đã bật loa thông báo cử chỉ'
+                                : 'Đã tắt loa thông báo cử chỉ',
+                          );
+                        }
+                      }
+                    : null,
+                onDisabledTap: state.canEdit
+                    ? null
+                    : () => gestureToast(
+                        context,
+                        'Chỉ chủ nhà mới bật / tắt được loa thông báo',
                       ),
               ),
             ],
@@ -194,6 +262,65 @@ class GestureSettingsScreen extends ConsumerWidget {
             : 'Đã tắt chế độ tự tắt',
       );
     }
+  }
+}
+
+/// Row with an on / off switch. [onChanged] null = read-only ([onDisabledTap] explains why).
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+    this.onDisabledTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final VoidCallback? onDisabledTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onChanged != null ? () => onChanged!(!value) : onDisabledTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: 10,
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: theme.colorScheme.primary),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.labelMedium?.copyWith(fontSize: 15),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Switch(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    );
   }
 }
 

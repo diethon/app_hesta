@@ -66,12 +66,16 @@ class ApiGestureRepository implements GestureRepository {
     required String homeId,
     int? idleTimeoutSeconds,
     Set<String>? disabledDeviceIds,
+    bool? speakerAnnouncements,
+    bool? requireActivation,
   }) => _call(
     () => _client.put<dynamic>(
       '/api/v1/homes/$homeId/gesture-settings',
       data: GestureDto.settingsRequest(
         idleTimeoutSeconds: idleTimeoutSeconds,
         disabledDeviceIds: disabledDeviceIds,
+        speakerAnnouncements: speakerAnnouncements,
+        requireActivation: requireActivation,
       ),
     ),
     GestureDto.settingsFromJson,

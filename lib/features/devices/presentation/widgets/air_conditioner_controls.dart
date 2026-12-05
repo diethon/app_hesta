@@ -171,7 +171,9 @@ class _AirConditionerControlsState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final device = widget.device;
-    final isOn = device.isOn;
+    // Điều hoà điều khiển qua hồng ngoại: không biết máy thật đang bật hay
+    // tắt (có thể bật bằng remote rời) → luôn cho điều khiển, không hiện chữ
+    // bật / tắt; nút nguồn trung tính, bấm là gửi lệnh đảo trạng thái.
     final currentTemp = (device.temperature ?? 24).clamp(20, 30);
     final currentMode = (device.acMode ?? 'COOL').toUpperCase();
     final currentFan = (device.acFan ?? 'AUTO').toUpperCase();
@@ -179,9 +181,7 @@ class _AirConditionerControlsState
     final isTimerActive = device.timerEnabled ?? false;
     final timerHour = device.timerHour ?? 0;
     final timerHalfHour = device.timerHalfHour ?? false;
-    final activeAccent = isOn
-        ? _modeAccent(currentMode)
-        : AppColors.onDarkMuted;
+    final activeAccent = _modeAccent(currentMode);
 
     return Column(
       children: [
@@ -214,19 +214,15 @@ class _AirConditionerControlsState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isOn
-                                ? 'ĐIỀU HÒA • $currentMode'
-                                : 'ĐIỀU HÒA • ĐÃ TẮT',
+                            'ĐIỀU HÒA • $currentMode',
                             style: theme.textTheme.labelMedium?.copyWith(
-                              color: isOn ? activeAccent : AppColors.ink54,
+                              color: activeAccent,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 1.1,
                             ),
                           ),
                           Text(
-                            isOn
-                                ? 'Quạt: $currentFan • Đảo gió: ${isSwing ? "Bật" : "Tắt"}'
-                                : 'Nhấn nút nguồn để khởi động',
+                            'Quạt: $currentFan • Đảo gió: ${isSwing ? "Bật" : "Tắt"}',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: AppColors.ink.withValues(alpha: 0.5),
                               fontSize: 11,
@@ -236,31 +232,24 @@ class _AirConditionerControlsState
                       ),
                     ],
                   ),
-                  // Nút nguồn tròn
+                  // Nút nguồn tròn (trung tính, không thể hiện trạng thái).
                   GestureDetector(
-                    onTap: () => _setPower(!isOn),
-                    child: AnimatedContainer(
-                      duration: GlassTokens.durationSlow,
+                    onTap: () => _setPower(!device.isOn),
+                    child: Container(
                       width: 52,
                       height: 52,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isOn
-                            ? activeAccent.withValues(alpha: 0.25)
-                            : AppColors.ink.withValues(alpha: 0.05),
+                        color: AppColors.ink.withValues(alpha: 0.05),
                         border: Border.all(
-                          color: isOn
-                              ? activeAccent
-                              : AppColors.ink.withValues(alpha: 0.2),
+                          color: AppColors.ink.withValues(alpha: 0.2),
                           width: 2,
                         ),
-                        boxShadow: isOn
-                            ? GlassTokens.glow(activeAccent, intensity: 0.8)
-                            : GlassTokens.shadowSoft,
+                        boxShadow: GlassTokens.shadowSoft,
                       ),
-                      child: Icon(
+                      child: const Icon(
                         Icons.power_settings_new_rounded,
-                        color: isOn ? AppColors.ink : AppColors.ink54,
+                        color: AppColors.ink,
                         size: 26,
                       ),
                     ),
@@ -278,9 +267,7 @@ class _AirConditionerControlsState
                   GlassIconButton(
                     icon: Icons.remove_rounded,
                     size: 60,
-                    onTap: (isOn && currentTemp > 20)
-                        ? () => _adjustTemp(-1)
-                        : null,
+                    onTap: currentTemp > 20 ? () => _adjustTemp(-1) : null,
                   ),
 
                   // Nhiệt độ trung tâm
@@ -291,15 +278,13 @@ class _AirConditionerControlsState
                         style: theme.textTheme.displayLarge?.copyWith(
                           fontSize: 64,
                           fontWeight: FontWeight.w300,
-                          color: isOn ? AppColors.ink : AppColors.ink38,
-                          shadows: isOn
-                              ? [
-                                  Shadow(
-                                    color: activeAccent.withValues(alpha: 0.6),
-                                    blurRadius: 20,
-                                  ),
-                                ]
-                              : null,
+                          color: AppColors.ink,
+                          shadows: [
+                            Shadow(
+                              color: activeAccent.withValues(alpha: 0.6),
+                              blurRadius: 20,
+                            ),
+                          ],
                         ),
                       ),
                       Text(
@@ -316,9 +301,7 @@ class _AirConditionerControlsState
                   GlassIconButton(
                     icon: Icons.add_rounded,
                     size: 60,
-                    onTap: (isOn && currentTemp < 30)
-                        ? () => _adjustTemp(1)
-                        : null,
+                    onTap: currentTemp < 30 ? () => _adjustTemp(1) : null,
                   ),
                 ],
               ),
@@ -743,7 +726,7 @@ class _AirConditionerControlsState
     IconData icon,
     String currentMode,
   ) {
-    final isSelected = currentMode == modeKey && widget.device.isOn;
+    final isSelected = currentMode == modeKey;
     final color = _modeAccent(modeKey);
 
     return Expanded(
@@ -792,7 +775,7 @@ class _AirConditionerControlsState
   }
 
   Widget _fanSegment(String fanKey, String label, String currentFan) {
-    final isSelected = currentFan == fanKey && widget.device.isOn;
+    final isSelected = currentFan == fanKey;
     return Expanded(
       child: GestureDetector(
         onTap: () => _setFan(fanKey),

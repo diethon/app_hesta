@@ -270,9 +270,13 @@ class GestureSettings {
     this.canEdit = false,
     this.idleTimeoutSeconds = defaultIdleTimeoutSeconds,
     this.disabledDeviceIds = const {},
+    this.speakerAnnouncements = defaultSpeakerAnnouncements,
+    this.requireActivation = defaultRequireActivation,
   });
 
   static const defaultIdleTimeoutSeconds = 60;
+  static const defaultSpeakerAnnouncements = true;
+  static const defaultRequireActivation = true;
 
   /// Choices offered in the app (0 = never turn off).
   static const idleTimeoutChoices = [15, 30, 60, 120, 300, 600, 0];
@@ -285,6 +289,14 @@ class GestureSettings {
 
   /// Devices excluded from gesture control.
   final Set<String> disabledDeviceIds;
+
+  /// The gesture camera reads its results aloud on the home speaker ("Đã bật Đèn trần"...).
+  /// Gestures only: the voice assistant is not affected.
+  final bool speakerAnnouncements;
+
+  /// true = gesture control starts only after both hands show SHAKA (and [idleTimeoutSeconds] turns it
+  /// off again). false = the camera controls the devices as soon as it sees a gesture.
+  final bool requireActivation;
 }
 
 /// "30 giây", "2 phút", "Không tự tắt".

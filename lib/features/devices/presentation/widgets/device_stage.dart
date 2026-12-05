@@ -70,7 +70,10 @@ class DeviceStage extends ConsumerWidget {
     final theme = Theme.of(context);
     final spec = DeviceVisuals.model(device);
     final productImage = DeviceVisuals.productImage(device);
-    final glowOn = device.isOn || device.type == DeviceType.lock;
+    final glowOn =
+        device.isOn ||
+        device.type == DeviceType.lock ||
+        device.hasUnknownPowerState;
     final offline = device.status == DeviceStatus.offline;
     final isFavorite = device.isFavorite;
 
@@ -214,19 +217,22 @@ class DeviceStage extends ConsumerWidget {
                     },
                   ),
                 ),
-              // Giá trị lớn + nhãn.
-              Positioned(
-                left: pad + 4,
-                bottom: pad,
-                right: _hasPower ? 180 : pad,
-                child: _BigValue(device: device, compact: compact),
-              ),
+              // Giá trị lớn + nhãn (TV không có giá trị nào đáng hiện:
+              // trạng thái bật / tắt không biết được).
+              if (device.type != DeviceType.tv)
+                Positioned(
+                  left: pad + 4,
+                  bottom: pad,
+                  right: _hasPower ? 180 : pad,
+                  child: _BigValue(device: device, compact: compact),
+                ),
               if (_hasPower)
                 Positioned(
                   right: pad,
                   bottom: pad,
                   child: PowerPill(
                     isOn: device.isOn,
+                    showState: !device.hasUnknownPowerState,
                     enabled:
                         !offline && (device.isOn || device.canPowerOnRemotely),
                     onTap: () => ref
@@ -386,7 +392,7 @@ class _BigValue extends StatelessWidget {
       ),
       DeviceType.thermostat => (
         device.temperature != null ? '${device.temperature}°' : '--°',
-        device.isOn ? 'Nhiệt độ đặt' : l10n.deviceOff,
+        'Nhiệt độ đặt',
       ),
       DeviceType.sensor => (
         device.temperature != null
@@ -458,6 +464,7 @@ class PowerPill extends StatelessWidget {
     required this.isOn,
     required this.onTap,
     this.enabled = true,
+    this.showState = true,
     super.key,
   });
 
@@ -465,12 +472,17 @@ class PowerPill extends StatelessWidget {
   final bool enabled;
   final VoidCallback onTap;
 
+  /// false (TV / điều hoà): không biết trạng thái thật → chỉ còn nút công tắc
+  /// trung tính, không hiện chữ On / Off.
+  final bool showState;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isOn = this.isOn && showState;
     return Semantics(
       button: true,
-      toggled: isOn,
+      toggled: showState ? isOn : null,
       enabled: enabled,
       label: 'Nguồn',
       child: GestureDetector(
@@ -488,7 +500,9 @@ class PowerPill extends StatelessWidget {
             blur: GlassTokens.blurMd,
             fill: Colors.white.withValues(alpha: 0.92),
             shadows: GlassTokens.shadowSoft,
-            padding: const EdgeInsets.fromLTRB(6, 6, 20, 6),
+            padding: showState
+                ? const EdgeInsets.fromLTRB(6, 6, 20, 6)
+                : const EdgeInsets.all(6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -512,31 +526,33 @@ class PowerPill extends StatelessWidget {
                     size: 24,
                   ),
                 ),
-                const SizedBox(width: 14),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Công tắc',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.45,
+                if (showState) ...[
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Công tắc',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.45,
+                          ),
                         ),
                       ),
-                    ),
-                    AnimatedSwitcher(
-                      duration: GlassTokens.durationFast,
-                      child: Text(
-                        isOn ? 'On' : 'Off',
-                        key: ValueKey(isOn),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w400,
+                      AnimatedSwitcher(
+                        duration: GlassTokens.durationFast,
+                        child: Text(
+                          isOn ? 'On' : 'Off',
+                          key: ValueKey(isOn),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w400,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

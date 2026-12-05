@@ -142,16 +142,27 @@ class GestureDto {
           ? timeout.toInt()
           : GestureSettings.defaultIdleTimeoutSeconds,
       disabledDeviceIds: _strings(json['disabledDeviceIds']).toSet(),
+      speakerAnnouncements: json['speakerAnnouncements'] is bool
+          ? json['speakerAnnouncements'] as bool
+          : GestureSettings.defaultSpeakerAnnouncements,
+      requireActivation: json['requireActivation'] is bool
+          ? json['requireActivation'] as bool
+          : GestureSettings.defaultRequireActivation,
     );
   }
 
   static Map<String, dynamic> settingsRequest({
     int? idleTimeoutSeconds,
     Set<String>? disabledDeviceIds,
+    bool? speakerAnnouncements,
+    bool? requireActivation,
   }) => {
     if (idleTimeoutSeconds != null) 'idleTimeoutSeconds': idleTimeoutSeconds,
     if (disabledDeviceIds != null)
       'disabledDeviceIds': disabledDeviceIds.toList(),
+    if (speakerAnnouncements != null)
+      'speakerAnnouncements': speakerAnnouncements,
+    if (requireActivation != null) 'requireActivation': requireActivation,
   };
 
   static List<String> _strings(Object? raw) =>

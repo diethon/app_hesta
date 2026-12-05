@@ -16,7 +16,8 @@ abstract class GestureRepository {
 
   Future<HomeGestureShortcuts> resetShortcuts(String homeId);
 
-  /// Idle timeout of gesture control + devices excluded from gesture control.
+  /// Idle timeout of gesture control, the 2-hand SHAKA start gesture (on / off), devices excluded from
+  /// gesture control and the speaker announcements.
   Future<GestureSettings> getSettings(String homeId);
 
   /// Saves the given fields (null = keep). Disabling devices may remove shortcuts of devices that are
@@ -25,5 +26,7 @@ abstract class GestureRepository {
     required String homeId,
     int? idleTimeoutSeconds,
     Set<String>? disabledDeviceIds,
+    bool? speakerAnnouncements,
+    bool? requireActivation,
   });
 }
