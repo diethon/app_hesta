@@ -6,8 +6,8 @@ import 'package:intl/intl.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
-import '../../../../app/theme/glass_tokens.dart';
-import '../../../../core/widgets/glass/glass.dart';
+import '../../../../app/theme/dashboard_theme.dart';
+import '../../../devices/presentation/widgets/device_artwork.dart';
 import '../../../energy/data/energy_providers.dart';
 import '../../../energy/data/models/energy_models.dart';
 import '../../data/home_providers.dart';
@@ -23,15 +23,14 @@ final homeEnergyProvider = FutureProvider.autoDispose
     });
 
 enum _Segment {
-  day('24H', 'Ngày', 'THEO KHUNG GIỜ TRONG NGÀY', 'hôm qua'),
-  week('7D', 'Tuần', 'THEO NGÀY TRONG TUẦN', 'tuần trước'),
-  month('30D', 'Tháng', 'TỪ ĐẦU THÁNG ĐẾN NAY', 'tháng trước');
+  day('24H', 'Ngày', 'hôm qua'),
+  week('7D', 'Tuần', 'tuần trước'),
+  month('30D', 'Tháng', 'tháng trước');
 
-  const _Segment(this.period, this.label, this.eyebrow, this.compareTo);
+  const _Segment(this.period, this.label, this.compareTo);
 
   final String period;
   final String label;
-  final String eyebrow;
   final String compareTo;
 }
 
@@ -142,7 +141,7 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
+    const muted = DashboardPalette.muted;
     final data = ref.watch(homeEnergyProvider(_seg.period));
     final analytics = data.valueOrNull;
     final summary = analytics?.summary;
@@ -155,51 +154,53 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
     final comparison = summary?.comparisonLastPeriodPercent ?? 0;
 
     final header = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const Icon(Icons.bolt_rounded, color: DashboardPalette.accent),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _seg.eyebrow,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
-                  color: muted,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text('Điện năng', style: theme.textTheme.titleLarge),
-            ],
+          child: Text(
+            'Điện năng',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: DashboardPalette.ink,
+            ),
           ),
         ),
-        GlassIconButton(
-          icon: Icons.arrow_outward_rounded,
+        IconButton(
+          icon: const Icon(Icons.arrow_outward_rounded),
           tooltip: 'Xem chi tiết năng lượng',
-          onTap: () => context.go('/energy'),
+          color: DashboardPalette.accent,
+          onPressed: () => context.go('/energy'),
         ),
       ],
     );
 
-    final value = Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
+    final value = Wrap(
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(
-          (summary?.totalKwh ?? 0).toStringAsFixed(1),
+        Text.rich(
+          TextSpan(
+            text: (summary?.totalKwh ?? 0).toStringAsFixed(1),
+            children: [
+              TextSpan(
+                text: ' kWh',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: DashboardPalette.accent,
+                ),
+              ),
+            ],
+          ),
           style: theme.textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.w300,
-            letterSpacing: -1,
+            fontWeight: FontWeight.w700,
+            color: DashboardPalette.ink,
           ),
         ),
-        const SizedBox(width: 6),
-        Text('kWh', style: theme.textTheme.titleMedium?.copyWith(color: muted)),
-        const Spacer(),
         Text(
           '≈ ${_vnd.format((summary?.estimatedCostVnd ?? 0).round())} đ',
           style: theme.textTheme.titleSmall?.copyWith(
-            color: muted,
+            color: DashboardPalette.positive,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -237,22 +238,25 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
             margin: const EdgeInsets.only(top: AppSpacing.sm),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+              color: DashboardPalette.accentSoft,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
               children: [
-                Expanded(
-                  child: Text(
-                    bars[sel].detail,
-                    style: theme.textTheme.labelMedium,
-                    overflow: TextOverflow.ellipsis,
+                Text(
+                  bars[sel].detail,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: DashboardPalette.accent,
                   ),
                 ),
                 Text(
                   '${bars[sel].kwh.toStringAsFixed(2)} kWh · '
                   '${_vnd.format(bars[sel].cost.round())} đ',
                   style: theme.textTheme.labelMedium?.copyWith(
+                    color: DashboardPalette.accent,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -278,11 +282,15 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
             ),
     );
 
-    final segments = GlassSegmentedControl(
-      segments: [for (final s in _Segment.values) GlassSegment(label: s.label)],
-      selectedIndex: _seg.index,
-      onChanged: (i) => setState(() {
-        _seg = _Segment.values[i];
+    final segments = SegmentedButton<_Segment>(
+      showSelectedIcon: false,
+      segments: [
+        for (final segment in _Segment.values)
+          ButtonSegment(value: segment, label: Text(segment.label)),
+      ],
+      selected: {_seg},
+      onSelectionChanged: (selection) => setState(() {
+        _seg = selection.single;
         _selected = null;
       }),
     );
@@ -306,9 +314,7 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
       ..sort((a, b) => b.kwh.compareTo(a.kwh));
     final breakdown = _TopConsumers(items: top.take(5).toList());
 
-    return GlassCard(
-      radius: AppRadius.hero,
-      blur: GlassTokens.blurSm,
+    return DashboardSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: LayoutBuilder(
         builder: (context, c) {
@@ -335,9 +341,7 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
                   padding: const EdgeInsets.only(left: AppSpacing.lg),
                   decoration: BoxDecoration(
                     border: Border(
-                      left: BorderSide(
-                        color: theme.dividerColor.withValues(alpha: 0.3),
-                      ),
+                      left: const BorderSide(color: DashboardPalette.border),
                     ),
                   ),
                   child: breakdown,
@@ -365,15 +369,14 @@ class _BarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
     final maxKwh = bars.fold(0.1, (m, b) => b.kwh > m ? b.kwh : m);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, b) in bars.indexed)
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               onTap: () => onSelect(i),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -384,7 +387,9 @@ class _BarChart extends StatelessWidget {
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: i == selected ? ink : ink.withValues(alpha: 0.4),
+                        color: i == selected
+                            ? DashboardPalette.accent
+                            : DashboardPalette.muted,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -397,9 +402,23 @@ class _BarChart extends StatelessWidget {
                             duration: const Duration(milliseconds: 250),
                             constraints: const BoxConstraints(maxWidth: 44),
                             decoration: BoxDecoration(
-                              color: i == selected
-                                  ? ink
-                                  : ink.withValues(alpha: 0.12),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: i == selected
+                                    ? const [
+                                        DashboardPalette.highlight,
+                                        DashboardPalette.highlightText,
+                                      ]
+                                    : [
+                                        DashboardPalette.highlight.withValues(
+                                          alpha: 0.38,
+                                        ),
+                                        DashboardPalette.highlight.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                      ],
+                              ),
                               borderRadius: BorderRadius.circular(10),
                             ),
                           ),
@@ -416,7 +435,9 @@ class _BarChart extends StatelessWidget {
                         fontWeight: i == selected
                             ? FontWeight.w700
                             : FontWeight.w500,
-                        color: i == selected ? ink : ink.withValues(alpha: 0.5),
+                        color: i == selected
+                            ? DashboardPalette.accent
+                            : DashboardPalette.muted,
                       ),
                     ),
                   ],
@@ -437,17 +458,16 @@ class _TopConsumers extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
+    const muted = DashboardPalette.muted;
     final maxKwh = items.fold(0.01, (m, d) => d.kwh > m ? d.kwh : m);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'TIÊU THỤ NHIỀU NHẤT',
-          style: theme.textTheme.labelSmall?.copyWith(
-            letterSpacing: 1.1,
+          'Tiêu thụ nhiều nhất',
+          style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
-            color: muted,
+            color: DashboardPalette.ink,
           ),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -464,44 +484,57 @@ class _TopConsumers extends StatelessWidget {
               children: [
                 Row(
                   children: [
+                    DeviceArtwork(
+                      deviceType: d.deviceType,
+                      name: d.deviceName,
+                      size: 42,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
-                      child: Text(
-                        d.deviceName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            d.deviceName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: DashboardPalette.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            [
+                              if (d.roomName.isNotEmpty) d.roomName,
+                              '${d.percentage.toStringAsFixed(0)}%',
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: muted,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    const SizedBox(width: AppSpacing.sm),
                     Text(
                       '${d.kwh.toStringAsFixed(2)} kWh',
                       style: theme.textTheme.labelMedium?.copyWith(
+                        color: DashboardPalette.accent,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    if (d.roomName.isNotEmpty) d.roomName,
-                    '${d.percentage.toStringAsFixed(0)}%',
-                  ].join(' · '),
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                ),
                 const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: d.kwh / maxKwh,
+                    value: (d.kwh / maxKwh).clamp(0.0, 1.0),
                     minHeight: 6,
-                    backgroundColor: theme.colorScheme.onSurface.withValues(
-                      alpha: 0.08,
-                    ),
-                    valueColor: AlwaysStoppedAnimation(
-                      theme.colorScheme.onSurface.withValues(alpha: 0.8),
-                    ),
+                    backgroundColor: DashboardPalette.tint,
+                    color: DashboardPalette.accent,
                   ),
                 ),
               ],

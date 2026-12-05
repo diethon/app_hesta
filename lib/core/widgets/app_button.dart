@@ -5,7 +5,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_radius.dart';
 import '../../app/theme/glass_tokens.dart';
 
-/// Nút chính: pill mực đen + bóng mềm, press-scale theo motion token.
+/// Nút chính dùng màu thương hiệu và hiệu ứng thu nhẹ khi bấm.
 class AppButton extends StatefulWidget {
   const AppButton({
     required this.label,
@@ -30,9 +30,11 @@ class _AppButtonState extends State<AppButton> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = theme.brightness == Brightness.dark
-        ? theme.colorScheme.primary
-        : AppColors.ink;
+    final isLight = theme.brightness == Brightness.light;
+    final fill = isLight ? AppColors.primaryFill : theme.colorScheme.primary;
+    final foreground = isLight
+        ? AppColors.onPrimaryFill
+        : theme.colorScheme.onPrimary;
     final enabled = widget.onPressed != null && !widget.isLoading;
 
     return Listener(
@@ -46,9 +48,7 @@ class _AppButtonState extends State<AppButton> {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.pill),
-            boxShadow: enabled
-                ? GlassTokens.glow(Colors.black, intensity: 0.5)
-                : null,
+            boxShadow: enabled ? GlassTokens.glow(fill, intensity: 0.5) : null,
           ),
           child: FilledButton(
             onPressed: enabled
@@ -59,10 +59,10 @@ class _AppButtonState extends State<AppButton> {
                 : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(56),
-              backgroundColor: accent,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: accent.withValues(alpha: 0.5),
-              disabledForegroundColor: Colors.white.withValues(alpha: 0.8),
+              backgroundColor: fill,
+              foregroundColor: foreground,
+              disabledBackgroundColor: fill.withValues(alpha: 0.5),
+              disabledForegroundColor: foreground.withValues(alpha: 0.8),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
@@ -73,11 +73,11 @@ class _AppButtonState extends State<AppButton> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (widget.isLoading)
-                  const SizedBox.square(
+                  SizedBox.square(
                     dimension: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(Colors.white),
+                      valueColor: AlwaysStoppedAnimation(foreground),
                     ),
                   )
                 else ...[

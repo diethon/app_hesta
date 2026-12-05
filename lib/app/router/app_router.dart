@@ -43,8 +43,7 @@ import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import 'shell_scaffold.dart';
 
-/// Navigator gốc: màn chi tiết thiết bị đẩy lên đây để nền của thiết bị phủ kín
-/// cả sidebar / thanh điều hướng (không nằm trong khung shell).
+/// Bảng chi tiết thiết bị mở phía trên cả màn hiện tại và thanh điều hướng.
 final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -173,7 +172,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return ShellScaffold(navigationShell: navigationShell);
+          final path = state.uri.path;
+          return ShellScaffold(
+            navigationShell: navigationShell,
+            dashboardStyle:
+                path == '/home' ||
+                path.startsWith('/home/devices/') ||
+                path == '/energy',
+          );
         },
         branches: [
           StatefulShellBranch(
@@ -188,9 +194,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     name: 'device-detail',
                     parentNavigatorKey: rootNavigatorKey,
                     path: 'devices/:deviceId',
-                    builder: (context, state) => DeviceDetailScreen(
-                      deviceId: state.pathParameters['deviceId']!,
-                    ),
+                    pageBuilder: _deviceDetailPage,
                   ),
                 ],
               ),
@@ -215,8 +219,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                         name: 'room-device-detail',
                         parentNavigatorKey: rootNavigatorKey,
                         path: 'devices/:deviceId',
-                        builder: (context, state) => DeviceDetailScreen(
-                          deviceId: state.pathParameters['deviceId']!,
+                        pageBuilder: (context, state) => _deviceDetailPage(
+                          context,
+                          state,
+                          alignRightOnWide: true,
                         ),
                       ),
                     ],
@@ -371,3 +377,29 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
   );
 });
+
+CustomTransitionPage<void> _deviceDetailPage(
+  BuildContext context,
+  GoRouterState state, {
+  bool alignRightOnWide = false,
+}) {
+  final duration = MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : const Duration(milliseconds: 200);
+  final deviceId = state.pathParameters['deviceId']!;
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    name: state.name,
+    restorationId: state.pageKey.value,
+    opaque: false,
+    transitionDuration: duration,
+    reverseTransitionDuration: duration,
+    transitionsBuilder: (_, animation, _, child) =>
+        FadeTransition(opacity: animation, child: child),
+    child: DeviceDetailScreen(
+      key: ValueKey(deviceId),
+      deviceId: deviceId,
+      alignRightOnWide: alignRightOnWide,
+    ),
+  );
+}

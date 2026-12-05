@@ -1,17 +1,29 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/localization/l10n_extensions.dart';
-import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
+import '../../../app/theme/dashboard_theme.dart';
 import '../../../app/theme/glass_tokens.dart';
-import '../../../core/widgets/glass/glass.dart';
+import '../../devices/presentation/widgets/device_artwork.dart';
 import '../../home/data/home_providers.dart';
 import '../data/energy_providers.dart';
 import '../data/models/energy_models.dart';
 import '../domain/evn_tier_calculator.dart';
+
+enum _EnergyTab { overview, protection }
+
+final _monthlyUsageProvider = FutureProvider.autoDispose<double>((ref) async {
+  final homeId = ref.watch(currentHomeIdProvider);
+  final repository = ref.watch(energyRepositoryProvider);
+  final analytics = await repository.getHomeEnergyAnalytics(homeId: homeId);
+  return analytics.summary.totalKwh;
+});
 
 class EnergyScreen extends ConsumerStatefulWidget {
   const EnergyScreen({super.key});
@@ -24,6 +36,8 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _barAnimCtrl;
   late final Animation<double> _barAnim;
+  _EnergyTab _tab = _EnergyTab.overview;
+  bool _openedProtection = false;
 
   @override
   void initState() {
@@ -42,164 +56,218 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen>
     super.dispose();
   }
 
-  int _periodToIndex(String period) {
-    switch (period) {
-      case '24H':
-        return 0;
-      case '7D':
-        return 1;
-      case '30D':
-      default:
-        return 2;
-    }
-  }
-
-  String _indexToPeriod(int index) {
-    switch (index) {
-      case 0:
-        return '24H';
-      case 1:
-        return '7D';
-      case 2:
-      default:
-        return '30D';
-    }
+  void _restartChart() {
+    _barAnimCtrl.forward(from: 0);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-
     final selectedPeriod = ref.watch(selectedEnergyPeriodProvider);
     final analyticsAsync = ref.watch(energyAnalyticsProvider);
+    final isOverview = _tab == _EnergyTab.overview;
+    final monthlyKwh = selectedPeriod == '30D'
+        ? analyticsAsync.valueOrNull?.summary.totalKwh
+        : ref.watch(_monthlyUsageProvider).valueOrNull;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            pinned: false,
-            elevation: 0,
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            automaticallyImplyLeading: false,
-            toolbarHeight: 68,
-            flexibleSpace: GlassAppBar(
+    void refresh() {
+      if (isOverview) {
+        ref.invalidate(energyAnalyticsProvider);
+        if (selectedPeriod != '30D') ref.invalidate(_monthlyUsageProvider);
+        _restartChart();
+      } else {
+        ref.invalidate(demandResponseSettingsProvider);
+      }
+    }
+
+    return DashboardTheme(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              backgroundColor: Colors.transparent,
+              systemOverlayStyle: SystemUiOverlayStyle.dark,
+              surfaceTintColor: Colors.transparent,
+              automaticallyImplyLeading: false,
               centerTitle: false,
-              title: l10n.appName,
+              toolbarHeight: 68,
+              title: const Text('Tiêu thụ điện năng'),
+              foregroundColor: DashboardPalette.ink,
               actions: [
-                GlassIconButton(
-                  icon: Icons.refresh_rounded,
-                  tooltip: 'Làm mới',
-                  onTap: () {
-                    ref.invalidate(energyAnalyticsProvider);
-                    _barAnimCtrl
-                      ..reset()
-                      ..forward();
-                  },
-                ),
-                GlassIconButton(
-                  icon: Icons.notifications_outlined,
+                IconButton(
+                  icon: const Icon(Icons.notifications_outlined),
                   tooltip: l10n.notifications,
-                  onTap: () => context.go('/profile/notifications'),
+                  onPressed: () => context.go('/profile/notifications'),
                 ),
               ],
             ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.screen,
-              AppSpacing.lg,
-              AppSpacing.screen,
-              AppSpacing.navClearance,
-            ),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                Row(
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.xs,
+                AppSpacing.md,
+                AppSpacing.navClearance,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.sm + 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.auroraWarning.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: AppColors.auroraWarning.withValues(
-                            alpha: 0.28,
-                          ),
+                    _EnergyToolbar(
+                      tab: _tab,
+                      period: selectedPeriod,
+                      onTabChanged: (tab) => setState(() {
+                        _tab = tab;
+                        if (tab == _EnergyTab.protection) {
+                          _openedProtection = true;
+                        }
+                      }),
+                      onPeriodChanged: (period) {
+                        ref.read(selectedEnergyPeriodProvider.notifier).state =
+                            period;
+                        _restartChart();
+                      },
+                      onRefresh: isOverview && analyticsAsync.isLoading
+                          ? null
+                          : refresh,
+                      onOpenDevices: () => context.go('/rooms'),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Visibility(
+                      visible: isOverview,
+                      maintainState: true,
+                      child: analyticsAsync.when(
+                        loading: () => const _LoadingEnergySection(),
+                        error: (err, _) => _ErrorEnergySection(
+                          error: err.toString(),
+                          onRetry: refresh,
+                        ),
+                        data: (data) => _EnergyDataSection(
+                          data: data,
+                          monthlyKwh: monthlyKwh,
+                          barAnim: _barAnim,
                         ),
                       ),
-                      child: const Icon(
-                        Icons.bolt_rounded,
-                        color: AppColors.auroraWarning,
-                        size: 24,
-                      ),
                     ),
-                    const SizedBox(width: AppSpacing.sm + 4),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Tiêu Thụ Năng Lượng',
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Ước tính kWh & Tiền điện biểu giá EVN 6 bậc',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.65,
-                              ),
-                            ),
-                          ),
-                        ],
+                    if (_openedProtection)
+                      Visibility(
+                        key: const ValueKey(_EnergyTab.protection),
+                        visible: !isOverview,
+                        maintainState: true,
+                        child: _DemandResponseSection(
+                          key: ValueKey(ref.watch(currentHomeIdProvider)),
+                        ),
                       ),
-                    ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.lg),
-
-                // Period Selector (24H, 7D, 30D)
-                GlassSegmentedControl(
-                  segments: const [
-                    GlassSegment(label: '24 Giờ'),
-                    GlassSegment(label: '7 Ngày'),
-                    GlassSegment(label: '30 Ngày'),
-                  ],
-                  selectedIndex: _periodToIndex(selectedPeriod),
-                  onChanged: (index) {
-                    ref.read(selectedEnergyPeriodProvider.notifier).state =
-                        _indexToPeriod(index);
-                    _barAnimCtrl
-                      ..reset()
-                      ..forward();
-                  },
-                ),
-                const SizedBox(height: AppSpacing.lg),
-
-                analyticsAsync.when(
-                  loading: () => const _LoadingEnergySection(),
-                  error: (err, _) => _ErrorEnergySection(
-                    error: err.toString(),
-                    onRetry: () => ref.invalidate(energyAnalyticsProvider),
-                  ),
-                  data: (data) => _EnergyDataSection(
-                    data: data,
-                    barAnim: _barAnim,
-                    mint: mint,
-                  ),
-                ),
-              ]),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _EnergyToolbar extends StatelessWidget {
+  const _EnergyToolbar({
+    required this.tab,
+    required this.period,
+    required this.onTabChanged,
+    required this.onPeriodChanged,
+    required this.onRefresh,
+    required this.onOpenDevices,
+  });
+
+  final _EnergyTab tab;
+  final String period;
+  final ValueChanged<_EnergyTab> onTabChanged;
+  final ValueChanged<String> onPeriodChanged;
+  final VoidCallback? onRefresh;
+  final VoidCallback onOpenDevices;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = SegmentedButton.styleFrom(
+      backgroundColor: DashboardPalette.surface,
+      foregroundColor: DashboardPalette.muted,
+      selectedBackgroundColor: DashboardPalette.accent,
+      selectedForegroundColor: Colors.white,
+      side: const BorderSide(color: DashboardPalette.border),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+    );
+    final tabs = SegmentedButton<_EnergyTab>(
+      style: style,
+      expandedInsets: EdgeInsets.zero,
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(
+          value: _EnergyTab.overview,
+          label: Text('Tổng quan & Hóa đơn', textAlign: TextAlign.center),
+        ),
+        ButtonSegment(
+          value: _EnergyTab.protection,
+          label: Text('Bảo vệ quá tải', textAlign: TextAlign.center),
+        ),
+      ],
+      selected: {tab},
+      onSelectionChanged: (selection) => onTabChanged(selection.single),
+    );
+    final tools = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.xs,
+      children: [
+        if (tab == _EnergyTab.overview)
+          SegmentedButton<String>(
+            style: style,
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: '24H', label: Text('24 Giờ')),
+              ButtonSegment(value: '7D', label: Text('7 Ngày')),
+              ButtonSegment(value: '30D', label: Text('Tháng Này')),
+            ],
+            selected: {period},
+            onSelectionChanged: (selection) =>
+                onPeriodChanged(selection.single),
+          ),
+        OutlinedButton.icon(
+          onPressed: onRefresh,
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Làm mới'),
+        ),
+        OutlinedButton.icon(
+          onPressed: onOpenDevices,
+          icon: const Icon(Icons.devices_other_outlined),
+          label: const Text('Thiết bị'),
+        ),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 840) {
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              SizedBox(width: 320, child: tabs),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: tools),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tabs,
+            const SizedBox(height: AppSpacing.sm),
+            tools,
+          ],
+        );
+      },
     );
   }
 }
@@ -210,79 +278,158 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen>
 class _EnergyDataSection extends StatelessWidget {
   const _EnergyDataSection({
     required this.data,
+    required this.monthlyKwh,
     required this.barAnim,
-    required this.mint,
   });
 
   final EnergyAnalyticsModel data;
+  final double? monthlyKwh;
   final Animation<double> barAnim;
-  final Color mint;
 
   @override
   Widget build(BuildContext context) {
     final summary = data.summary;
 
-    final split = computeEvnCostSplit(summary.totalKwh, summary.currentTier);
+    final billingKwh = monthlyKwh ?? summary.totalKwh;
+    final split = computeEvnCostSplit(billingKwh);
     final comparisonPercent = summary.comparisonLastPeriodPercent;
     final isReduced = comparisonPercent <= 0;
+    final points = data.timeSeries;
+    final peak = points.isEmpty
+        ? null
+        : points.reduce((a, b) => a.kwh >= b.kwh ? a : b);
+    final average = points.isEmpty
+        ? null
+        : points.fold<double>(0, (sum, point) => sum + point.kwh) /
+              points.length;
+    final cards = [
+      _KpiCard(
+        icon: Icons.bolt_rounded,
+        iconColor: DashboardPalette.warning,
+        label: 'Điện năng tiêu thụ',
+        value: formatKwh(summary.totalKwh),
+        unit: 'kWh',
+        detail:
+            'Hoạt động: ${summary.activeDeviceCount}/${summary.totalDeviceCount}',
+        badgeText: comparisonPercent != 0
+            ? '${isReduced ? '▼' : '▲'} ${comparisonPercent.abs().toStringAsFixed(1)}%'
+            : null,
+        badgeColor: isReduced
+            ? DashboardPalette.positive
+            : DashboardPalette.error,
+      ),
+      _KpiCard(
+        icon: Icons.payments_outlined,
+        iconColor: DashboardPalette.positive,
+        label: 'Tiền điện tạm tính',
+        value: formatVnd(summary.estimatedCostVnd),
+        detail: 'Đã gồm VAT 8%',
+        badgeText: 'Bậc ${summary.currentTier}',
+      ),
+      _KpiCard(
+        icon: Icons.trending_up_rounded,
+        iconColor: DashboardPalette.accent,
+        label: 'Dự báo cuối tháng',
+        value: formatKwh(summary.projectedMonthKwh),
+        unit: 'kWh',
+        detail: 'Ước tính: ${formatVnd(summary.projectedMonthCostVnd)}',
+      ),
+      _KpiCard(
+        icon: Icons.show_chart_rounded,
+        iconColor: DashboardPalette.highlightText,
+        label: 'Trung bình & đỉnh mốc',
+        value: average == null ? '—' : formatKwh(average),
+        unit: 'kWh/mốc',
+        detail: peak == null
+            ? 'Chưa có mốc phát sinh'
+            : 'Đỉnh: ${formatKwh(peak.kwh)} kWh (${peak.label})',
+      ),
+    ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ── TOP KPI CARDS ───────────────────────────────────────────
-        Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final wide = width >= 900;
+        final columns = wide ? 4 : (width >= 580 ? 2 : 1);
+        final cardWidth = (width - (columns - 1) * AppSpacing.md) / columns;
+        return Column(
+          spacing: AppSpacing.lg,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: _KpiCard(
-                icon: Icons.bolt_rounded,
-                iconColor: AppColors.auroraWarning,
-                label: 'Tổng Điện Năng',
-                value: formatKwh(summary.totalKwh),
-                unit: 'kWh',
-                badgeText: comparisonPercent != 0
-                    ? '${isReduced ? '▼' : '▲'} ${comparisonPercent.abs().toStringAsFixed(1)}%'
-                    : null,
-                isBadgePositive: isReduced,
+            Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.md,
+              children: [
+                for (final card in cards)
+                  SizedBox(width: cardWidth, child: card),
+              ],
+            ),
+            _EnergySectionPair(
+              wide: wide,
+              leadingFlex: 8,
+              first: _EnergyChartCard(
+                timeSeries: points,
+                period: summary.period,
+              ),
+              second: _EvnTierLadderCard(
+                totalKwh: billingKwh,
+                split: split,
+                isMonthly: monthlyKwh != null,
               ),
             ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: _KpiCard(
-                icon: Icons.payments_outlined,
-                iconColor: mint,
-                label: 'Tiền Tạm Tính',
-                value: formatVnd(summary.estimatedCostVnd),
-                unit: '',
-                badgeText: 'Đã gồm VAT 8%',
-                isBadgePositive: true,
+            _EnergySectionPair(
+              wide: wide,
+              leadingFlex: 7,
+              first: _TopConsumersBreakdownCard(
+                breakdown: data.breakdown,
+                animation: barAnim,
               ),
+              second: _RoomEnergyCard(
+                breakdown: data.breakdown,
+                totalKwh: summary.totalKwh,
+              ),
+            ),
+            _EnergySavingsTipCard(
+              data: data,
+              currentTier: split.computedTier,
+              billingKwh: billingKwh,
             ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.md),
+        );
+      },
+    );
+  }
+}
 
-        // ── EVN TIER LADDER CARD ──────────────────────────────────────
-        _EvnTierLadderCard(totalKwh: summary.totalKwh, split: split),
-        const SizedBox(height: AppSpacing.md),
+class _EnergySectionPair extends StatelessWidget {
+  const _EnergySectionPair({
+    required this.wide,
+    required this.leadingFlex,
+    required this.first,
+    required this.second,
+  });
 
-        // ── 24H/7D/30D TREND CHART CARD ──────────────────────────────
-        _EnergyChartCard(timeSeries: data.timeSeries, period: summary.period),
-        const SizedBox(height: AppSpacing.md),
+  final bool wide;
+  final int leadingFlex;
+  final Widget first;
+  final Widget second;
 
-        // ── TOP CONSUMING DEVICES BREAKDOWN ──────────────────────────
-        _TopConsumersBreakdownCard(
-          breakdown: data.breakdown,
-          animation: barAnim,
-        ),
-        const SizedBox(height: AppSpacing.md),
-
-        // ── DEMAND RESPONSE & PEAK SHAVING (UC-ENG-03) ────────────────
-        const _DemandResponseSection(),
-        const SizedBox(height: AppSpacing.md),
-
-        // ── EFFICIENCY TIP & PEAK SHAVING ────────────────────────────
-        _EnergySavingsTipCard(currentTier: split.computedTier, mint: mint),
-      ],
+  @override
+  Widget build(BuildContext context) {
+    if (wide) {
+      return Row(
+        spacing: AppSpacing.lg,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: leadingFlex, child: first),
+          Expanded(flex: 12 - leadingFlex, child: second),
+        ],
+      );
+    }
+    return Column(
+      spacing: AppSpacing.lg,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [first, second],
     );
   }
 }
@@ -296,9 +443,10 @@ class _KpiCard extends StatelessWidget {
     required this.iconColor,
     required this.label,
     required this.value,
-    required this.unit,
+    this.unit = '',
+    required this.detail,
     this.badgeText,
-    this.isBadgePositive = true,
+    this.badgeColor = DashboardPalette.positive,
   });
 
   final IconData icon;
@@ -306,89 +454,96 @@ class _KpiCard extends StatelessWidget {
   final String label;
   final String value;
   final String unit;
+  final String detail;
   final String? badgeText;
-  final bool isBadgePositive;
+  final Color badgeColor;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-    final danger = isDark ? AppColors.auroraError : AppColors.error;
-    final badgeColor = isBadgePositive ? mint : danger;
-
-    return GlassContainer(
-      radius: AppRadius.card,
+    return DashboardSurface(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: DashboardPalette.muted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
               Container(
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: iconColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  color: iconColor.withValues(alpha: 0.10),
                 ),
                 child: Icon(icon, color: iconColor, size: 20),
               ),
-              if (badgeText != null)
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                text: value,
+                children: [
+                  if (unit.isNotEmpty)
+                    TextSpan(
+                      text: ' $unit',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: iconColor,
+                      ),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: unit.isEmpty ? iconColor : DashboardPalette.ink,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                detail,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: DashboardPalette.muted,
+                ),
+              ),
+              if (badgeText case final badge?)
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
+                    horizontal: 7,
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    color: badgeColor.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
                   child: Text(
-                    badgeText!,
-                    style: TextStyle(
-                      fontSize: 10,
+                    badge,
+                    style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: badgeColor,
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm + 2),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Flexible(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 20,
-                  ),
-                ),
-              ),
-              if (unit.isNotEmpty) ...[
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  unit,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
             ],
           ),
         ],
@@ -401,10 +556,15 @@ class _KpiCard extends StatelessWidget {
 // EVN Tier Ladder Card (Bậc 1 - Bậc 6)
 // ─────────────────────────────────────────────────────────────────────
 class _EvnTierLadderCard extends StatefulWidget {
-  const _EvnTierLadderCard({required this.totalKwh, required this.split});
+  const _EvnTierLadderCard({
+    required this.totalKwh,
+    required this.split,
+    required this.isMonthly,
+  });
 
   final double totalKwh;
   final EvnCostSplitResult split;
+  final bool isMonthly;
 
   @override
   State<_EvnTierLadderCard> createState() => _EvnTierLadderCardState();
@@ -413,34 +573,30 @@ class _EvnTierLadderCard extends StatefulWidget {
 class _EvnTierLadderCardState extends State<_EvnTierLadderCard> {
   bool _expanded = false;
 
-  Color _getTierColor(int tier, Brightness brightness) {
-    final isDark = brightness == Brightness.dark;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-    final danger = isDark ? AppColors.auroraError : AppColors.error;
+  Color _getTierColor(int tier) {
     switch (tier) {
       case 1:
       case 2:
-        return mint;
+        return DashboardPalette.positive;
       case 3:
       case 4:
-        return AppColors.auroraWarning;
+        return DashboardPalette.warning;
       case 5:
       case 6:
       default:
-        return danger;
+        return DashboardPalette.error;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
+    const accent = DashboardPalette.accent;
     final split = widget.split;
     final currentTier = split.computedTier;
-    final tierColor = _getTierColor(currentTier, theme.brightness);
+    final tierColor = _getTierColor(currentTier);
 
-    return GlassContainer(
-      radius: AppRadius.card,
+    return DashboardSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -448,25 +604,34 @@ class _EvnTierLadderCardState extends State<_EvnTierLadderCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: DashboardPalette.accentSoft,
+                        borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+                      ),
+                      child: const Icon(
+                        Icons.layers_rounded,
+                        color: accent,
+                        size: 18,
+                      ),
                     ),
-                    child: Icon(Icons.layers_rounded, color: accent, size: 18),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    'Biểu Giá EVN 6 Bậc',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: Text(
+                        'Bậc thang EVN',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: AppSpacing.xs),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.sm + 2,
@@ -491,11 +656,13 @@ class _EvnTierLadderCardState extends State<_EvnTierLadderCard> {
           const SizedBox(height: AppSpacing.md),
 
           // Current tier progress bar
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
             children: [
               Text(
-                'Mức tích lũy: ${formatKwh(widget.totalKwh)} kWh',
+                '${widget.isMonthly ? 'Tích lũy tháng này' : 'Tích lũy trong kỳ đã chọn'}: '
+                '${formatKwh(widget.totalKwh)} kWh',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -505,7 +672,7 @@ class _EvnTierLadderCardState extends State<_EvnTierLadderCard> {
                     ? '100% (Bậc kịch trần)'
                     : '${split.progressInCurrentTier.toStringAsFixed(0)}% bậc hiện tại',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.62),
+                  color: DashboardPalette.muted,
                 ),
               ),
             ],
@@ -516,9 +683,7 @@ class _EvnTierLadderCardState extends State<_EvnTierLadderCard> {
             child: LinearProgressIndicator(
               value: split.progressInCurrentTier / 100,
               minHeight: 8,
-              backgroundColor: theme.colorScheme.onSurface.withValues(
-                alpha: 0.08,
-              ),
+              backgroundColor: DashboardPalette.tint,
               valueColor: AlwaysStoppedAnimation<Color>(tierColor),
             ),
           ),
@@ -563,18 +728,21 @@ class _EvnTierLadderCardState extends State<_EvnTierLadderCard> {
           InkWell(
             onTap: () => setState(() => _expanded = !_expanded),
             borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    _expanded
-                        ? 'Thu gọn bảng giá'
-                        : 'Xem chi tiết 6 bậc tính giá',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: accent,
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      _expanded
+                          ? 'Thu gọn bảng giá'
+                          : 'Xem chi tiết 6 bậc tính giá',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   Icon(
@@ -590,9 +758,9 @@ class _EvnTierLadderCardState extends State<_EvnTierLadderCard> {
           ),
 
           if (_expanded) ...[
-            Divider(
+            const Divider(
               height: AppSpacing.lg,
-              color: GlassTokens.borderSolid(theme.brightness),
+              color: DashboardPalette.border,
             ),
             ...split.tierCosts.map((tier) {
               final isCurrent = tier.tier == currentTier;
@@ -696,24 +864,30 @@ class _EnergyChartCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
+    final title = switch (period) {
+      '24H' => 'Biểu đồ tiêu thụ 24 giờ',
+      '7D' => 'Biểu đồ tiêu thụ 7 ngày',
+      _ => 'Biểu đồ tiêu thụ tháng này',
+    };
 
     EnergyTimeSeriesPointModel? peak;
     if (timeSeries.isNotEmpty) {
       peak = timeSeries.reduce((a, b) => a.kwh > b.kwh ? a : b);
     }
 
-    return GlassContainer(
-      radius: AppRadius.card,
+    return DashboardSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
             children: [
               Text(
-                'Biểu Đồ Phụ Tải ($period)',
+                title,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -725,7 +899,7 @@ class _EnergyChartCard extends StatelessWidget {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.auroraWarning.withValues(alpha: 0.14),
+                    color: DashboardPalette.warningSoft,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(
@@ -733,7 +907,7 @@ class _EnergyChartCard extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.auroraWarning,
+                      color: DashboardPalette.warning,
                     ),
                   ),
                 ),
@@ -748,11 +922,9 @@ class _EnergyChartCard extends StatelessWidget {
                     size: const Size(double.infinity, 180),
                     painter: _TimeSeriesChartPainter(
                       points: timeSeries,
-                      lineColor: accent,
-                      gridColor: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.08,
-                      ),
-                      peakColor: AppColors.auroraWarning,
+                      lineColor: DashboardPalette.accent,
+                      gridColor: DashboardPalette.border,
+                      peakColor: DashboardPalette.accent,
                     ),
                   ),
           ),
@@ -768,12 +940,14 @@ class _EnergyChartCard extends StatelessWidget {
                                   .round()],
                           ])
                     .map(
-                      (pt) => Text(
-                        pt.label,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 10,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.55,
+                      (pt) => Flexible(
+                        child: Text(
+                          pt.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 10,
+                            color: DashboardPalette.muted,
                           ),
                         ),
                       ),
@@ -887,7 +1061,7 @@ class _TimeSeriesChartPainter extends CustomPainter {
 // ─────────────────────────────────────────────────────────────────────
 // Top Consumers Breakdown Card
 // ─────────────────────────────────────────────────────────────────────
-class _TopConsumersBreakdownCard extends StatelessWidget {
+class _TopConsumersBreakdownCard extends StatefulWidget {
   const _TopConsumersBreakdownCard({
     required this.breakdown,
     required this.animation,
@@ -896,43 +1070,35 @@ class _TopConsumersBreakdownCard extends StatelessWidget {
   final List<DeviceEnergyBreakdownModel> breakdown;
   final Animation<double> animation;
 
-  IconData _getDeviceIcon(String type) {
-    switch (type.toUpperCase()) {
-      case 'AIR_CONDITIONER':
-      case 'CLIMATE':
-        return Icons.ac_unit_rounded;
-      case 'WATER_HEATER':
-        return Icons.water_drop_rounded;
-      case 'REFRIGERATOR':
-        return Icons.kitchen_rounded;
-      case 'LIGHT':
-      case 'LIGHTING':
-        return Icons.lightbulb_rounded;
-      default:
-        return Icons.devices_other_rounded;
-    }
-  }
+  @override
+  State<_TopConsumersBreakdownCard> createState() =>
+      _TopConsumersBreakdownCardState();
+}
 
-  Color _getCategoryColor(int index, ThemeData theme) {
-    final isDark = theme.brightness == Brightness.dark;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-    final danger = isDark ? AppColors.auroraError : AppColors.error;
-    final colors = [
-      AppColors.auroraWarning,
-      theme.colorScheme.primary,
-      mint,
-      AppColors.orbViolet,
-      danger,
-    ];
-    return colors[index % colors.length];
-  }
+class _TopConsumersBreakdownCardState
+    extends State<_TopConsumersBreakdownCard> {
+  bool _showZeroDevices = false;
+
+  static const colors = [
+    DashboardPalette.accent,
+    DashboardPalette.warning,
+    DashboardPalette.positive,
+    Color(0xFF0E7490),
+    Color(0xFF475569),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sorted = [...widget.breakdown]
+      ..sort((a, b) => b.kwh.compareTo(a.kwh));
+    final active = sorted.where((item) => item.kwh > 0.001).toList();
+    final visible = _showZeroDevices ? sorted : active;
+    final zeroCount = sorted.length - active.length;
+    final shares = active.map((item) => item.kwh).toList();
+    final measured = shares.fold(0.0, (sum, kwh) => sum + kwh);
 
-    return GlassContainer(
-      radius: AppRadius.card,
+    return DashboardSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -940,25 +1106,64 @@ class _TopConsumersBreakdownCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Cơ Cấu Tiêu Thụ Thiết Bị',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  'Theo thiết bị',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+              const SizedBox(width: AppSpacing.sm),
               Text(
-                '${breakdown.length} thiết bị',
+                '${active.length} thiết bị tiêu thụ',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                  color: DashboardPalette.muted,
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          ...breakdown.asMap().entries.map((entry) {
+          if (shares.isNotEmpty)
+            Center(
+              child: SizedBox.square(
+                dimension: 132,
+                child: CustomPaint(
+                  painter: _DeviceSharePainter(shares, measured),
+                  child: Center(
+                    child: Text(
+                      '${formatKwh(measured)}\nkWh',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            Text(
+              'Chưa có thiết bị ghi nhận điện năng.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: DashboardPalette.muted,
+              ),
+            ),
+          if (zeroCount > 0)
+            TextButton(
+              onPressed: () =>
+                  setState(() => _showZeroDevices = !_showZeroDevices),
+              child: Text(
+                _showZeroDevices
+                    ? 'Ẩn thiết bị không tiêu thụ'
+                    : 'Hiện $zeroCount thiết bị không tiêu thụ',
+              ),
+            ),
+          if (visible.isNotEmpty) const SizedBox(height: AppSpacing.md),
+          ...visible.asMap().entries.map((entry) {
             final idx = entry.key;
             final item = entry.value;
-            final color = _getCategoryColor(idx, theme);
+            final color = colors[idx % colors.length];
 
             return Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -968,15 +1173,14 @@ class _TopConsumersBreakdownCard extends StatelessWidget {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+                          color: DashboardPalette.tint,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                         ),
-                        child: Icon(
-                          _getDeviceIcon(item.deviceType),
-                          color: color,
-                          size: 16,
+                        child: DeviceArtwork(
+                          deviceType: item.deviceType,
+                          name: item.deviceName,
+                          size: 44,
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -986,24 +1190,27 @@ class _TopConsumersBreakdownCard extends StatelessWidget {
                           children: [
                             Text(
                               item.deviceName,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             Text(
-                              '${item.roomName} • ${item.wattage.round()}W',
+                              [
+                                if (item.roomName.isNotEmpty) item.roomName,
+                                '${item.wattage.round()} W',
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 11,
-                                color: theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.55,
-                                ),
+                                color: DashboardPalette.muted,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: AppSpacing.sm),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
@@ -1017,10 +1224,7 @@ class _TopConsumersBreakdownCard extends StatelessWidget {
                           Text(
                             formatVnd(item.costVnd),
                             style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 11,
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.55,
-                              ),
+                              color: DashboardPalette.muted,
                             ),
                           ),
                         ],
@@ -1029,15 +1233,15 @@ class _TopConsumersBreakdownCard extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   AnimatedBuilder(
-                    animation: animation,
+                    animation: widget.animation,
                     builder: (context, _) => ClipRRect(
                       borderRadius: BorderRadius.circular(AppRadius.pill),
                       child: LinearProgressIndicator(
-                        value: (item.percentage / 100) * animation.value,
-                        minHeight: 6,
-                        backgroundColor: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.06,
-                        ),
+                        value:
+                            (item.percentage / 100).clamp(0.0, 1.0) *
+                            widget.animation.value,
+                        minHeight: 4,
+                        backgroundColor: DashboardPalette.border,
                         valueColor: AlwaysStoppedAnimation<Color>(color),
                       ),
                     ),
@@ -1052,11 +1256,121 @@ class _TopConsumersBreakdownCard extends StatelessWidget {
   }
 }
 
+class _DeviceSharePainter extends CustomPainter {
+  const _DeviceSharePainter(this.shares, this.total);
+
+  final List<double> shares;
+  final double total;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ring = (Offset.zero & size).deflate(10);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 16;
+    var start = -math.pi / 2;
+    for (final (index, share) in shares.indexed) {
+      final sweep = share / total * 2 * math.pi;
+      final colors = _TopConsumersBreakdownCardState.colors;
+      paint.color = colors[index % colors.length];
+      canvas.drawArc(ring, start, sweep, false, paint);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DeviceSharePainter oldDelegate) =>
+      oldDelegate.shares != shares || oldDelegate.total != total;
+}
+
+class _RoomEnergyCard extends StatelessWidget {
+  const _RoomEnergyCard({required this.breakdown, required this.totalKwh});
+
+  final List<DeviceEnergyBreakdownModel> breakdown;
+  final double totalKwh;
+
+  @override
+  Widget build(BuildContext context) {
+    final rooms = <String, (double kwh, double cost)>{};
+    for (final device in breakdown) {
+      if (device.kwh <= 0) continue;
+      final name = device.roomName.trim();
+      final room = name.isEmpty ? 'Chưa gán phòng' : name;
+      final (kwh, cost) = rooms[room] ?? (0.0, 0.0);
+      rooms[room] = (kwh + device.kwh, cost + device.costVnd);
+    }
+    final sorted = rooms.entries.toList()
+      ..sort((a, b) => b.value.$1.compareTo(a.value.$1));
+    final text = Theme.of(context).textTheme;
+
+    return DashboardSurface(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Theo phòng',
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          if (sorted.isEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            const Text('Chưa có dữ liệu tiêu thụ điện theo từng khu vực.'),
+          ],
+          for (final room in sorted) ...[
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                const Icon(
+                  Icons.meeting_room_outlined,
+                  color: DashboardPalette.accent,
+                  size: 18,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    room.key,
+                    style: text.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('${formatKwh(room.value.$1)} kWh'),
+                    Text(
+                      formatVnd(room.value.$2),
+                      style: text.bodySmall?.copyWith(
+                        color: DashboardPalette.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            if (totalKwh > 0) ...[
+              const SizedBox(height: AppSpacing.xs),
+              LinearProgressIndicator(
+                value: (room.value.$1 / totalKwh).clamp(0.0, 1.0),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                minHeight: 4,
+                color: DashboardPalette.accent,
+                backgroundColor: DashboardPalette.border,
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────
 // Demand Response & Peak Shaving Card (UC-ENG-03)
 // ─────────────────────────────────────────────────────────────────────
 class _DemandResponseSection extends ConsumerStatefulWidget {
-  const _DemandResponseSection();
+  const _DemandResponseSection({super.key});
 
   @override
   ConsumerState<_DemandResponseSection> createState() =>
@@ -1108,7 +1422,7 @@ class _DemandResponseSectionState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.auroraMintOnLight,
+            backgroundColor: DashboardPalette.positive,
             content: Text(
               'Đã lưu ngưỡng cắt tải: ${(_thresholdWatts / 1000).toStringAsFixed(1)} kW (${_mode == 'AUTO_SHED' ? 'Tự động ngắt' : 'Chỉ cảnh báo'})',
             ),
@@ -1120,7 +1434,7 @@ class _DemandResponseSectionState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.auroraError,
+            backgroundColor: DashboardPalette.error,
             content: Text('Không thể lưu cấu hình cắt tải: $e'),
           ),
         );
@@ -1148,8 +1462,8 @@ class _DemandResponseSectionState
           SnackBar(
             behavior: SnackBarBehavior.floating,
             backgroundColor: res.status == 'PEAK_SHEDDING_EXECUTED'
-                ? AppColors.auroraWarning
-                : AppColors.auroraMintOnLight,
+                ? DashboardPalette.warning
+                : DashboardPalette.positive,
             content: Text(
               res.message.isNotEmpty
                   ? res.message
@@ -1163,7 +1477,7 @@ class _DemandResponseSectionState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.auroraError,
+            backgroundColor: DashboardPalette.error,
             content: Text('Lỗi đánh giá phụ tải: $e'),
           ),
         );
@@ -1178,18 +1492,16 @@ class _DemandResponseSectionState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accent = theme.colorScheme.primary;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-    final danger = isDark ? AppColors.auroraError : AppColors.error;
+    const accent = DashboardPalette.accent;
+    const mint = DashboardPalette.positive;
+    const danger = DashboardPalette.error;
     final settingsAsync = ref.watch(demandResponseSettingsProvider);
     _syncFromSettings(settingsAsync.valueOrNull);
 
     final isOverload =
         _evaluation != null && _evaluation!.totalCurrentWatts > _thresholdWatts;
 
-    return GlassContainer(
-      radius: AppRadius.card,
+    return DashboardSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1199,12 +1511,12 @@ class _DemandResponseSectionState
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: AppColors.auroraWarning.withValues(alpha: 0.14),
+                  color: DashboardPalette.warningSoft,
                   borderRadius: BorderRadius.circular(AppRadius.sm + 2),
                 ),
                 child: const Icon(
                   Icons.speed_rounded,
-                  color: AppColors.auroraWarning,
+                  color: DashboardPalette.warning,
                   size: 18,
                 ),
               ),
@@ -1214,7 +1526,7 @@ class _DemandResponseSectionState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Cắt Tải Đỉnh (Peak Shaving)',
+                      'Bảo vệ quá tải & cắt tải đỉnh',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -1231,9 +1543,8 @@ class _DemandResponseSectionState
                   ],
                 ),
               ),
-              GlassToggle(
+              Switch.adaptive(
                 value: _enabled,
-                size: 0.85,
                 onChanged: (val) => setState(() => _enabled = val),
               ),
             ],
@@ -1241,8 +1552,9 @@ class _DemandResponseSectionState
           const SizedBox(height: AppSpacing.md),
 
           // Ngưỡng công suất đỉnh
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: AppSpacing.sm,
             children: [
               Text(
                 'Ngưỡng công suất đỉnh:',
@@ -1261,16 +1573,13 @@ class _DemandResponseSectionState
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          GlassSlider(
-            value: ((_thresholdWatts - 1500) / 6500).clamp(0.0, 1.0),
-            height: 44,
-            leadingIcon: Icons.bolt_rounded,
-            trailingIcon: Icons.speed_rounded,
+          Slider(
+            value: _thresholdWatts,
+            min: 1500,
+            max: 8000,
+            divisions: 26,
             label: '${(_thresholdWatts / 1000).toStringAsFixed(1)} kW',
-            onChanged: (val) {
-              final snapped = 1500.0 + ((val * 26).round() * 250.0);
-              setState(() => _thresholdWatts = snapped.clamp(1500.0, 8000.0));
-            },
+            onChanged: (val) => setState(() => _thresholdWatts = val),
           ),
           const SizedBox(height: AppSpacing.sm + 4),
 
@@ -1284,10 +1593,10 @@ class _DemandResponseSectionState
                 ('4.0 kW', 4000),
                 ('6.0 kW', 6000),
               ])
-                GlassFilterChip(
-                  label: preset.$1,
+                ChoiceChip(
+                  label: Text(preset.$1),
                   selected: (_thresholdWatts - preset.$2).abs() < 50,
-                  onTap: () {
+                  onSelected: (_) {
                     setState(() => _thresholdWatts = preset.$2);
                   },
                 ),
@@ -1296,17 +1605,19 @@ class _DemandResponseSectionState
           const SizedBox(height: AppSpacing.sm + 4),
 
           // Chế độ xử lý
-          GlassSegmentedControl(
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            expandedInsets: EdgeInsets.zero,
+            style: SegmentedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            ),
             segments: const [
-              GlassSegment(label: 'Tự động ngắt'),
-              GlassSegment(label: 'Chỉ cảnh báo'),
+              ButtonSegment(value: 'AUTO_SHED', label: Text('Tự động ngắt')),
+              ButtonSegment(value: 'ALERT_ONLY', label: Text('Chỉ cảnh báo')),
             ],
-            selectedIndex: _mode == 'ALERT_ONLY' ? 1 : 0,
-            onChanged: (idx) {
-              setState(() {
-                _mode = idx == 1 ? 'ALERT_ONLY' : 'AUTO_SHED';
-              });
-            },
+            selected: {_mode},
+            onSelectionChanged: (selection) =>
+                setState(() => _mode = selection.single),
           ),
           const SizedBox(height: AppSpacing.sm + 4),
 
@@ -1319,11 +1630,11 @@ class _DemandResponseSectionState
               _DrPriorityBadge(label: '2. Cốt lõi (24/7)', color: accent),
               const _DrPriorityBadge(
                 label: '3. Tiện nghi (Đợt 2)',
-                color: AppColors.auroraWarning,
+                color: DashboardPalette.warning,
               ),
               const _DrPriorityBadge(
                 label: '4. Phụ trợ (Ngắt trước)',
-                color: AppColors.orbViolet,
+                color: DashboardPalette.muted,
               ),
             ],
           ),
@@ -1336,23 +1647,22 @@ class _DemandResponseSectionState
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
                     backgroundColor: accent,
-                    foregroundColor: isDark
-                        ? AppColors.auroraCanvasTop
-                        : Colors.white,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                   ),
                   onPressed: _isSaving ? null : _saveSettings,
                   icon: _isSaving
-                      ? SizedBox.square(
+                      ? const SizedBox.square(
                           dimension: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: isDark
-                                ? AppColors.auroraCanvasTop
-                                : Colors.white,
+                            color: Colors.white,
                           ),
                         )
                       : const Icon(Icons.save_rounded, size: 16),
@@ -1367,6 +1677,9 @@ class _DemandResponseSectionState
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                    ),
                     foregroundColor: accent,
                     side: BorderSide(color: accent.withValues(alpha: 0.45)),
                     shape: RoundedRectangleBorder(
@@ -1390,9 +1703,9 @@ class _DemandResponseSectionState
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(38),
-                    foregroundColor: AppColors.auroraWarning,
+                    foregroundColor: DashboardPalette.warning,
                     side: BorderSide(
-                      color: AppColors.auroraWarning.withValues(alpha: 0.45),
+                      color: DashboardPalette.warning.withValues(alpha: 0.45),
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -1435,12 +1748,12 @@ class _DemandResponseSectionState
             Container(
               padding: const EdgeInsets.all(AppSpacing.sm + 4),
               decoration: BoxDecoration(
-                color: (isOverload ? AppColors.auroraWarning : mint).withValues(
-                  alpha: 0.1,
-                ),
+                color: isOverload
+                    ? DashboardPalette.warningSoft
+                    : DashboardPalette.positiveSoft,
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(
-                  color: (isOverload ? AppColors.auroraWarning : mint)
+                  color: (isOverload ? DashboardPalette.warning : mint)
                       .withValues(alpha: 0.35),
                 ),
               ),
@@ -1453,7 +1766,7 @@ class _DemandResponseSectionState
                         : _evaluation!.status,
                     style: theme.textTheme.labelMedium?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: isOverload ? AppColors.auroraWarning : mint,
+                      color: isOverload ? DashboardPalette.warning : mint,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -1468,10 +1781,14 @@ class _DemandResponseSectionState
                       runSpacing: 4,
                       children: _evaluation!.sheddedDevices
                           .map(
-                            (name) => GlassStatusPill(
-                              icon: Icons.power_off_rounded,
-                              label: name,
-                              color: danger,
+                            (name) => Chip(
+                              avatar: const Icon(
+                                Icons.power_off_rounded,
+                                size: 16,
+                              ),
+                              label: Text(name),
+                              labelStyle: const TextStyle(color: danger),
+                              backgroundColor: DashboardPalette.surface,
                             ),
                           )
                           .toList(),
@@ -1518,57 +1835,162 @@ class _DrPriorityBadge extends StatelessWidget {
 // Energy Savings Tip
 // ─────────────────────────────────────────────────────────────────────
 class _EnergySavingsTipCard extends StatelessWidget {
-  const _EnergySavingsTipCard({required this.currentTier, required this.mint});
+  const _EnergySavingsTipCard({
+    required this.data,
+    required this.currentTier,
+    required this.billingKwh,
+  });
 
+  final EnergyAnalyticsModel data;
   final int currentTier;
-  final Color mint;
+  final double billingKwh;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final sorted = [...data.breakdown]..sort((a, b) => b.kwh.compareTo(a.kwh));
+    final days = switch (data.summary.period) {
+      '24H' => 1,
+      '7D' => 7,
+      _ => 30,
+    };
+    final ac = sorted.where((item) {
+      final type = item.deviceType.toUpperCase();
+      return item.costVnd > 5000 &&
+          (type == 'AC' ||
+              type.contains('AIR_CONDITION') ||
+              type.contains('CLIMATE'));
+    }).firstOrNull;
+    final running = sorted.where((item) {
+      return item.totalOnHours / days > 10 && item.costVnd > 8000;
+    }).firstOrNull;
+    final lights = sorted.where((item) {
+      final type = item.deviceType.toUpperCase();
+      return item.totalOnHours > 0 &&
+          item.costVnd > 3000 &&
+          (type.contains('LIGHT') ||
+              type.contains('LAMP') ||
+              type.contains('LED'));
+    }).firstOrNull;
+    final previousTier = currentTier >= 4 ? evnTiers[currentTier - 2] : null;
+    final reduction = previousTier == null
+        ? 0.0
+        : billingKwh - previousTier.maxKwh;
+    final tips = <({String label, String description, double saving, bool automation})>[
+      if (ac != null)
+        (
+          label: 'Tăng nhiệt độ cài đặt 1–2°C',
+          description:
+              '${ac.deviceName} đã tiêu thụ ${formatKwh(ac.kwh)} kWh. Có thể đặt ở mức 26–27°C và dùng thêm quạt.',
+          saving: ac.costVnd * 0.06,
+          automation: false,
+        ),
+      if (running != null)
+        (
+          label: 'Đặt lịch tắt thiết bị chạy nền',
+          description:
+              '${running.deviceName} chạy khoảng ${formatKwh(running.totalOnHours / days)} giờ/ngày. Hãy đặt lịch tắt khi vắng nhà hoặc ban đêm.',
+          saving: running.costVnd * 0.20,
+          automation: true,
+        ),
+      if (lights != null)
+        (
+          label: 'Giảm độ sáng hoặc dùng cảm biến',
+          description:
+              '${lights.deviceName} đã tiêu thụ ${formatKwh(lights.kwh)} kWh. Thử giảm độ sáng hoặc bật chế độ tự tắt.',
+          saving: lights.costVnd * 0.15,
+          automation: false,
+        ),
+      if (previousTier != null && reduction > 0)
+        (
+          label: 'Mục tiêu hạ về Bậc ${previousTier.tier} EVN',
+          description:
+              'Giảm khoảng ${formatKwh(reduction)} kWh để tránh mức giá của Bậc $currentTier trong chu kỳ.',
+          saving:
+              reduction *
+              (evnTiers[currentTier - 1].pricePerKwh -
+                  previousTier.pricePerKwh) *
+              (1 + vatRate),
+          automation: false,
+        ),
+    ];
 
-    return GlassContainer(
-      radius: AppRadius.card,
-      blur: GlassTokens.blurSm,
-      fill: mint.withValues(alpha: 0.08),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return DashboardSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: mint.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(Icons.eco_rounded, color: mint, size: 20),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Mẹo Tối Ưu Phụ Tải Đỉnh',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: mint,
-                    fontWeight: FontWeight.w700,
-                  ),
+          Row(
+            spacing: AppSpacing.sm,
+            children: [
+              const Icon(
+                Icons.lightbulb_outline,
+                color: DashboardPalette.positive,
+              ),
+              Expanded(
+                child: Text(
+                  'Gợi ý tiết kiệm điện',
+                  style: theme.textTheme.titleMedium,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  currentTier >= 4
-                      ? 'Gia đình bạn đang ở Bậc $currentTier. Hãy cài đặt tự động ngắt bình nóng lạnh và điều chỉnh điều hòa lên 26°C trong khung giờ cao điểm (17:00 – 20:00) để tiết kiệm tới 20% chi phí.'
-                      : 'Mức tiêu thụ hiện đang ở Bậc $currentTier an toàn. Tiếp tục duy trì thói quen tắt thiết bị khi ra khỏi phòng để giữ hóa đơn ở bậc thấp.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
+          const SizedBox(height: AppSpacing.md),
+          if (tips.isEmpty)
+            const Text('Chưa có gợi ý dựa trên mức tiêu thụ của thiết bị.')
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final single = tips.length == 1 || constraints.maxWidth < 560;
+                final width = single
+                    ? constraints.maxWidth
+                    : (constraints.maxWidth - AppSpacing.md) / 2;
+                return Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.md,
+                  children: [
+                    for (final tip in tips)
+                      SizedBox(
+                        width: width,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: DashboardPalette.tint,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Column(
+                              spacing: AppSpacing.xs,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tip.label,
+                                  style: theme.textTheme.labelLarge,
+                                ),
+                                Text(
+                                  tip.description,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                Text(
+                                  'Ước tính tiết kiệm ${formatVnd(tip.saving)}',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: DashboardPalette.positive,
+                                  ),
+                                ),
+                                if (tip.automation)
+                                  TextButton(
+                                    onPressed: () =>
+                                        context.push('/automation-rules'),
+                                    child: const Text('Tạo quy tắc tự động'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
         ],
       ),
     );
@@ -1598,14 +2020,13 @@ class _ErrorEnergySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassContainer(
-      radius: AppRadius.card,
+    return DashboardSurface(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         children: [
           const Icon(
             Icons.error_outline_rounded,
-            color: AppColors.auroraError,
+            color: DashboardPalette.error,
             size: 40,
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -1620,7 +2041,7 @@ class _ErrorEnergySection extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: AppSpacing.md),
-          ElevatedButton.icon(
+          FilledButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh_rounded, size: 16),
             label: const Text('Thử lại'),
