@@ -1,3 +1,5 @@
+import 'dart:ui' show clampDouble;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -19,8 +21,7 @@ class GlassNavItem {
   final String label;
 }
 
-/// Bottom nav dạng pill trắng mờ nổi; item active là hình tròn mực đen
-/// với icon trắng (điện thoại).
+/// Bottom nav dạng pill trắng mờ với nền xanh nhạt cho mục đang chọn.
 class GlassBottomNav extends StatelessWidget {
   const GlassBottomNav({
     required this.items,
@@ -35,12 +36,21 @@ class GlassBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const padding = 6.0;
+    final horizontalInset = clampDouble(
+      (MediaQuery.sizeOf(context).width -
+              2 * padding -
+              items.length * kMinInteractiveDimension) /
+          2,
+      0,
+      AppSpacing.lg,
+    );
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+      minimum: EdgeInsets.fromLTRB(
+        horizontalInset,
         0,
-        AppSpacing.lg,
+        horizontalInset,
         AppSpacing.md,
       ),
       child: Center(
@@ -51,18 +61,21 @@ class GlassBottomNav extends StatelessWidget {
             radius: AppRadius.pill,
             blur: GlassTokens.blurLg,
             shadows: GlassTokens.shadowSoft,
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(padding),
             child: SizedBox(
               height: 58,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: List.generate(items.length, (index) {
-                  return _NavButton(
-                    item: items[index],
-                    selected: index == currentIndex,
-                    onTap: () => onTap(index),
-                  );
-                }),
+                children: [
+                  for (final (index, item) in items.indexed)
+                    Flexible(
+                      child: _NavButton(
+                        item: item,
+                        selected: index == currentIndex,
+                        onTap: () => onTap(index),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -73,7 +86,7 @@ class GlassBottomNav extends StatelessWidget {
 }
 
 /// Rail điều hướng dọc cho tablet: pill trắng mờ cao, logo phía trên,
-/// item active là hình tròn mực đen.
+/// mục đang chọn có nền xanh nhạt.
 class GlassNavRail extends StatelessWidget {
   const GlassNavRail({
     required this.items,
@@ -159,9 +172,9 @@ class _NavButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final activeFill = isDark ? Colors.white : AppColors.ink;
-    final activeIcon = isDark ? AppColors.ink : Colors.white;
-    final inactive = theme.colorScheme.onSurface.withValues(alpha: 0.55);
+    final activeFill = isDark ? Colors.white : AppColors.primarySoft;
+    final activeIcon = isDark ? AppColors.ink : AppColors.primary;
+    final inactive = theme.colorScheme.onSurfaceVariant;
 
     Widget button = Semantics(
       button: true,
@@ -183,7 +196,7 @@ class _NavButton extends StatelessWidget {
             color: selected
                 ? activeFill
                 : theme.colorScheme.onSurface.withValues(alpha: 0.04),
-            boxShadow: selected
+            boxShadow: selected && isDark
                 ? [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.18),

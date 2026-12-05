@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:syna/features/energy/data/energy_providers.dart';
 import 'package:syna/features/energy/data/energy_repository.dart';
 import 'package:syna/features/energy/data/models/energy_models.dart';
+import 'package:syna/features/energy/domain/evn_tier_calculator.dart';
 import 'package:syna/features/energy/presentation/energy_screen.dart';
 import 'package:syna/l10n/app_localizations.dart';
 
@@ -67,9 +68,11 @@ class _FakeEnergyRepository implements EnergyRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('EnergyScreen renders 3-period tabs and EVN KPI metrics', (
-    tester,
-  ) async {
+  testWidgets('Energy overview and protection work at 320 dp', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -89,27 +92,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 
-    // Verify Title & Subtitle
-    expect(find.text('Tiêu Thụ Năng Lượng'), findsOneWidget);
-    expect(
-      find.text('Ước tính kWh & Tiền điện biểu giá EVN 6 bậc'),
-      findsOneWidget,
-    );
-
-    // Verify 3 period segments
+    expect(find.text('Tiêu thụ điện năng'), findsOneWidget);
+    expect(find.text('Tổng quan & Hóa đơn'), findsOneWidget);
+    expect(find.text('Bảo vệ quá tải'), findsOneWidget);
     expect(find.text('24 Giờ'), findsOneWidget);
     expect(find.text('7 Ngày'), findsOneWidget);
-    expect(find.text('30 Ngày'), findsOneWidget);
-
-    // Verify KPI cards
-    expect(find.text('Tổng Điện Năng'), findsOneWidget);
-    expect(find.text('Tiền Tạm Tính'), findsOneWidget);
-
-    // Verify EVN Tier ladder card
-    expect(find.text('Biểu Giá EVN 6 Bậc'), findsOneWidget);
-
-    // Verify Device breakdown
-    expect(find.text('Cơ Cấu Tiêu Thụ Thiết Bị'), findsOneWidget);
+    expect(find.text('Tháng Này'), findsOneWidget);
+    expect(find.text('Điện năng tiêu thụ'), findsOneWidget);
+    expect(find.text('Tiền điện tạm tính'), findsOneWidget);
+    expect(find.text('Dự báo cuối tháng'), findsOneWidget);
+    expect(find.text('Trung bình & đỉnh mốc'), findsOneWidget);
+    expect(find.text('Bậc thang EVN'), findsOneWidget);
+    expect(find.text('Theo thiết bị'), findsOneWidget);
+    expect(find.text('Theo phòng'), findsOneWidget);
+    expect(find.text('Bảo vệ quá tải & cắt tải đỉnh'), findsNothing);
 
     // Tap on 7 Ngày segment
     await tester.tap(find.text('7 Ngày'));
@@ -117,15 +113,34 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 
-    // Verify 7 Ngày is active
-    expect(find.text('Biểu Đồ Phụ Tải (7D)'), findsOneWidget);
+    expect(find.text('Biểu đồ tiêu thụ 7 ngày'), findsOneWidget);
+    final month = ApiEnergyRepository.buildMockAnalytics('30D').summary;
+    expect(
+      find.text('Tích lũy tháng này: ${formatKwh(month.totalKwh)} kWh'),
+      findsOneWidget,
+    );
 
-    // Verify Demand Response (UC-ENG-03) and scroll button into viewport
-    final testBtn = find.text('Thử 5.5 kW');
-    await tester.ensureVisible(find.text('Cắt Tải Đỉnh (Peak Shaving)'));
-    expect(find.text('Cắt Tải Đỉnh (Peak Shaving)'), findsOneWidget);
+    await tester.tap(find.text('Bảo vệ quá tải'));
+    await tester.pumpAndSettle();
+    expect(find.text('7 Ngày'), findsNothing);
+    expect(find.text('Bảo vệ quá tải & cắt tải đỉnh'), findsOneWidget);
     expect(find.text('Lưu Hạn Mức'), findsOneWidget);
 
+    final preset = find.widgetWithText(ChoiceChip, '3.0 kW');
+    await tester.ensureVisible(preset);
+    await tester.tap(preset);
+    await tester.pumpAndSettle();
+    final overview = find.text('Tổng quan & Hóa đơn');
+    await tester.ensureVisible(overview);
+    await tester.tap(overview);
+    await tester.pumpAndSettle();
+    expect(find.text('Biểu đồ tiêu thụ 7 ngày'), findsOneWidget);
+
+    await tester.tap(find.text('Bảo vệ quá tải'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(preset).selected, isTrue);
+
+    final testBtn = find.text('Thử 5.5 kW');
     await tester.ensureVisible(testBtn);
     await tester.pumpAndSettle();
     await tester.tap(testBtn);
@@ -137,5 +152,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Smart LED RGB Strip'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

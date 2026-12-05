@@ -98,7 +98,6 @@ abstract final class GlassTokens {
   // ── Ambient orbs (đặt sau lớp kính, do AmbientBackground vẽ) ─────
   static const orbBlur = 90.0;
   static const orbAlphaDark = [0.14, 0.10, 0.08];
-  static const orbAlphaLight = [0.55, 0.10, 0.35];
   static const orbColors = [
     Color(0xFFFFFFFF),
     AppColors.orbWarm,

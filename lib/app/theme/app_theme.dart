@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_colors.dart';
 import 'app_radius.dart';
@@ -7,19 +8,28 @@ import 'app_typography.dart';
 abstract final class AppTheme {
   static ThemeData light() {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+      seedColor: AppColors.primaryFill,
       brightness: Brightness.light,
       primary: AppColors.primary,
       onPrimary: Colors.white,
-      primaryContainer: AppColors.primarySoft,
-      onPrimaryContainer: AppColors.ink,
+      primaryContainer: AppColors.primaryContainer,
+      onPrimaryContainer: AppColors.primary,
       secondary: AppColors.auroraMintOnLight,
+      secondaryContainer: AppColors.successSoft,
+      onSecondaryContainer: AppColors.auroraMintOnLight,
       surface: AppColors.surface,
+      surfaceContainerLowest: AppColors.surfaceContainerLowest,
+      surfaceContainerLow: AppColors.surfaceContainerLow,
+      surfaceContainer: AppColors.surfaceContainer,
+      surfaceContainerHigh: AppColors.surfaceContainerHigh,
+      surfaceContainerHighest: AppColors.surfaceContainerHighest,
       onSurface: AppColors.ink,
       onSurfaceVariant: AppColors.onSurfaceVariant,
       outline: AppColors.outline,
       outlineVariant: AppColors.outlineVariant,
       error: AppColors.error,
+      errorContainer: AppColors.errorSoft,
+      onErrorContainer: AppColors.error,
       inverseSurface: AppColors.ink,
       onInverseSurface: Colors.white,
     );
@@ -27,23 +37,24 @@ abstract final class AppTheme {
     return _base(
       colorScheme: colorScheme,
       textColor: AppColors.ink,
-      scaffold: AppColors.auroraCanvasBottomLight,
-      cardColor: AppColors.surfaceContainerLowest,
-      inputFill: Colors.white.withValues(alpha: 0.85),
+      scaffold: AppColors.background,
+      cardColor: AppColors.surface,
+      inputFill: AppColors.surface,
       inputBorder: AppColors.outlineVariant,
-      sheetColor: AppColors.surfaceContainerLow,
+      sheetColor: AppColors.surface,
     );
   }
 
   static ThemeData dark() {
+    const darkPrimary = Color(0xFF1B1B1F);
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+      seedColor: darkPrimary,
       brightness: Brightness.dark,
-      primary: AppColors.primary,
+      primary: darkPrimary,
       onPrimary: Colors.white,
-      secondary: AppColors.auroraMint,
+      secondary: const Color(0xFF2FB463),
       surface: AppColors.auroraCanvasMid,
-      error: AppColors.auroraError,
+      error: const Color(0xFFE5484D),
     );
 
     return _base(
@@ -66,6 +77,11 @@ abstract final class AppTheme {
     required Color inputBorder,
     required Color sheetColor,
   }) {
+    final isLight = colorScheme.brightness == Brightness.light;
+    final buttonFill = isLight ? AppColors.primaryFill : colorScheme.primary;
+    final buttonText = isLight
+        ? AppColors.onPrimaryFill
+        : colorScheme.onPrimary;
     final textTheme = AppTypography.textTheme(textColor);
     final rounded = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -77,13 +93,23 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: scaffold,
       textTheme: textTheme,
       splashFactory: NoSplash.splashFactory,
-      dividerColor: textColor.withValues(alpha: 0.08),
+      dividerColor: isLight
+          ? AppColors.outlineVariant
+          : textColor.withValues(alpha: 0.08),
+      textSelectionTheme: isLight
+          ? const TextSelectionThemeData(
+              cursorColor: AppColors.primary,
+              selectionColor: AppColors.primarySoft,
+              selectionHandleColor: AppColors.primary,
+            )
+          : null,
       appBarTheme: AppBarTheme(
         elevation: 0,
         centerTitle: false,
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         foregroundColor: textColor,
+        systemOverlayStyle: isLight ? SystemUiOverlayStyle.dark : null,
         titleTextStyle: textTheme.titleLarge,
       ),
       cardTheme: CardThemeData(
@@ -95,8 +121,8 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.ink,
-          foregroundColor: Colors.white,
+          backgroundColor: buttonFill,
+          foregroundColor: buttonText,
           shape: rounded,
           textStyle: textTheme.labelLarge,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
@@ -105,8 +131,8 @@ abstract final class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           elevation: 0,
-          backgroundColor: colorScheme.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: buttonFill,
+          foregroundColor: buttonText,
           shape: rounded,
           textStyle: textTheme.labelLarge,
         ),
@@ -142,7 +168,7 @@ abstract final class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.ink,
+        backgroundColor: isLight ? AppColors.ink : colorScheme.primary,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: Colors.white),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
