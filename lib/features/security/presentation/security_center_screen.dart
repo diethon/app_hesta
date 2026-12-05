@@ -246,6 +246,7 @@ class _SecurityCenterScreenState extends ConsumerState<SecurityCenterScreen> {
       itemBuilder: (anomaly) => _IncidentCard(
         icon: switch (anomaly.anomalyType) {
           'SMOKE_DETECTED' ||
+          'FIRE_DETECTED' ||
           'GAS_LEAKAGE' => Icons.local_fire_department_rounded,
           'HIGH_TEMPERATURE' => Icons.thermostat_rounded,
           _ => Icons.cloud_off_rounded,
