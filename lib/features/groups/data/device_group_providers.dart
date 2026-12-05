@@ -59,6 +59,12 @@ class DeviceGroupsController extends StateNotifier<DeviceGroupsState>
       _ref.read(currentHomeIdProvider) ?? 'home-mock-1';
 
   Future<void> loadGroups() async {
+    // Chưa biết nhà hiện tại (my-homes chưa tải xong / lỗi): không gọi API với
+    // id giả, vì server trả 401 và làm app tưởng phiên đã hết hạn.
+    if (!kUseMockData && _ref.read(currentHomeIdProvider) == null) {
+      state = state.copyWith(isLoading: false);
+      return;
+    }
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final groups = await _repository.getGroups(_currentHomeId);
@@ -244,5 +250,7 @@ class DeviceGroupsController extends StateNotifier<DeviceGroupsState>
 final deviceGroupsControllerProvider =
     StateNotifierProvider<DeviceGroupsController, DeviceGroupsState>((ref) {
       final repo = ref.watch(deviceGroupRepositoryProvider);
+      // Tải lại khi biết / đổi nhà hiện tại.
+      ref.watch(currentHomeIdProvider);
       return DeviceGroupsController(repo, ref);
     });

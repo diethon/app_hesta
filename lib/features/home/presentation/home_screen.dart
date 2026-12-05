@@ -12,6 +12,7 @@ import '../../../core/services/backend_resolver.dart';
 import '../../../core/widgets/glass/glass.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../authentication/presentation/auth_controller.dart';
+import '../../recommendation/presentation/widgets/top_recommendation_banner.dart';
 import '../../devices/data/device_providers.dart';
 import '../../devices/domain/device.dart';
 import '../../devices/presentation/widgets/device_tile_card.dart';
@@ -20,8 +21,9 @@ import '../../rooms/data/room_providers.dart';
 import '../../scene/data/scene_providers.dart';
 import '../../scene/domain/scene.dart';
 import '../../scene/presentation/scene_icons.dart';
-import '../../recommendation/presentation/widgets/top_recommendation_banner.dart';
+import '../../voice/presentation/voice_assistant_sheet.dart';
 import 'widgets/hero_house_model.dart';
+import 'widgets/home_energy_card.dart';
 
 /// Bộ lọc thiết bị trên Home: yêu thích / tất cả / theo phòng.
 const _filterFavorites = '__favorites';
@@ -116,6 +118,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // Gợi ý chạy ngầm; banner chỉ hiện khi có gợi ý chờ duyệt.
+                        const TopRecommendationBanner(),
                         header,
                         const SizedBox(height: AppSpacing.lg),
                         chips,
@@ -124,7 +128,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(child: deviceSection),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    deviceSection,
+                                    const SizedBox(height: AppSpacing.lg),
+                                    const HomeEnergyCard(),
+                                  ],
+                                ),
+                              ),
                               const SizedBox(width: AppSpacing.lg),
                               SizedBox(width: 360, child: sidePanel),
                             ],
@@ -140,6 +154,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             const SizedBox(height: AppSpacing.lg),
                           ],
                           deviceSection,
+                          const SizedBox(height: AppSpacing.lg),
+                          const HomeEnergyCard(),
                           const SizedBox(height: AppSpacing.lg),
                           sidePanel,
                         ],
@@ -207,6 +223,9 @@ class _Header extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Trợ lý giọng nói (voice-service), giống nút micro trên web.
+        const VoiceAssistantButton(),
+        const SizedBox(width: AppSpacing.sm),
         GlassIconButton(
           icon: Icons.add_rounded,
           tooltip: 'Thêm thiết bị',
@@ -488,8 +507,6 @@ class _SidePanel extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
         ],
 
-        const TopRecommendationBanner(),
-
         _RemoteShortcut(tv: tv),
         const SizedBox(height: AppSpacing.lg),
         _SectionLabel(label: l10n.quickAccess),
@@ -531,13 +548,6 @@ class _QuickAccessGrid extends StatelessWidget {
         label: l10n.automations,
         subtitle: l10n.automationsSubtitle,
         onTap: () => context.push('/automation'),
-      ),
-      GlassIconTile(
-        icon: Icons.psychology_rounded,
-        label: 'Gợi ý AI',
-        subtitle: 'Phân tích thói quen',
-        color: AppColors.orbViolet,
-        onTap: () => context.push('/recommendations'),
       ),
       GlassIconTile(
         icon: Icons.layers_rounded,
@@ -961,6 +971,8 @@ class _QuickScenesState extends ConsumerState<_QuickScenes> {
   String? _executingSceneId;
 
   Future<void> _executeScene(Scene scene) async {
+    // Like the web: one scene at a time from Home.
+    if (_executingSceneId != null) return;
     setState(() => _executingSceneId = scene.id);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;

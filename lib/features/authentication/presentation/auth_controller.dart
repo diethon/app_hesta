@@ -129,6 +129,17 @@ class AuthController extends StateNotifier<AuthState> {
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
+  /// Refresh token bị server từ chối: xoá phiên và đưa về màn đăng nhập.
+  Future<void> expireSession() async {
+    if (state.status != AuthStatus.authenticated) return;
+    await _repository.logout();
+    if (!mounted) return;
+    state = const AuthState(
+      status: AuthStatus.unauthenticated,
+      errorMessage: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+    );
+  }
+
   Future<void> deleteAccount() async {
     await _repository.deleteAccount();
     state = const AuthState(status: AuthStatus.unauthenticated);

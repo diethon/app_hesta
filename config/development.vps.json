@@ -2,5 +2,6 @@
   "API_BASE_URL": "https://api.hesta.homes",
   "EDGE_API_BASE_URL": "https://api.hesta.homes",
   "WS_URL": "wss://api.hesta.homes/ws",
-  "PERCEPTION_API_BASE_URL": "https://api.hesta.homes/perception"
+  "PERCEPTION_API_BASE_URL": "https://api.hesta.homes/perception",
+  "VOICE_SERVICE_URL": "https://voice.hesta.homes"
 }

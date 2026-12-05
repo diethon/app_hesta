@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
@@ -25,12 +25,16 @@ import '../../rooms/domain/room.dart';
 import '../data/scene_providers.dart';
 import '../domain/scene.dart';
 import 'scene_icons.dart';
+import 'scene_format.dart';
 import 'scene_templates.dart';
 
 class SceneEditorScreen extends ConsumerStatefulWidget {
-  const SceneEditorScreen({this.scene, super.key});
+  const SceneEditorScreen({this.scene, this.quickStart, super.key});
 
   final Scene? scene;
+
+  /// Quick create from the empty list (web handleQuickCreate): prefills only the name and icon.
+  final SceneTemplate? quickStart;
 
   @override
   ConsumerState<SceneEditorScreen> createState() => _SceneEditorScreenState();
@@ -46,13 +50,21 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   bool _isSaving = false;
 
   // Like the web, a new scene starts from the template picker.
-  late bool _showTemplates = widget.scene == null;
+  late bool _showTemplates = widget.scene == null && widget.quickStart == null;
 
   // Run times, edited locally and synced on save (same flow as the web scene editor).
   List<RuleSchedule> _schedules = [];
   List<RuleSchedule> _initialSchedules = [];
   Set<String> _savedScheduleIds = {};
   bool _loadingSchedules = false;
+
+  bool _showAllIcons = false;
+
+  List<String> get _visibleIcons => visibleSceneIcons(
+    _availableIcons,
+    _selectedIcon,
+    expanded: _showAllIcons,
+  );
 
   final List<String> _availableIcons = [
     'home',
@@ -76,11 +88,13 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.scene?.name ?? '');
+    _nameController = TextEditingController(
+      text: widget.scene?.name ?? widget.quickStart?.name ?? '',
+    );
     _descController = TextEditingController(
       text: widget.scene?.description ?? '',
     );
-    _selectedIcon = widget.scene?.icon ?? 'home';
+    _selectedIcon = widget.scene?.icon ?? widget.quickStart?.icon ?? 'home';
     _enabled = widget.scene?.enabled ?? true;
     _actions = List.of(widget.scene?.actions ?? []);
     if (widget.scene != null) _loadSchedules(widget.scene!.id);
@@ -153,19 +167,12 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
           duration: const Duration(milliseconds: 250),
         ),
       );
-      showStudioAlert(context, 'Vui lòng nhập tên kịch bản.', success: false);
+      showStudioAlert(context, 'Nhập tên kịch bản', success: false);
       return;
     }
 
     if (_actions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Vui lòng thêm ít nhất 1 hành động thiết bị cho kịch bản.',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showStudioAlert(context, 'Thêm ít nhất 1 hành động', success: false);
       return;
     }
 
@@ -215,17 +222,23 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
         Navigator.of(context).pop(true);
         showStudioAlert(
           context,
-          widget.scene == null ? 'Đã tạo kịch bản' : 'Đã lưu thay đổi',
+          widget.scene == null
+              ? 'Đã tạo kịch bản "${_nameController.text.trim()}"'
+              : 'Đã cập nhật kịch bản "${_nameController.text.trim()}"',
         );
       }
     } catch (e) {
       if (mounted) {
         final reason = e is DioException
-            ? readBackendError(e.response?.data).message ??
-                  e.message ??
-                  'Lỗi mạng'
-            : '$e';
-        showStudioAlert(context, 'Lưu thất bại: $reason', success: false);
+            ? readBackendError(e.response?.data).message
+            : null;
+        showStudioAlert(
+          context,
+          reason == null
+              ? 'Không thể lưu · Thử lại'
+              : 'Không thể lưu · Thử lại\n$reason',
+          success: false,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -294,11 +307,11 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     final discard = await showStudioConfirm(
       context,
       title: 'Bỏ thay đổi?',
-      message: 'Những thay đổi chưa lưu sẽ bị mất.',
+      message: 'Các thay đổi trong kịch bản chưa được lưu sẽ bị mất.',
       confirmLabel: 'Bỏ thay đổi',
-      cancelLabel: 'Ở lại',
+      cancelLabel: 'Tiếp tục chỉnh sửa',
       destructive: true,
-      icon: LucideIcons.triangleAlert,
+      icon: LucideIcons500.triangleAlert,
     );
     if (discard && mounted) Navigator.of(context).pop();
   }
@@ -325,10 +338,12 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: StudioButton(
-                    label: widget.scene == null
+                    label: _isSaving
+                        ? 'Đang lưu…'
+                        : widget.scene == null
                         ? 'Tạo kịch bản'
-                        : 'Lưu thay đổi',
-                    icon: LucideIcons.check,
+                        : 'Lưu kịch bản',
+                    icon: LucideIcons500.check,
                     loading: _isSaving,
                     expand: true,
                     onPressed: _save,
@@ -349,6 +364,9 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                   title: widget.scene == null
                       ? 'Tạo kịch bản mới'
                       : 'Chỉnh sửa kịch bản',
+                  subtitle: widget.scene == null
+                      ? 'Kịch bản mới'
+                      : '${_actions.length} hành động · ${_enabled ? 'Đang dùng' : 'Tạm dừng'}',
                   onBack: () => Navigator.of(context).maybePop(),
                   // Same width as the back button so the title is centred.
                   actions: const [SizedBox(width: 44)],
@@ -369,11 +387,16 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                               (
                                 icon: SceneIcons.getIcon(t.icon),
                                 name: t.name,
-                                description: t.description,
+                                description: t.summary,
                               ),
                           ],
                           onSelect: (i) => _applyTemplate(sceneTemplates[i]),
                           onBlank: () => _applyTemplate(null),
+                          subtitle:
+                              'Chọn một mẫu kịch bản thường dùng hoặc tự tạo kịch bản trống',
+                          blankTitle: 'Tạo kịch bản trống',
+                          blankDescription:
+                              'Thiết lập hành động thủ công từ đầu',
                         )
                       : Form(
                           key: _formKey,
@@ -388,7 +411,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Thông tin chung',
+                                      'Thông tin',
                                       style: theme.textTheme.titleMedium
                                           ?.copyWith(
                                             fontWeight: FontWeight.bold,
@@ -399,12 +422,11 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                       controller: _nameController,
                                       decoration: const InputDecoration(
                                         labelText: 'Tên kịch bản',
-                                        hintText:
-                                            'Ví dụ: Xem phim buổi tối, Đi ngủ...',
+                                        hintText: 'Tên kịch bản...',
                                       ),
                                       validator: (v) {
                                         if (v == null || v.trim().isEmpty) {
-                                          return 'Vui lòng nhập tên kịch bản';
+                                          return 'Nhập tên kịch bản';
                                         }
                                         return null;
                                       },
@@ -414,9 +436,8 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                       controller: _descController,
                                       maxLines: 2,
                                       decoration: const InputDecoration(
-                                        labelText: 'Mô tả (tùy chọn)',
-                                        hintText:
-                                            'Ví dụ: Tắt đèn, hạ rèm, bật điều hoà 26°C',
+                                        labelText: 'Mô tả',
+                                        hintText: 'Mô tả mục đích kịch bản...',
                                       ),
                                     ),
                                     const SizedBox(height: AppSpacing.md),
@@ -461,6 +482,9 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                         Semantics(
                                           label: 'Dùng kịch bản này',
                                           child: GlassToggle(
+                                            activeColor: StudioColors.of(
+                                              context,
+                                            ).on,
                                             value: _enabled,
                                             onChanged: (val) =>
                                                 setState(() => _enabled = val),
@@ -482,32 +506,47 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                       CrossAxisAlignment.stretch,
                                   children: [
                                     Text(
-                                      'Biểu tượng kịch bản',
+                                      'Chọn biểu tượng',
                                       style: theme.textTheme.titleMedium
                                           ?.copyWith(
                                             fontWeight: FontWeight.bold,
                                           ),
                                     ),
                                     const SizedBox(height: AppSpacing.md),
-                                    Wrap(
-                                      spacing: 4,
-                                      runSpacing: 12,
-                                      children: [
-                                        for (final iconName in _availableIcons)
-                                          _IconChoice(
-                                            atmosphere:
-                                                SceneIcons.getAtmosphere(
-                                                  iconName,
-                                                ),
-                                            selected: _selectedIcon == iconName,
-                                            onTap: () {
-                                              HapticFeedback.selectionClick();
-                                              setState(
-                                                () => _selectedIcon = iconName,
-                                              );
-                                            },
+                                    AnimatedSize(
+                                      duration: const Duration(
+                                        milliseconds: 200,
+                                      ),
+                                      alignment: Alignment.topCenter,
+                                      child: Wrap(
+                                        spacing: 4,
+                                        runSpacing: 12,
+                                        children: [
+                                          for (final iconName in _visibleIcons)
+                                            _IconChoice(
+                                              atmosphere:
+                                                  SceneIcons.getAtmosphere(
+                                                    iconName,
+                                                  ),
+                                              selected:
+                                                  _selectedIcon == iconName,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                setState(
+                                                  () =>
+                                                      _selectedIcon = iconName,
+                                                );
+                                              },
+                                            ),
+                                          _MoreIconsToggle(
+                                            expanded: _showAllIcons,
+                                            onTap: () => setState(
+                                              () => _showAllIcons =
+                                                  !_showAllIcons,
+                                            ),
                                           ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -561,13 +600,6 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                         ),
                                       ],
                                     ),
-                                    Text(
-                                      'Chạy lần lượt từ trên xuống. Chạm để sửa, kéo để đổi thứ tự.',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: StudioColors.of(context).muted,
-                                      ),
-                                    ),
                                     const SizedBox(height: AppSpacing.sm),
 
                                     if (_actions.isEmpty)
@@ -577,7 +609,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                         ),
                                         child: Center(
                                           child: Text(
-                                            'Chưa có thiết bị nào. Bấm "Thêm hành động" để chọn.',
+                                            'Chưa có hành động nào',
                                             textAlign: TextAlign.center,
                                             style: theme.textTheme.bodyMedium
                                                 ?.copyWith(
@@ -663,9 +695,8 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                                                 ),
                                                           ),
                                                           Text(
-                                                            describeAction(
-                                                              act.action,
-                                                              value: act.value,
+                                                            formatSceneAction(
+                                                              act,
                                                             ),
                                                             style: theme
                                                                 .textTheme
@@ -679,7 +710,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                                       ),
                                                     ),
                                                     IconButton(
-                                                      tooltip: 'Xoá hành động',
+                                                      tooltip: 'Xóa hành động',
                                                       icon: Icon(
                                                         Icons
                                                             .delete_outline_rounded,
@@ -697,7 +728,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                                         index: index,
                                                         child: Tooltip(
                                                           message:
-                                                              'Kéo để đổi thứ tự',
+                                                              'Kéo để đổi vị trí',
                                                           child: Padding(
                                                             padding:
                                                                 const EdgeInsets.all(
@@ -732,18 +763,24 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
                                       CrossAxisAlignment.stretch,
                                   children: [
                                     Text(
-                                      'Lịch chạy (${_schedules.length})',
+                                      'Lịch chạy',
                                       style: theme.textTheme.titleMedium
                                           ?.copyWith(
                                             fontWeight: FontWeight.bold,
                                           ),
                                     ),
+                                    Text(
+                                      'Tự chạy kịch bản vào giờ cố định',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: StudioColors.of(context).muted,
+                                      ),
+                                    ),
                                     const SizedBox(height: AppSpacing.md),
                                     ScheduleSection(
                                       schedules: _schedules,
                                       loading: _loadingSchedules,
-                                      emptyText:
-                                          'Chưa có lịch chạy. Kịch bản chỉ chạy khi bạn bấm "Chạy".',
+                                      emptyText: '',
                                       onChanged: (next) =>
                                           setState(() => _schedules = next),
                                     ),
@@ -994,10 +1031,20 @@ class _AddActionSheetState extends State<_AddActionSheet> {
               ),
             ),
           ),
+          if (_selectedDevice?.status == DeviceStatus.offline) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Thiết bị đang ngoại tuyến, lệnh sẽ không chạy được.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: StudioColors.of(context).warn,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
 
           // Select Action
-          Text('Hành động', style: theme.textTheme.labelMedium),
+          Text('Lệnh thực thi', style: theme.textTheme.labelMedium),
           const SizedBox(height: AppSpacing.xs),
           DropdownButtonFormField<String>(
             // Rebuild when the device changes so the list matches that device.
@@ -1008,7 +1055,7 @@ class _AddActionSheetState extends State<_AddActionSheet> {
               for (final o in _options)
                 DropdownMenuItem(
                   value: o.code,
-                  child: Text(describeAction(o.code)),
+                  child: Text(sceneActionLabel(o.code)),
                 ),
             ],
             onChanged: (a) {
@@ -1060,6 +1107,76 @@ class _AddActionSheetState extends State<_AddActionSheet> {
                   },
           ),
         ],
+      ),
+    );
+  }
+}
+
+const _collapsedIconCount = 7;
+
+/// Icons the picker shows; collapsed keeps the first few plus the current choice.
+@visibleForTesting
+List<String> visibleSceneIcons(
+  List<String> all,
+  String selected, {
+  required bool expanded,
+}) {
+  if (expanded) return all;
+  final shown = all.take(_collapsedIconCount).toList();
+  if (!shown.contains(selected) && all.contains(selected)) {
+    shown[shown.length - 1] = selected;
+  }
+  return shown;
+}
+
+/// "Thêm" opens the full icon list; tapping again ("Thu gọn") collapses it.
+class _MoreIconsToggle extends StatelessWidget {
+  const _MoreIconsToggle({required this.expanded, required this.onTap});
+
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudioColors.of(context);
+    final label = expanded ? 'Thu gọn' : 'Thêm';
+    return Semantics(
+      button: true,
+      expanded: expanded,
+      label: expanded ? 'Thu gọn danh sách biểu tượng' : 'Xem thêm biểu tượng',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          width: 74,
+          child: Column(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.border, width: 1.5),
+                ),
+                child: Icon(
+                  expanded ? LucideIcons500.chevronUp : LucideIcons500.ellipsis,
+                  size: 22,
+                  color: c.text,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: c.text,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

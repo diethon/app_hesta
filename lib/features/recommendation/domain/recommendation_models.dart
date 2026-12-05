@@ -58,6 +58,7 @@ class Recommendation {
     required this.homeId,
     this.deviceId,
     this.deviceName,
+    this.roomName,
     required this.triggerCondition,
     required this.proposedAction,
     required this.explanation,
@@ -74,6 +75,7 @@ class Recommendation {
   final String homeId;
   final String? deviceId;
   final String? deviceName;
+  final String? roomName;
   final RecommendationTrigger triggerCondition;
   final RecommendationAction proposedAction;
   final String explanation;
@@ -104,6 +106,7 @@ class Recommendation {
       homeId: (json['homeId'] ?? '').toString(),
       deviceId: json['deviceId']?.toString(),
       deviceName: json['deviceName']?.toString(),
+      roomName: json['roomName']?.toString(),
       triggerCondition: triggerRaw is Map
           ? RecommendationTrigger.fromJson(
               Map<String, dynamic>.from(triggerRaw),
@@ -133,6 +136,7 @@ class Recommendation {
       homeId: homeId,
       deviceId: deviceId,
       deviceName: deviceName,
+      roomName: roomName,
       triggerCondition: triggerCondition,
       proposedAction: proposedAction,
       explanation: explanation,
@@ -160,6 +164,7 @@ class MlModelStatus {
     this.recall,
     this.f1Score,
     this.confidenceThreshold = 0.8,
+    this.metrics = const {},
   });
 
   final String status;
@@ -172,6 +177,9 @@ class MlModelStatus {
   final double? recall;
   final double? f1Score;
   final double confidenceThreshold;
+
+  /// Raw training metrics; the UI reads `user_actions` and `train_days` like the web.
+  final Map<String, dynamic> metrics;
 
   bool get isReady => status.toUpperCase() == 'READY';
   bool get isColdStart => status.toUpperCase() == 'COLD_START';
@@ -196,6 +204,9 @@ class MlModelStatus {
       f1Score: (json['f1Score'] as num?)?.toDouble(),
       confidenceThreshold:
           (json['confidenceThreshold'] as num?)?.toDouble() ?? 0.8,
+      metrics: json['metrics'] is Map
+          ? Map<String, dynamic>.from(json['metrics'] as Map)
+          : const {},
     );
   }
 }

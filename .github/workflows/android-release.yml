@@ -9,6 +9,10 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
+    # `secrets` không dùng được trong `if:` của step (GitHub coi cả file là
+    # không hợp lệ và báo Failure ở mọi lần push) → đưa qua env rồi kiểm tra env.
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -16,10 +20,10 @@ jobs:
           channel: stable
       - run: flutter pub get
       - name: Decode keystore
-        if: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         run: echo "${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}" | base64 --decode > android/app/upload-keystore.jks
       - name: Write key properties
-        if: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == 'true'
         run: |
           cat > android/key.properties <<EOF
           storePassword=${{ secrets.ANDROID_STORE_PASSWORD }}

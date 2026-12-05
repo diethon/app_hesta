@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../app/localization/l10n_extensions.dart';
 import '../../../../app/theme/app_colors.dart';
@@ -161,6 +162,24 @@ class DeviceStage extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    GlassIconButton(
+                      icon: Icons.auto_awesome_rounded,
+                      tooltip: 'Hỏi trợ lý bảo trì',
+                      onTap: () => context.push(
+                        '/maintenance/assistant?deviceId='
+                        '${Uri.encodeQueryComponent(device.id)}',
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    GlassIconButton(
+                      icon: Icons.build_rounded,
+                      tooltip: 'Tạo yêu cầu bảo trì',
+                      onTap: () => context.push(
+                        '/maintenance/new?deviceId='
+                        '${Uri.encodeQueryComponent(device.id)}',
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
                     GlassIconButton(
                       icon: isFavorite
                           ? Icons.star_rounded

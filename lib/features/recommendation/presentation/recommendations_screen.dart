@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass_app_bar.dart';
 import '../../../core/widgets/glass/glass_filter_chip.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../../core/utils/time_format.dart';
 import '../../../core/widgets/studio.dart';
 import '../data/recommendation_providers.dart';
 import '../domain/recommendation_models.dart';
@@ -47,13 +49,15 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
           child: Row(
             children: [
               GlassFilterChip(
+                activeColor: StudioColors.of(context).accent,
                 label: 'Gợi ý mới ($pendingCount)',
                 selected: _selectedTab == 'pending',
                 onTap: () => setState(() => _selectedTab = 'pending'),
               ),
               const SizedBox(width: AppSpacing.sm),
               GlassFilterChip(
-                label: 'Đã xử lý ($historyCount)',
+                activeColor: StudioColors.of(context).accent,
+                label: 'Đã xem ($historyCount)',
                 selected: _selectedTab == 'history',
                 onTap: () => setState(() => _selectedTab = 'history'),
               ),
@@ -73,12 +77,15 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
 
             if (filtered.isEmpty) {
               final emptyMsg = _selectedTab == 'history'
-                  ? 'Bạn chưa xử lý gợi ý nào.'
-                  : 'Chưa có gợi ý mới.\nHesta sẽ báo khi thấy một thói quen lặp lại.';
+                  ? 'Chưa có phản hồi nào\nNhững gợi ý bạn đã tạo quy tắc, bỏ qua hoặc để sau sẽ hiện ở đây.'
+                  : 'Chưa có gợi ý nào\nKhi bạn làm một việc vào cùng một giờ nhiều ngày liền, HESTA sẽ gợi ý tự động hóa nó tại đây.';
 
               return Padding(
                 padding: const EdgeInsets.only(top: 36, bottom: 44),
-                child: EmptyView(message: emptyMsg, icon: LucideIcons.sparkles),
+                child: EmptyView(
+                  message: emptyMsg,
+                  icon: LucideIcons500.sparkles,
+                ),
               );
             }
 
@@ -89,45 +96,9 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
                       padding: const EdgeInsets.only(bottom: AppSpacing.md),
                       child: RecommendationItemCard(
                         recommendation: rec,
-                        onApprove: () async {
-                          final success = await ref
-                              .read(recommendationsListProvider.notifier)
-                              .approve(rec.id);
-                          if (!context.mounted) return;
-                          showStudioAlert(
-                            context,
-                            success
-                                ? 'Đã tạo quy tắc cho ${rec.deviceName ?? "thiết bị"}. Xem ở tab Quy tắc.'
-                                : 'Không tạo được quy tắc. Thử lại sau.',
-                            success: success,
-                          );
-                        },
-                        onReject: () async {
-                          final ok = await ref
-                              .read(recommendationsListProvider.notifier)
-                              .reject(rec.id);
-                          if (!context.mounted) return;
-                          showStudioAlert(
-                            context,
-                            ok
-                                ? 'Đã bỏ qua gợi ý này'
-                                : 'Không cập nhật được gợi ý. Thử lại sau.',
-                            success: ok,
-                          );
-                        },
-                        onDismiss: () async {
-                          final ok = await ref
-                              .read(recommendationsListProvider.notifier)
-                              .dismiss(rec.id);
-                          if (!context.mounted) return;
-                          showStudioAlert(
-                            context,
-                            ok
-                                ? 'Đã để sau, gợi ý chuyển sang Đã xử lý'
-                                : 'Không cập nhật được gợi ý. Thử lại sau.',
-                            success: ok,
-                          );
-                        },
+                        onApprove: () => _resolve(rec, _Resolve.approve),
+                        onReject: () => _resolve(rec, _Resolve.reject),
+                        onDismiss: () => _resolve(rec, _Resolve.dismiss),
                       ),
                     ),
                   )
@@ -138,13 +109,50 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
           error: (e, _) => Padding(
             padding: const EdgeInsets.only(top: 20),
             child: ErrorView(
-              message: 'Không tải được gợi ý. Kiểm tra kết nối rồi thử lại.',
+              message: 'Không thể tải dữ liệu đề xuất.',
               onRetry: () =>
                   ref.read(recommendationsListProvider.notifier).refresh(),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  /// Như web RecommendationsPage.resolve: hỏi lại khi tạo quy tắc, báo kết quả bằng hộp thoại.
+  Future<void> _resolve(Recommendation rec, _Resolve action) async {
+    if (action == _Resolve.approve) {
+      final time = rec.triggerCondition.time;
+      final confirmed = await showStudioConfirm(
+        context,
+        title: 'Tạo quy tắc tự động?',
+        message:
+            '${describeAction(rec.proposedAction.action, params: rec.proposedAction.parameters)} '
+            '${rec.deviceName ?? 'thiết bị'} vào '
+            '${time == null || time.isEmpty ? 'giờ này' : displayTime(time)}.',
+        confirmLabel: 'Tạo quy tắc',
+        icon: LucideIcons500.sparkles,
+      );
+      if (!confirmed) return;
+    }
+    final notifier = ref.read(recommendationsListProvider.notifier);
+    final ok = await switch (action) {
+      _Resolve.approve => notifier.approve(rec.id),
+      _Resolve.reject => notifier.reject(rec.id),
+      _Resolve.dismiss => notifier.dismiss(rec.id),
+    };
+    if (!mounted) return;
+    showStudioAlert(
+      context,
+      ok
+          ? switch (action) {
+              _Resolve.approve => 'Đã tạo quy tắc tự động từ gợi ý này.',
+              _Resolve.reject =>
+                'Đã bỏ qua gợi ý này. HESTA sẽ ghi nhớ để gợi ý đúng ý bạn hơn.',
+              _Resolve.dismiss => 'Đã để gợi ý này lại sau.',
+            }
+          : 'Không thể xử lý đề xuất.',
+      success: ok,
     );
   }
 
@@ -169,11 +177,12 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
               automaticallyImplyLeading: false,
               toolbarHeight: 68,
               flexibleSpace: GlassAppBar(
-                title: 'Gợi ý thông minh',
-                onBack: () => Navigator.of(context).maybePop(),
+                title: 'Gợi ý cho bạn',
+                onBack: () =>
+                    context.canPop() ? context.pop() : context.go('/home'),
                 actions: [
                   GlassIconButton(
-                    icon: LucideIcons.refreshCw,
+                    icon: LucideIcons500.refreshCw,
                     tooltip: 'Làm mới',
                     onTap: () {
                       ref.read(recommendationsListProvider.notifier).refresh();
@@ -202,3 +211,5 @@ class _RecommendationsScreenState extends ConsumerState<RecommendationsScreen> {
     );
   }
 }
+
+enum _Resolve { approve, reject, dismiss }

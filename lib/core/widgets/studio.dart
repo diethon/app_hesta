@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
-/// Bộ màu riêng cho Scene / Automation / Recommendation: trắng + xanh dương,
-/// một màu nhấn duy nhất; xanh lá/đỏ chỉ dùng cho trạng thái.
-/// Tự đổi theo chế độ sáng/tối của hệ thống.
+import '../../app/theme/app_colors.dart';
+import '../../app/theme/glass_tokens.dart';
+import 'glass/ambient_background.dart';
+
+/// Bộ màu của Scene / Automation / Recommendation, lấy từ bảng màu chung của app:
+/// mực đen làm màu nhấn, nền ảnh mờ, thẻ kính trắng; xanh lá/đỏ chỉ cho trạng thái.
 class StudioColors {
   const StudioColors._({
     required this.bg,
     required this.card,
+    required this.glass,
     required this.soft,
     required this.border,
     required this.text,
@@ -24,8 +30,11 @@ class StudioColors {
   /// Nền trang.
   final Color bg;
 
-  /// Nền thẻ.
+  /// Nền đặc: sheet, dialog, dropdown, ô nhập.
   final Color card;
+
+  /// Nền thẻ trên ảnh nền mờ, như thẻ kính của app.
+  final Color glass;
 
   /// Nền ô bên trong thẻ (dòng thiết bị, chip, khối KHI/THÌ…).
   final Color soft;
@@ -48,41 +57,30 @@ class StudioColors {
   Color get accentSoft => accent.withValues(alpha: 0.10);
 
   static const light = StudioColors._(
-    bg: Color(0xFFF5F8FB),
-    card: Color(0xFFFFFFFF),
-    soft: Color(0xFFF1F5FA),
-    border: Color(0xFFE3EAF2),
-    text: Color(0xFF0F1E33),
-    muted: Color(0xFF5B6B80),
-    faint: Color(0xFF8A98AB),
-    accent: Color(0xFF2563EB),
-    on: Color(0xFF16A34A),
-    off: Color(0xFF94A3B8),
-    danger: Color(0xFFDC2626),
-    warn: Color(0xFFD97706),
+    bg: AppColors.background,
+    card: AppColors.surfaceContainerLowest,
+    // Thẻ kính mặc định của app, để 3 trang cùng tông với phần còn lại.
+    glass: GlassTokens.fillCardLight,
+    // Đặc, không trong suốt: thẻ kịch bản/quy tắc đang tắt dùng màu này làm nền.
+    soft: AppColors.surfaceContainer,
+    border: AppColors.ink10,
+    text: AppColors.ink,
+    muted: AppColors.onSurfaceVariant,
+    // outline (#8E8E95) quá nhạt cho chữ phụ trên nền xám.
+    faint: Color(0xFF6B6B72),
+    accent: AppColors.primary,
+    on: AppColors.auroraMintOnLight,
+    off: AppColors.outline,
+    danger: AppColors.error,
+    // Vàng của app (#F59E0B) quá nhạt để làm màu chữ trên nền trắng.
+    warn: Color(0xFFA16207),
   );
 
-  static const dark = StudioColors._(
-    bg: Color(0xFF0E1522),
-    card: Color(0xFF162033),
-    soft: Color(0xFF1D2940),
-    border: Color(0xFF25324A),
-    text: Color(0xFFE6EDF7),
-    muted: Color(0xFF9AA8BC),
-    faint: Color(0xFF6B7A90),
-    accent: Color(0xFF5B8DEF),
-    on: Color(0xFF22C55E),
-    off: Color(0xFF64748B),
-    danger: Color(0xFFF87171),
-    warn: Color(0xFFF59E0B),
-  );
-
-  static StudioColors of(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? dark : light;
+  /// App chỉ dùng giao diện sáng.
+  static StudioColors of(BuildContext context) => light;
 }
 
-/// Nền phẳng của trang + đặt màu nhấn vào theme để các widget dùng chung
-/// (chip lọc, segmented, status pill) lấy cùng một màu xanh.
+/// Nền ảnh mờ của app + theme của 3 tính năng.
 class StudioBackground extends StatelessWidget {
   const StudioBackground({required this.child, super.key});
 
@@ -90,10 +88,9 @@ class StudioBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = StudioColors.of(context);
     return Theme(
       data: studioTheme(context),
-      child: ColoredBox(color: c.bg, child: child),
+      child: AmbientBackground(child: child),
     );
   }
 }
@@ -103,18 +100,12 @@ class StudioBackground extends StatelessWidget {
 ThemeData studioTheme(BuildContext context) {
   final c = StudioColors.of(context);
   final theme = Theme.of(context);
-  final dark = theme.brightness == Brightness.dark;
+  // Nút, switch, chip, slider dùng nguyên theme mực đen của app.
   return theme.copyWith(
-    colorScheme: theme.colorScheme.copyWith(
-      primary: c.accent,
-      onSurface: c.text,
-    ),
     dividerColor: c.border,
     // App bar trong suốt trên nền sáng: icon thanh trạng thái phải tối.
     appBarTheme: theme.appBarTheme.copyWith(
-      systemOverlayStyle: dark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
     ),
     dialogTheme: theme.dialogTheme.copyWith(backgroundColor: c.card),
   );
@@ -127,7 +118,7 @@ class StudioCard extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.padding = const EdgeInsets.all(16),
-    this.radius = 20,
+    this.radius = 22,
     this.color,
     this.borderColor,
     super.key,
@@ -144,26 +135,23 @@ class StudioCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = StudioColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: borderColor ?? c.border),
+      side: BorderSide(
+        color:
+            borderColor ??
+            (color == null
+                ? GlassTokens.borderSolid(Brightness.light)
+                : c.border),
+      ),
     );
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: isDark
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color(0x0D0F1E33),
-                  blurRadius: 14,
-                  offset: Offset(0, 4),
-                ),
-              ],
+        boxShadow: GlassTokens.shadowSoft,
       ),
       child: Material(
-        color: color ?? c.card,
+        color: color ?? c.glass,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -247,6 +235,8 @@ class StudioTag extends StatelessWidget {
 ///
 /// Mở trên root navigator, nên gọi được ngay sau `Navigator.pop` của màn
 /// hiện tại (context vẫn còn hợp lệ trong cùng frame).
+const studioAlertDuration = Duration(seconds: 3);
+
 void showStudioAlert(
   BuildContext context,
   String message, {
@@ -254,19 +244,30 @@ void showStudioAlert(
 }) {
   final root = Navigator.of(context, rootNavigator: true).context;
   final c = StudioColors.of(root);
+  BuildContext? dialogContext;
+  // Closes itself; removeRoute (not pop) so a screen pushed on top meanwhile is left alone.
+  final autoClose = Timer(studioAlertDuration, () {
+    final ctx = dialogContext;
+    if (ctx == null || !ctx.mounted) return;
+    final route = ModalRoute.of(ctx);
+    if (route != null && route.isActive) Navigator.of(ctx).removeRoute(route);
+  });
   showStudioDialog<void>(
     root,
     title: success ? 'Thành công' : 'Không thành công',
     message: message,
-    icon: success ? LucideIcons.circleCheck : LucideIcons.circleAlert,
+    icon: success ? LucideIcons500.circleCheck : LucideIcons500.circleAlert,
     iconColor: success ? c.on : c.danger,
-    actions: (ctx) => [
-      StudioButton(
-        onPressed: () => Navigator.of(ctx).pop(),
-        label: success ? 'Đóng' : 'Đã hiểu',
-      ),
-    ],
-  );
+    actions: (ctx) {
+      dialogContext = ctx;
+      return [
+        StudioButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          label: success ? 'Đóng' : 'Đã hiểu',
+        ),
+      ];
+    },
+  ).whenComplete(autoClose.cancel);
 }
 
 /// Đóng đúng màn hiện tại kể cả khi đang có hộp thoại (vd. [showStudioAlert])
@@ -290,24 +291,24 @@ String describeAction(
     'POWER_OFF': 'Tắt',
     'TOGGLE': 'Đổi bật ⇄ tắt',
     'SET_POWER': 'Bật/tắt nguồn',
-    'SET_BRIGHTNESS': 'Chỉnh độ sáng',
-    'SET_TEMPERATURE': 'Đặt nhiệt độ',
+    'SET_BRIGHTNESS': 'Đặt độ sáng',
+    'SET_TEMPERATURE': 'Cài nhiệt độ',
     'TEMPERATURE_PLUS': 'Tăng nhiệt độ',
     'TEMPERATURE_MINUS': 'Giảm nhiệt độ',
-    'SET_RGB': 'Đổi màu đèn',
-    'SET_COLOR': 'Đổi màu đèn',
+    'SET_RGB': 'Đổi màu',
+    'SET_COLOR': 'Đổi màu',
     'SET_FAN': 'Chỉnh tốc độ quạt',
     'SET_MODE': 'Đổi chế độ',
     'SET_SWING': 'Đảo gió',
     'SET_TIMER': 'Hẹn giờ',
-    'CANCEL_TIMER': 'Huỷ hẹn giờ',
+    'CANCEL_TIMER': 'Hủy hẹn giờ',
     'OPEN': 'Mở',
     'CLOSE': 'Đóng',
     'STOP': 'Dừng',
-    'SET_SPEED': 'Chỉnh tốc độ',
-    'SET_STATE': 'Cài đặt nâng cao',
-    'LOCK': 'Khoá',
-    'UNLOCK': 'Mở khoá',
+    'SET_SPEED': 'Đặt tốc độ',
+    'SET_STATE': 'Cài đặt',
+    'LOCK': 'Khóa',
+    'UNLOCK': 'Mở khóa',
     'RUN_SCENE': 'Chạy kịch bản',
     'EXECUTE_SCENE': 'Chạy kịch bản',
     'NOTIFY': 'Gửi thông báo',
@@ -430,8 +431,10 @@ String _describeParam(String key, dynamic value) {
 String describeDays(List<int> days) {
   final s = days.toSet();
   if (s.isEmpty || s.length == 7) return 'Hằng ngày';
-  if (s.length == 5 && s.containsAll([1, 2, 3, 4, 5])) return 'Thứ 2 – Thứ 6';
-  if (s.length == 2 && s.containsAll([6, 7])) return 'Cuối tuần';
+  if (s.length == 5 && s.containsAll([1, 2, 3, 4, 5])) {
+    return 'Ngày thường (T2–T6)';
+  }
+  if (s.length == 2 && s.containsAll([6, 7])) return 'Cuối tuần (T7, CN)';
   final sorted = s.toList()..sort();
   return sorted.map((d) => d == 7 ? 'CN' : 'T${d + 1}').join(', ');
 }
@@ -512,7 +515,7 @@ String describeCondition(
 
 /// SENSOR/SCHEDULE/EVENT → nhãn ngắn dễ hiểu.
 String describeTrigger(String type) => switch (type.toUpperCase()) {
-  'SCHEDULE' => 'Hẹn giờ',
+  'SCHEDULE' => 'Lịch',
   'EVENT' => 'Sự kiện',
   _ => 'Cảm biến',
 };
@@ -522,21 +525,21 @@ String describeTrigger(String type) => switch (type.toUpperCase()) {
 IconData studioDeviceIcon(String? type, [String? name]) {
   final s = '${type ?? ''} ${name ?? ''}'.toLowerCase();
   bool has(List<String> keys) => keys.any(s.contains);
-  if (has(['rgb', 'led'])) return LucideIcons.palette;
-  if (has(['light', 'đèn', 'den '])) return LucideIcons.lightbulb;
+  if (has(['rgb', 'led'])) return LucideIcons500.palette;
+  if (has(['light', 'đèn', 'den '])) return LucideIcons500.lightbulb;
   if (has(['air', 'ac', 'thermo', 'điều hòa', 'điều hoà', 'lạnh'])) {
-    return LucideIcons.snowflake;
+    return LucideIcons500.snowflake;
   }
-  if (has(['fan', 'quạt'])) return LucideIcons.fan;
-  if (has(['curtain', 'blind', 'rèm'])) return LucideIcons.blinds;
-  if (has(['lock', 'khóa', 'khoá'])) return LucideIcons.lock;
-  if (has(['gate', 'door', 'cửa', 'cổng'])) return LucideIcons.doorOpen;
-  if (has(['camera'])) return LucideIcons.cctv;
-  if (has(['speaker', 'loa'])) return LucideIcons.speaker;
-  if (has(['tv', 'tivi'])) return LucideIcons.tv;
-  if (has(['pump', 'bơm'])) return LucideIcons.droplets;
-  if (has(['sensor', 'cảm biến'])) return LucideIcons.radio;
-  return LucideIcons.power;
+  if (has(['fan', 'quạt'])) return LucideIcons500.fan;
+  if (has(['curtain', 'blind', 'rèm'])) return LucideIcons500.blinds;
+  if (has(['lock', 'khóa', 'khoá'])) return LucideIcons500.lock;
+  if (has(['gate', 'door', 'cửa', 'cổng'])) return LucideIcons500.doorOpen;
+  if (has(['camera'])) return LucideIcons500.cctv;
+  if (has(['speaker', 'loa'])) return LucideIcons500.speaker;
+  if (has(['tv', 'tivi'])) return LucideIcons500.tv;
+  if (has(['pump', 'bơm'])) return LucideIcons500.droplets;
+  if (has(['sensor', 'cảm biến'])) return LucideIcons500.radio;
+  return LucideIcons500.power;
 }
 
 /// Biến thể nút theo shadcn/ui: default (primary), secondary, outline, ghost,
@@ -880,13 +883,13 @@ Future<T?> showStudioDialog<T>(
   );
 }
 
-/// Hộp thoại xác nhận (Huỷ / hành động). Trả `true` khi người dùng đồng ý.
+/// Hộp thoại xác nhận (Hủy / hành động). Trả `true` khi người dùng đồng ý.
 Future<bool> showStudioConfirm(
   BuildContext context, {
   required String title,
   required String message,
   required String confirmLabel,
-  String cancelLabel = 'Huỷ',
+  String cancelLabel = 'Hủy',
   bool destructive = false,
   IconData? icon,
 }) async {
@@ -895,7 +898,9 @@ Future<bool> showStudioConfirm(
     context,
     title: title,
     message: message,
-    icon: icon ?? (destructive ? LucideIcons.trash2 : LucideIcons.circleHelp),
+    icon:
+        icon ??
+        (destructive ? LucideIcons500.trash2 : LucideIcons500.circleHelp),
     iconColor: destructive ? c.danger : c.accent,
     actions: (ctx) => [
       StudioButton(

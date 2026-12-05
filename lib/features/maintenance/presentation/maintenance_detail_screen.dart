@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../app/theme/app_colors.dart';
+import '../../../core/widgets/content_width.dart';
+import '../../../core/exceptions/app_exception.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/widgets/glass/glass.dart';
@@ -215,17 +218,26 @@ class _MaintenanceDetailScreenState
         children: [
           GlassAppBar(
             title: ticket.valueOrNull?.code ?? 'Yêu cầu bảo trì',
-            onBack: () => context.pop(),
+            onBack: () =>
+                context.canPop() ? context.pop() : context.go('/profile'),
           ),
           Expanded(
-            child: ticket.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) => Center(child: Text(error.toString())),
-              data: (t) => AppPullToRefresh(
-                onRefresh: () => ref.refresh(
-                  maintenanceTicketProvider(widget.ticketId).future,
+            child: ContentWidth(
+              child: ticket.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (error, _) => Center(
+                  child: Text(
+                    error is AppException
+                        ? error.message
+                        : 'Không tải được dữ liệu, kéo xuống để thử lại.',
+                  ),
                 ),
-                child: _buildBody(context, t),
+                data: (t) => AppPullToRefresh(
+                  onRefresh: () => ref.refresh(
+                    maintenanceTicketProvider(widget.ticketId).future,
+                  ),
+                  child: _buildBody(context, t),
+                ),
               ),
             ),
           ),
@@ -292,7 +304,14 @@ class _MaintenanceDetailScreenState
       if (t.canRate)
         FilledButton(onPressed: () => _rate(t), child: const Text('Đánh giá')),
       if (t.canCancel)
-        TextButton(
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.auroraError,
+            side: BorderSide(
+              color: AppColors.auroraError.withValues(alpha: 0.5),
+            ),
+          ),
+          icon: const Icon(Icons.close_rounded, size: 18),
           onPressed: () async {
             final note = await _askNote('Huỷ yêu cầu bảo trì', 'Huỷ yêu cầu');
             if (note == null) return;
@@ -301,7 +320,7 @@ class _MaintenanceDetailScreenState
               'Đã huỷ yêu cầu bảo trì',
             );
           },
-          child: const Text('Huỷ yêu cầu'),
+          label: const Text('Huỷ yêu cầu'),
         ),
     ];
 
@@ -346,14 +365,13 @@ class _MaintenanceDetailScreenState
             child: LinearProgressIndicator(),
           )
         else if (actions.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: Wrap(
+          card('Thao tác', [
+            Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
               children: actions,
             ),
-          ),
+          ]),
         card('Lịch hẹn', [
           if (t.scheduledStart != null && t.scheduledEnd != null)
             Text(
@@ -371,6 +389,8 @@ class _MaintenanceDetailScreenState
               ),
         ]),
         card('Thiết bị', [
+          if (t.devices.isEmpty)
+            Text('Không có thông tin thiết bị.', style: muted),
           for (final d in t.devices)
             ListTile(
               contentPadding: EdgeInsets.zero,

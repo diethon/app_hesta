@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../../features/authentication/domain/auth_repository.dart';
+import '../exceptions/app_exception.dart';
 import '../storage/token_storage.dart';
 
 /// Gắn Bearer token và tự làm mới phiên đăng nhập.
@@ -16,12 +17,21 @@ class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required TokenStore tokenStorage,
     required AuthRepository authRepository,
+    this.onSessionExpired,
   }) : _tokenStorage = tokenStorage,
        _authRepository = authRepository;
 
   final TokenStore _tokenStorage;
   final AuthRepository _authRepository;
-  Completer<void>? _refreshCompleter;
+
+  /// Gọi khi refresh token bị từ chối (phiên thật sự hết hạn) để app đưa
+  /// người dùng về màn đăng nhập thay vì treo với token đã bị xoá.
+  final void Function()? onSessionExpired;
+
+  /// Dùng chung cho MỌI interceptor (backend, camera AI, voice...): refresh
+  /// token của backend chỉ dùng được 1 lần, nên hai lần làm mới song song từ
+  /// hai client khác nhau sẽ khiến lần sau thất bại và xoá mất phiên.
+  static Completer<void>? _refreshCompleter;
 
   static const _refreshMargin = Duration(seconds: 60);
 
@@ -67,20 +77,36 @@ class AuthInterceptor extends Interceptor {
       return;
     }
 
+    // Mỗi nhánh gọi handler đúng MỘT lần, và gọi ngoài try để lỗi phát sinh
+    // phía sau handler không bị bắt lại rồi gọi handler lần nữa.
     try {
       await _refreshTokenOnce();
+    } on UnauthorizedException {
+      await _tokenStorage.clear();
+      onSessionExpired?.call();
+      handler.next(err);
+      return;
+    } catch (_) {
+      // Lỗi mạng / server khi làm mới: giữ phiên, trả lỗi gốc.
+      handler.next(err);
+      return;
+    }
+
+    final Response<dynamic> response;
+    try {
       final request = err.requestOptions..extra['tokenRetried'] = true;
       final dio = Dio(BaseOptions(baseUrl: request.baseUrl));
       final accessToken = await _tokenStorage.readAccessToken();
       request.headers['Authorization'] = 'Bearer $accessToken';
-      final response = await dio.fetch<dynamic>(request);
-      handler.resolve(response);
+      response = await dio.fetch<dynamic>(request);
     } on DioException catch (retryError) {
       handler.next(retryError);
+      return;
     } catch (_) {
-      await _tokenStorage.clear();
       handler.next(err);
+      return;
     }
+    handler.resolve(response);
   }
 
   bool _isAuthEndpoint(RequestOptions options) =>

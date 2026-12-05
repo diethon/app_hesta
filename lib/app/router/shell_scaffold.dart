@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -149,31 +150,37 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
   }
 }
 
-/// Logo tròn cam ở đầu rail.
+/// Logo đầu rail — giống `.brand` + `HestaLogoMark` trên web: ô vuông bo góc
+/// màu mực, chữ "H" cách điệu màu trắng.
 class _BrandMark extends StatelessWidget {
   const _BrandMark();
 
+  static const _svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 800">'
+      '<path fill="#FFFFFF" d="M0 0H160V300H320V380H352V80H512V800H352V540'
+      'H192V460H160V720H0Z"/></svg>';
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primaryContainer, AppColors.primary],
+    return Semantics(
+      label: 'Hesta',
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(15),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.28),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.35),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        alignment: Alignment.center,
+        child: SvgPicture.string(_svg, height: 24),
       ),
-      child: const Icon(Icons.blur_on_rounded, color: Colors.white, size: 26),
     );
   }
 }
