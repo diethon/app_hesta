@@ -71,13 +71,18 @@ abstract final class AppColors {
   static const orbTeal = Color(0xFF3FB6A8);
   static const orbWarm = Color(0xFFFFC58F);
 
-  /// Nền sáng mới — xám ngọc trai hơi lạnh, không ám vàng.
-  static const canvasLightTop = Color(0xFFF1F3F7);
-  static const canvasLightMid = Color(0xFFEDEFF4);
-  static const canvasLightBottom = Color(0xFFF6F7F9);
-  static const orbLightSky = Color(0xFFB9CDEB);
-  static const orbLightLavender = Color(0xFFD5CCEE);
-  static const orbLightMint = Color(0xFFC4E3DA);
+  /// Nền "mesh" giống web (frontend_hesta `dashboard.css`: --bg-base,
+  /// --mesh-1/2/3). Light: xanh dương nhạt, be ấm, xanh bạc hà.
+  static const meshBaseLight = Color(0xFFEEF2F7);
+  static const meshBlueLight = Color(0xFFDCE8FF);
+  static const meshPeachLight = Color(0xFFF6E9DA);
+  static const meshMintLight = Color(0xFFE4F3EE);
+
+  /// Dark: nền gần đen + quầng xanh navy, tím, xanh rêu.
+  static const meshBaseDark = Color(0xFF0B0F17);
+  static const meshBlueDark = Color(0x591E3A8A); // rgba(30,58,138,.35)
+  static const meshPurpleDark = Color(0x40581C87); // rgba(88,28,135,.25)
+  static const meshGreenDark = Color(0x40064E3B); // rgba(6,78,59,.25)
 
   /// Chữ trên nền tối.
   static const onDark = Color(0xFFF4F4F2);
