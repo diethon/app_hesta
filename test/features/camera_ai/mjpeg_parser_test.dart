@@ -27,9 +27,10 @@ void main() {
   test('ảnh bị cắt giữa hai gói dữ liệu được ghép lại', () {
     final parser = MjpegFrameParser();
     final data = _part(_jpeg(7));
-    expect(parser.add(data.sublist(0, 50)), isEmpty);
-    final frames = parser.add(data.sublist(50));
-    expect(frames.single, _jpeg(7));
+    final imageStart = data.indexOf(0xFF);
+    expect(parser.add(data.sublist(0, imageStart + 1)), isEmpty);
+    expect(parser.add(data.sublist(imageStart + 1, imageStart + 3)), isEmpty);
+    expect(parser.add(data.sublist(imageStart + 3)).single, _jpeg(7));
   });
 
   test('đọc kích thước khung hình từ JPEG thật', () {

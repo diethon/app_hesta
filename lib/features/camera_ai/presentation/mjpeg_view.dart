@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/config/providers.dart';
+import '../../../core/network/network_client.dart';
 import '../data/perception_client.dart';
 
 /// Tách các ảnh JPEG liên tiếp trong luồng MJPEG (multipart/x-mixed-replace) theo dấu bắt đầu (FF D8) và
@@ -24,7 +26,9 @@ class MjpegFrameParser {
     while (true) {
       final start = _find(data, 0xD8, pos);
       if (start < 0) {
-        pos = data.length;
+        pos = data.isNotEmpty && data.last == 0xFF
+            ? data.length - 1
+            : data.length;
         break;
       }
       final end = _find(data, 0xD9, start + 2);
@@ -94,6 +98,7 @@ class MjpegView extends ConsumerStatefulWidget {
     this.placeholder,
     this.onFrameSize,
     this.sendPerceptionAuth = true,
+    this.sendBackendAuth = false,
     super.key,
   });
 
@@ -104,6 +109,7 @@ class MjpegView extends ConsumerStatefulWidget {
   final BoxFit fit;
   final Widget? placeholder;
   final bool sendPerceptionAuth;
+  final bool sendBackendAuth;
 
   @override
   ConsumerState<MjpegView> createState() => _MjpegViewState();
@@ -130,8 +136,11 @@ class _MjpegViewState extends ConsumerState<MjpegView> {
   void didUpdateWidget(covariant MjpegView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url ||
-        oldWidget.sendPerceptionAuth != widget.sendPerceptionAuth) {
+        oldWidget.sendPerceptionAuth != widget.sendPerceptionAuth ||
+        oldWidget.sendBackendAuth != widget.sendBackendAuth) {
       _frame = null;
+      _size = null;
+      _error = null;
       _wsUnsupported = false;
       _connect();
     }
@@ -163,11 +172,10 @@ class _MjpegViewState extends ConsumerState<MjpegView> {
   Future<void> _connect() async {
     final gen = ++_generation;
     _close();
+    if (widget.url.isEmpty) return;
     try {
-      // Qua VPS (production) hình camera cũng cần JWT như các API khác.
-      final headers = widget.sendPerceptionAuth
-          ? await ref.read(perceptionClientProvider).streamHeaders()
-          : const <String, String>{};
+      final uri = Uri.parse(widget.url);
+      final headers = await _streamHeaders(uri);
       if (gen != _generation) return;
       final wsUri = _wsUnsupported ? null : _wsUri(widget.url);
       if (wsUri != null) {
@@ -181,11 +189,23 @@ class _MjpegViewState extends ConsumerState<MjpegView> {
         }
         if (gen != _generation) return;
       }
-      await _connectMjpeg(gen, headers);
+      await _connectMjpeg(gen, uri, headers);
       if (wsUri != null) _wsUnsupported = true;
     } catch (e) {
       _scheduleRetry(gen, e);
     }
+  }
+
+  Future<Map<String, String>> _streamHeaders(Uri uri) async {
+    if (widget.sendBackendAuth) {
+      final environment = ref.read(appEnvironmentProvider);
+      if (environment.localFallCameraBaseUrl != null) return const {};
+      return ref.read(cloudApiClientProvider).streamHeaders(uri);
+    }
+    if (widget.sendPerceptionAuth) {
+      return ref.read(perceptionClientProvider).streamHeaders();
+    }
+    return const {};
   }
 
   Future<void> _connectWs(int gen, Uri uri, Map<String, String> headers) async {
@@ -213,10 +233,15 @@ class _MjpegViewState extends ConsumerState<MjpegView> {
     );
   }
 
-  Future<void> _connectMjpeg(int gen, Map<String, String> headers) async {
+  Future<void> _connectMjpeg(
+    int gen,
+    Uri uri,
+    Map<String, String> headers,
+  ) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
     _client = client;
-    final req = await client.getUrl(Uri.parse(widget.url));
+    final req = await client.getUrl(uri);
+    if (widget.sendBackendAuth) req.followRedirects = false;
     headers.forEach(req.headers.set);
     final res = await req.close();
     if (gen != _generation) return;
@@ -237,7 +262,10 @@ class _MjpegViewState extends ConsumerState<MjpegView> {
 
   void _scheduleRetry(int gen, Object error) {
     if (!mounted || gen != _generation) return;
-    setState(() => _error = 'Đang kết nối lại camera...');
+    setState(() {
+      if (widget.sendBackendAuth) _frame = null;
+      _error = 'Đang kết nối lại camera...';
+    });
     _retry?.cancel();
     _retry = Timer(const Duration(seconds: 2), () {
       if (mounted && gen == _generation) _connect();

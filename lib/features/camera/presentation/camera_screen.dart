@@ -102,7 +102,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     )..repeat(reverse: true);
     _fallController = ref.read(activeFallControllerProvider.notifier);
     Future.microtask(() {
-      _fallController.startAiHudPolling();
       unawaited(_fallController.loadDemoVideos());
     });
     _refresh = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -122,13 +121,11 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   @override
   void dispose() {
     _refresh?.cancel();
-    _fallController.stopAiHudPolling();
     _pulseCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _snapshot(AiCamera? cam) async {
-    final key = ref.read(selectedCameraKeyProvider);
+  Future<void> _snapshot(AiCamera? cam, String key) async {
     unawaited(HapticFeedback.mediumImpact());
     if (key == kFallCameraKey) {
       aiToast(
@@ -211,12 +208,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     required String selectedKey,
     required String streamUrl,
     required AiStatus? fallStatus,
+    required bool showFallCamera,
   }) {
     final isFall = selectedKey == kFallCameraKey;
     final feed = _MainFeedPlayer(
       name: isFall ? _fallCameraName : (selected?.name ?? 'Camera'),
       streamUrl: streamUrl,
-      sendPerceptionAuth: !isFall,
+      isFallCamera: isFall,
       aiRunning: isFall
           ? (fallStatus?.isOnline ?? false)
           : (selected?.running ?? false),
@@ -239,7 +237,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       onTap: () => _runAi(cam, cameras),
     );
 
-    // Ô Phát hiện té ngã: luôn có (Edge AI chạy riêng, không phụ thuộc máy chủ camera AI).
     Widget fallTile({required bool compact}) => _AiCameraTile.fall(
       online: fallStatus?.isOnline ?? false,
       fallen: fallStatus?.state == 'FALLEN',
@@ -297,9 +294,10 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             Expanded(child: tile(cam, compact: true)),
                             const SizedBox(height: AppSpacing.sm),
                           ],
-                        if (serverDown || cameras.isEmpty)
+                        if (showFallCamera && (serverDown || cameras.isEmpty))
                           const SizedBox(height: AppSpacing.sm),
-                        Expanded(child: fallTile(compact: true)),
+                        if (showFallCamera)
+                          Expanded(child: fallTile(compact: true)),
                       ],
                     ),
                   ),
@@ -313,19 +311,23 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
             AspectRatio(aspectRatio: _aspect, child: feed),
             const SizedBox(height: AppSpacing.md),
             if (serverDown) ...[offline, const SizedBox(height: AppSpacing.sm)],
-            SizedBox(
-              height: 150,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                itemCount: cameras.length + 1,
-                separatorBuilder: (_, __) =>
-                    const SizedBox(width: AppSpacing.sm),
-                itemBuilder: (context, index) => index == 0
-                    ? fallTile(compact: false)
-                    : tile(cameras[index - 1], compact: false),
+            if (showFallCamera || cameras.isNotEmpty)
+              SizedBox(
+                height: 150,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  itemCount: cameras.length + (showFallCamera ? 1 : 0),
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(width: AppSpacing.sm),
+                  itemBuilder: (context, index) => showFallCamera && index == 0
+                      ? fallTile(compact: false)
+                      : tile(
+                          cameras[showFallCamera ? index - 1 : index],
+                          compact: false,
+                        ),
+                ),
               ),
-            ),
           ],
         );
       },
@@ -337,16 +339,21 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final fallState = ref.watch(activeFallControllerProvider);
+    final fallStatus = ref.watch(fallCameraStatusProvider);
+    final fallUrl = ref.watch(fallCameraStreamUrlProvider);
     final camerasAsync = ref.watch(aiCamerasProvider);
     final cameras = camerasAsync.valueOrNull?.cameras ?? const <AiCamera>[];
-    final selectedKey = ref.watch(selectedCameraKeyProvider);
+    final requestedKey = ref.watch(selectedCameraKeyProvider);
+    final selectedKey = requestedKey == kFallCameraKey && fallUrl.isEmpty
+        ? (cameras.firstOrNull?.key ?? 'living_room')
+        : requestedKey;
     AiCamera? selected;
     for (final c in cameras) {
       if (c.key == selectedKey) selected = c;
     }
     final isFall = selectedKey == kFallCameraKey;
     final streamUrl = isFall
-        ? _fallController.videoFeedUrl
+        ? fallUrl
         : ref.watch(perceptionClientProvider).streamUrl(selectedKey);
 
     return Scaffold(
@@ -392,14 +399,15 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   selected: selected,
                   selectedKey: selectedKey,
                   streamUrl: streamUrl,
-                  fallStatus: fallState.aiStatus,
+                  fallStatus: fallStatus,
+                  showFallCamera: fallUrl.isNotEmpty,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 // Bảng điều khiển của ô đang chọn: té ngã -> các nút / chọn nguồn của
                 // phát hiện té ngã; camera AI -> bật / tắt AI và các nút của camera đó.
                 if (isFall) ...[
                   _AiVisionHud(
-                    aiStatus: fallState.aiStatus,
+                    aiStatus: fallStatus,
                     demoVideos: fallState.demoVideos,
                     isSelectingVideo: fallState.isSelectingVideo,
                     onSelectVideo: (videoId) async {
@@ -438,7 +446,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                       child: _CameraAction(
                         icon: Icons.photo_camera_outlined,
                         label: l10n.snapshot,
-                        onTap: () => _snapshot(selected),
+                        onTap: () => _snapshot(selected, selectedKey),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -452,7 +460,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                           isFall
                               ? _fallCameraName
                               : (selected?.name ?? 'Camera'),
-                          sendPerceptionAuth: !isFall,
+                          isFallCamera: isFall,
                         ),
                       ),
                     ),
@@ -550,7 +558,7 @@ void _openFullscreen(
   BuildContext context,
   String url,
   String name, {
-  required bool sendPerceptionAuth,
+  required bool isFallCamera,
 }) {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   Navigator.of(context, rootNavigator: true)
@@ -561,7 +569,15 @@ void _openFullscreen(
             body: Stack(
               fit: StackFit.expand,
               children: [
-                MjpegView(url: url, sendPerceptionAuth: sendPerceptionAuth),
+                Consumer(
+                  builder: (context, ref, _) => MjpegView(
+                    url: isFallCamera
+                        ? ref.watch(fallCameraStreamUrlProvider)
+                        : url,
+                    sendPerceptionAuth: !isFallCamera,
+                    sendBackendAuth: isFallCamera,
+                  ),
+                ),
                 Positioned(
                   top: AppSpacing.lg,
                   left: AppSpacing.lg,
@@ -600,7 +616,7 @@ class _MainFeedPlayer extends StatefulWidget {
   const _MainFeedPlayer({
     required this.name,
     required this.streamUrl,
-    required this.sendPerceptionAuth,
+    required this.isFallCamera,
     required this.aiRunning,
     required this.loading,
     required this.pulseAnimation,
@@ -610,7 +626,7 @@ class _MainFeedPlayer extends StatefulWidget {
 
   final String name;
   final String streamUrl;
-  final bool sendPerceptionAuth;
+  final bool isFallCamera;
   final bool aiRunning;
   final bool loading;
   final String? purpose;
@@ -668,7 +684,8 @@ class _MainFeedPlayerState extends State<_MainFeedPlayer> {
             // Khung đã đúng tỉ lệ ảnh nên cover không cắt hình, không viền đen.
             MjpegView(
               url: widget.streamUrl,
-              sendPerceptionAuth: widget.sendPerceptionAuth,
+              sendPerceptionAuth: !widget.isFallCamera,
+              sendBackendAuth: widget.isFallCamera,
               fit: BoxFit.cover,
               onFrameSize: widget.onFrameSize,
             ),
@@ -750,7 +767,7 @@ class _MainFeedPlayerState extends State<_MainFeedPlayer> {
                       context,
                       widget.streamUrl,
                       widget.name,
-                      sendPerceptionAuth: widget.sendPerceptionAuth,
+                      isFallCamera: widget.isFallCamera,
                     ),
                   ),
                 ],

@@ -48,10 +48,14 @@ enum AppEnvironment {
   /// cho cả telemetry và notification qua topic /topic/homes/{homeId}/events.
   String get notificationWsUrl => wsUrl;
 
-  String? get fallCameraBaseUrl {
+  String? get localFallCameraBaseUrl {
+    // VPS development builds use the same home-scoped camera as production.
+    if (this != AppEnvironment.development ||
+        Uri.parse(baseUrl).scheme == 'https') {
+      return null;
+    }
     const configured = String.fromEnvironment('AI_CAMERA_BASE_URL');
-    if (configured.isNotEmpty) return configured;
-    return isProduction ? 'https://voice.hesta.homes/camera' : null;
+    return configured.isNotEmpty ? configured : 'http://10.0.2.2:5000';
   }
 
   bool get isProduction => this == AppEnvironment.production;

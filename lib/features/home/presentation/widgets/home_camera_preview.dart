@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../camera/data/camera_providers.dart';
-import '../../../camera/presentation/widgets/mjpeg_live_player.dart';
 import '../../../camera_ai/data/perception_client.dart';
 import '../../../camera_ai/domain/perception_models.dart';
 import '../../../camera_ai/presentation/mjpeg_view.dart';
@@ -72,9 +71,7 @@ class _HomeCameraPreviewState extends ConsumerState<HomeCameraPreview> {
         (GoRouter.maybeOf(context) == null ||
             GoRouterState.of(context).uri.path == '/home');
     final cameras = active ? ref.watch(aiCamerasProvider) : null;
-    final fallUrl = active
-        ? ref.watch(cameraRepositoryProvider).videoFeedUrl
-        : '';
+    final fallUrl = active ? ref.watch(fallCameraStreamUrlProvider) : '';
     final available =
         cameras?.valueOrNull?.cameras.where((c) => c.key.isNotEmpty).toList() ??
         const <AiCamera>[];
@@ -122,11 +119,13 @@ class _HomeCameraPreviewState extends ConsumerState<HomeCameraPreview> {
               fit: StackFit.expand,
               children: [
                 if (showFallFeed)
-                  MjpegLivePlayer(
-                    key: ValueKey(fallUrl),
-                    streamUrl: fallUrl,
-                    reloadSignal: _reloadSignal,
-                    fallback: Stack(
+                  MjpegView(
+                    key: ValueKey((fallUrl, _reloadSignal)),
+                    url: fallUrl,
+                    fit: BoxFit.cover,
+                    sendPerceptionAuth: false,
+                    sendBackendAuth: true,
+                    placeholder: Stack(
                       fit: StackFit.expand,
                       children: [
                         Image.asset(
