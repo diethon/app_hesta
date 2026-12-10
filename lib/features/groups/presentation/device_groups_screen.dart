@@ -1,179 +1,268 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/theme/app_colors.dart';
-import '../../../app/theme/app_radius.dart';
-import '../../../app/theme/app_spacing.dart';
-import '../../../app/theme/glass_tokens.dart';
-import '../../../core/widgets/glass/glass.dart';
+import '../../../app/theme/dashboard_theme.dart';
+import '../../../core/widgets/app_pull_to_refresh.dart';
 import '../../devices/data/device_providers.dart';
+import '../../devices/domain/device.dart';
 import '../data/device_group_providers.dart';
 import '../domain/device_group.dart';
-import '../../../core/widgets/app_pull_to_refresh.dart';
+import '../domain/device_group_capabilities.dart';
+import 'widgets/device_group_editor_sheet.dart';
 
-class DeviceGroupsScreen extends ConsumerStatefulWidget {
+class DeviceGroupsScreen extends ConsumerWidget {
   const DeviceGroupsScreen({super.key});
 
   @override
-  ConsumerState<DeviceGroupsScreen> createState() => _DeviceGroupsScreenState();
-}
-
-class _DeviceGroupsScreenState extends ConsumerState<DeviceGroupsScreen> {
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
     final groupState = ref.watch(deviceGroupsControllerProvider);
     final groups = groupState.groups;
+    final allDevices =
+        ref.watch(devicesControllerProvider).valueOrNull ?? const <Device>[];
 
-    return AmbientBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: AppPullToRefresh(
-          onRefresh: () =>
-              ref.read(deviceGroupsControllerProvider.notifier).loadGroups(),
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverAppBar(
-                pinned: true,
-                elevation: 0,
-                backgroundColor: Colors.transparent,
-                surfaceTintColor: Colors.transparent,
-                automaticallyImplyLeading: false,
-                toolbarHeight: 68,
-                flexibleSpace: GlassAppBar(
-                  centerTitle: false,
-                  title: 'Nhóm Thiết Bị',
-                  onBack: () => Navigator.of(context).maybePop(),
-                  actions: [
-                    GlassIconButton(
-                      icon: Icons.add_rounded,
-                      tooltip: 'Tạo nhóm mới',
-                      onTap: () => _showCreateGroupSheet(context),
-                    ),
-                  ],
-                ),
-              ),
-              if (groupState.isLoading && groups.isEmpty)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (groups.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _buildEmptyState(context),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.screen,
-                    AppSpacing.md,
-                    AppSpacing.screen,
-                    AppSpacing.xl,
-                  ),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      Row(
+    return DashboardTheme(
+      child: Builder(
+        builder: (themedContext) {
+          final theme = Theme.of(themedContext);
+          return DashboardBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: AppPullToRefresh(
+                onRefresh: () => ref
+                    .read(deviceGroupsControllerProvider.notifier)
+                    .loadGroups(),
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverAppBar(
+                      pinned: true,
+                      elevation: 0,
+                      toolbarHeight: 64,
+                      backgroundColor: theme.colorScheme.surface.withValues(
+                        alpha: 0.94,
+                      ),
+                      surfaceTintColor: Colors.transparent,
+                      leading: IconButton(
+                        tooltip: MaterialLocalizations.of(
+                          themedContext,
+                        ).backButtonTooltip,
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        onPressed: () => Navigator.of(themedContext).maybePop(),
+                      ),
+                      titleSpacing: 4,
+                      title: Row(
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${groups.length} nhóm đang hoạt động',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Đồng bộ nguồn và độ sáng Master Dimmer cùng lúc',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.62),
-                                  ),
-                                ),
-                              ],
+                          const Flexible(
+                            child: Text(
+                              'Nhóm thiết bị',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 19,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: AppSpacing.sm),
-                          GlassStatusPill(
-                            icon: Icons.add_rounded,
-                            label: 'Tạo nhóm mới',
-                            color: theme.colorScheme.primary,
-                            onTap: () => _showCreateGroupSheet(context),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: DashboardPalette.tint,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: DashboardPalette.border,
+                              ),
+                            ),
+                            child: Text(
+                              '${groups.length} nhóm',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: DashboardPalette.muted,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.lg),
-                      for (final group in groups)
-                        _DeviceGroupCard(group: group),
-                    ]),
-                  ),
+                      actions: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(48, 42),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              backgroundColor: DashboardPalette.activeTint,
+                              foregroundColor: DashboardPalette.accent,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: const BorderSide(
+                                  color: DashboardPalette.activeBorder,
+                                ),
+                              ),
+                            ),
+                            onPressed: () =>
+                                showDeviceGroupEditorSheet(themedContext),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text(
+                              'Tạo nhóm',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (groupState.isLoading && groups.isEmpty)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (groups.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _EmptyGroupsView(
+                          errorMessage: groupState.errorMessage,
+                          onRetry: () => ref
+                              .read(deviceGroupsControllerProvider.notifier)
+                              .loadGroups(),
+                          onCreate: () =>
+                              showDeviceGroupEditorSheet(themedContext),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                        sliver: SliverToBoxAdapter(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final twoColumns = constraints.maxWidth >= 720;
+                              final cardWidth = twoColumns
+                                  ? (constraints.maxWidth - 14) / 2
+                                  : constraints.maxWidth;
+                              return Wrap(
+                                spacing: 14,
+                                runSpacing: 14,
+                                children: [
+                                  for (final group in groups)
+                                    SizedBox(
+                                      width: cardWidth,
+                                      child: _DeviceGroupCard(
+                                        group: group,
+                                        allDevices: allDevices,
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
-          ),
-        ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
+}
 
-  Widget _buildEmptyState(BuildContext context) {
+class _EmptyGroupsView extends StatelessWidget {
+  const _EmptyGroupsView({
+    required this.onCreate,
+    required this.onRetry,
+    this.errorMessage,
+  });
+
+  final VoidCallback onCreate;
+  final VoidCallback onRetry;
+  final String? errorMessage;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.screen),
-        child: GlassCard(
-          radius: AppRadius.card,
-          padding: const EdgeInsets.all(AppSpacing.xl),
+        padding: const EdgeInsets.all(20),
+        child: DashboardSurface(
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 72,
-                height: 72,
+                width: 68,
+                height: 68,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: accent.withValues(alpha: 0.14),
-                  boxShadow: GlassTokens.glow(accent, intensity: 0.35),
+                  color: DashboardPalette.activeTint,
+                  border: Border.all(color: DashboardPalette.activeBorder),
                 ),
-                child: Icon(Icons.layers_outlined, size: 36, color: accent),
+                child: const Icon(
+                  Icons.layers_outlined,
+                  size: 32,
+                  color: DashboardPalette.accent,
+                ),
               ),
-              const SizedBox(height: AppSpacing.lg),
+              const SizedBox(height: 16),
               Text(
-                'Chưa có nhóm thiết bị nào',
+                errorMessage != null
+                    ? 'Không tải được nhóm thiết bị'
+                    : 'Chưa có nhóm thiết bị nào',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
+                  color: DashboardPalette.ink,
                 ),
               ),
-              const SizedBox(height: AppSpacing.xs),
+              const SizedBox(height: 8),
               Text(
-                'Tạo nhóm để đồng bộ bật/tắt và điều khiển độ sáng Master Dimmer cùng lúc.',
+                errorMessage ??
+                    'Tạo nhóm (ví dụ: "Đèn phòng khách" hoặc "Điều hòa tầng 1") để điều khiển nhiều thiết bị cùng loại đồng loạt.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                  color: DashboardPalette.muted,
                   height: 1.4,
                 ),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
+              const SizedBox(height: 20),
+              if (errorMessage != null) ...[
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  onPressed: () => _showCreateGroupSheet(context),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text(
-                    'Tạo nhóm đầu tiên',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Thử lại'),
+                ),
+                const SizedBox(height: 10),
+              ],
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  backgroundColor: DashboardPalette.accent,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
+                ),
+                onPressed: onCreate,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text(
+                  'Tạo nhóm đầu tiên',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -182,346 +271,624 @@ class _DeviceGroupsScreenState extends ConsumerState<DeviceGroupsScreen> {
       ),
     );
   }
-
-  void _showCreateGroupSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      useRootNavigator: true,
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => const _CreateGroupSheet(),
-    );
-  }
 }
 
-class _DeviceGroupCard extends ConsumerStatefulWidget {
-  const _DeviceGroupCard({required this.group});
+class _DeviceGroupCard extends ConsumerWidget {
+  const _DeviceGroupCard({required this.group, required this.allDevices});
 
   final DeviceGroup group;
+  final List<Device> allDevices;
 
   @override
-  ConsumerState<_DeviceGroupCard> createState() => _DeviceGroupCardState();
-}
-
-class _DeviceGroupCardState extends ConsumerState<_DeviceGroupCard> {
-  bool _isExpanded = false;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accent = theme.colorScheme.primary;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-    final danger = isDark ? AppColors.auroraError : AppColors.error;
-    final group = widget.group;
-    final allDevices = ref.watch(devicesControllerProvider).valueOrNull ?? [];
+    final notifier = ref.read(deviceGroupsControllerProvider.notifier);
 
-    final matchedDevices = allDevices
-        .where((d) => group.deviceIds.contains(d.id))
-        .toList();
+    final members = resolveGroupMembers(group, allDevices);
+    final caps = analyzeGroupCapabilities(members);
+    final memberCount = members.isNotEmpty ? members.length : group.deviceCount;
+    final categoryInfo = getSelectionDeviceCategory(members);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: GlassCard(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header: Icon, Name, Device count, Actions
-            Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: accent.withValues(alpha: 0.25)),
-                  ),
-                  child: Icon(Icons.layers_rounded, color: accent, size: 22),
-                ),
-                const SizedBox(width: AppSpacing.sm + 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        group.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${group.deviceCount} thiết bị liên kết',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.62,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                GlassIconButton(
-                  icon: Icons.edit_outlined,
-                  size: 38,
-                  iconColor: accent,
-                  tooltip: 'Chỉnh sửa nhóm',
-                  onTap: () => _showEditGroupSheet(context, group),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                GlassIconButton(
-                  icon: Icons.delete_outline_rounded,
-                  size: 38,
-                  iconColor: danger,
-                  tooltip: 'Xóa nhóm',
-                  onTap: () => _confirmDelete(context),
-                ),
-              ],
-            ),
+    final (String, Color, Color, Color)? categoryBadge =
+        categoryInfo.hasMixedCategoryConflict
+        ? (
+            'Hỗn hợp',
+            const Color(0xFFFFFBEB),
+            const Color(0xFF92400E),
+            const Color(0x73D97706),
+          )
+        : categoryInfo.lockedCategory != null
+        ? (
+            kGroupCategoryMeta[categoryInfo.lockedCategory]!.shortLabel,
+            kGroupCategoryMeta[categoryInfo.lockedCategory]!.bgColor,
+            kGroupCategoryMeta[categoryInfo.lockedCategory]!.fgColor,
+            kGroupCategoryMeta[categoryInfo.lockedCategory]!.borderColor,
+          )
+        : null;
 
-            if (group.statusMessage != null) ...[
-              const SizedBox(height: AppSpacing.sm + 4),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm + 4,
-                  vertical: AppSpacing.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(color: accent.withValues(alpha: 0.28)),
-                ),
-                child: Row(
+    final isBusy = group.isExecuting;
+
+    return DashboardSurface(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header: tên nhóm + badges + nút sửa / xóa
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (group.isExecuting) ...[
-                      SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: accent,
-                        ),
+                    Text(
+                      group.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: DashboardPalette.ink,
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                    ],
-                    Expanded(
-                      child: Text(
-                        group.statusMessage!,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: accent,
-                          fontWeight: FontWeight.w600,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (categoryBadge != null)
+                          _StatusChip(
+                            label: categoryBadge.$1,
+                            bg: categoryBadge.$2,
+                            fg: categoryBadge.$3,
+                            border: categoryBadge.$4,
+                          ),
+                        _StatusChip(
+                          label: '$memberCount thiết bị',
+                          bg: const Color(0xFFEFF6FF),
+                          fg: const Color(0xFF1D4ED8),
+                          border: const Color(0x593B82F6),
                         ),
-                      ),
+                        _StatusChip(
+                          label: '${caps.onlineCount}/$memberCount trực tuyến',
+                          bg: caps.onlineCount > 0
+                              ? const Color(0xFFECFDF5)
+                              : const Color(0xFFF1F5F9),
+                          fg: caps.onlineCount > 0
+                              ? const Color(0xFF047857)
+                              : DashboardPalette.muted,
+                          border: caps.onlineCount > 0
+                              ? const Color(0x5910B981)
+                              : DashboardPalette.border,
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: 'Sửa nhóm ${group.name}',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  size: 20,
+                  color: DashboardPalette.accent,
+                ),
+                onPressed: () =>
+                    showDeviceGroupEditorSheet(context, existingGroup: group),
+              ),
+              IconButton(
+                tooltip: 'Xóa nhóm ${group.name}',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 20,
+                  color: Color(0xFFBE123C),
+                ),
+                onPressed: () => _confirmDelete(context, ref),
+              ),
             ],
+          ),
 
-            const SizedBox(height: AppSpacing.md),
+          // Preview chip các thiết bị thành viên (tối đa 5 + nút +N)
+          if (members.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final member in members.take(5))
+                  _MemberBadge(device: member),
+                if (members.length > 5)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => showDeviceGroupEditorSheet(
+                      context,
+                      existingGroup: group,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: DashboardPalette.activeTint,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: DashboardPalette.activeBorder,
+                        ),
+                      ),
+                      child: Text(
+                        '+${members.length - 5}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: DashboardPalette.accent,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
 
-            // Master Dimmer Section (PHO-041)
+          const SizedBox(height: 12),
+          Divider(height: 1, color: DashboardPalette.border),
+          const SizedBox(height: 12),
+
+          // Feedback banner khi thực thi lệnh
+          if (group.statusMessage != null) ...[
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: group.statusIsError
+                    ? const Color(0xFFFFF1F2)
+                    : isBusy
+                    ? DashboardPalette.activeTint
+                    : const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: group.statusIsError
+                      ? const Color(0x66F43F5E)
+                      : isBusy
+                      ? DashboardPalette.activeBorder
+                      : const Color(0x6610B981),
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (isBusy) ...[
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: DashboardPalette.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(
+                      group.statusMessage!,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: group.statusIsError
+                            ? const Color(0xFFBE123C)
+                            : isBusy
+                            ? DashboardPalette.accent
+                            : const Color(0xFF047857),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // 1. Nút Bật / Tắt tất cả
+          if (caps.hasPower) ...[
             Row(
               children: [
-                const Icon(
-                  Icons.wb_sunny_rounded,
-                  size: 18,
-                  color: AppColors.auroraWarning,
-                ),
-                const SizedBox(width: AppSpacing.xs + 2),
-                Text(
-                  'Master Dimmer',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: _ActionPillButton(
+                    icon: Icons.power_settings_new_rounded,
+                    label: 'Bật tất cả',
+                    bg: const Color(0xFFECFDF5),
+                    fg: const Color(0xFF047857),
+                    border: const Color(0x8C10B981),
+                    disabled: isBusy,
+                    onTap: () => notifier.toggleGroupPower(group.id, true),
                   ),
                 ),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm + 2,
-                    vertical: 3,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _ActionPillButton(
+                    icon: Icons.power_off_rounded,
+                    label: 'Tắt tất cả',
+                    bg: const Color(0xFFFFF1F2),
+                    fg: const Color(0xFFBE123C),
+                    border: const Color(0x80F43F5E),
+                    disabled: isBusy,
+                    onTap: () => notifier.toggleGroupPower(group.id, false),
                   ),
-                  decoration: BoxDecoration(
-                    color: AppColors.auroraWarning.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ],
+            ),
+          ],
+
+          // 2. Điều khiển Rèm & Cửa (OPEN / STOP / CLOSE)
+          if (caps.hasAperture) ...[
+            if (caps.hasPower) const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _ActionPillButton(
+                    label: 'Mở tất cả',
+                    bg: const Color(0xFFECFDF5),
+                    fg: const Color(0xFF047857),
+                    border: const Color(0x8C10B981),
+                    disabled: isBusy,
+                    onTap: () => notifier.sendGroupAperture(
+                      group.id,
+                      'OPEN',
+                      'Mở tất cả',
+                    ),
                   ),
-                  child: Text(
-                    '${group.currentBrightness}%',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: AppColors.auroraWarning,
-                      fontWeight: FontWeight.w700,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ActionPillButton(
+                    label: 'Dừng',
+                    bg: const Color(0xFFFFFBEB),
+                    fg: const Color(0xFF92400E),
+                    border: const Color(0x80D97706),
+                    disabled: isBusy,
+                    onTap: () =>
+                        notifier.sendGroupAperture(group.id, 'STOP', 'Dừng'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ActionPillButton(
+                    label: 'Đóng tất cả',
+                    bg: const Color(0xFFFFF1F2),
+                    fg: const Color(0xFFBE123C),
+                    border: const Color(0x80F43F5E),
+                    disabled: isBusy,
+                    onTap: () => notifier.sendGroupAperture(
+                      group.id,
+                      'CLOSE',
+                      'Đóng tất cả',
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.sm),
-            GlassSlider(
-              value: (group.currentBrightness / 100).clamp(0.0, 1.0),
-              label: '${group.currentBrightness}%',
-              leadingIcon: Icons.brightness_low_rounded,
-              trailingIcon: Icons.brightness_high_rounded,
-              onChanged: (val) {
-                final intVal = (val * 100).round();
-                ref
-                    .read(deviceGroupsControllerProvider.notifier)
-                    .setGroupBrightness(group.id, intVal);
-              },
+          ],
+
+          // 3. Độ sáng chung nhóm (chỉ hiện khi tất cả hỗ trợ chỉnh độ sáng)
+          if (caps.hasBrightness) ...[
+            const SizedBox(height: 12),
+            _BrightnessControlSection(
+              brightness: group.currentBrightness.clamp(1, 100),
+              disabled: isBusy,
+              onChanged: (v) => notifier.setGroupBrightness(group.id, v),
+              onCommit: (v) =>
+                  notifier.setGroupBrightness(group.id, v, immediate: true),
             ),
+          ],
 
-            const SizedBox(height: AppSpacing.md),
-
-            // Quick Power Controls
-            Row(
-              children: [
-                Expanded(
-                  child: _GroupPowerButton(
-                    icon: Icons.power_rounded,
-                    label: 'Bật tất cả',
-                    color: mint,
-                    onTap: () => ref
-                        .read(deviceGroupsControllerProvider.notifier)
-                        .toggleGroupPower(group.id, true),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: _GroupPowerButton(
-                    icon: Icons.power_settings_new_rounded,
-                    label: 'Tắt tất cả',
-                    color: danger,
-                    onTap: () => ref
-                        .read(deviceGroupsControllerProvider.notifier)
-                        .toggleGroupPower(group.id, false),
-                  ),
-                ),
-              ],
-            ),
-
-            // Expandable Device Chips
-            if (matchedDevices.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              InkWell(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                onTap: () => setState(() => _isExpanded = !_isExpanded),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _isExpanded
-                            ? 'Ẩn danh sách thiết bị'
-                            : 'Xem ${matchedDevices.length} thiết bị trong nhóm',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Icon(
-                        _isExpanded
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
-                        size: 20,
-                        color: accent,
-                      ),
-                    ],
-                  ),
+          // 4. Màu sắc chung nhóm (chỉ hiện khi tất cả là LED RGB)
+          if (caps.hasColor) ...[
+            const SizedBox(height: 12),
+            _RgbColorControlSection(
+              currentHex: (group.currentColorHex ?? '#f59e0b').toLowerCase(),
+              disabled: isBusy,
+              onSelectHex: (hex) => notifier.setGroupColor(
+                group.id,
+                hex,
+                group.currentBrightness,
+              ),
+              onOpenCustomPicker: (hex) => _showCustomColorDialog(
+                context,
+                initialHex: hex,
+                onSelected: (pickedHex) => notifier.setGroupColor(
+                  group.id,
+                  pickedHex,
+                  group.currentBrightness,
                 ),
               ),
-              if (_isExpanded) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs + 2,
-                  runSpacing: AppSpacing.xs + 2,
-                  children: matchedDevices.map((dev) {
-                    return GlassStatusPill(
-                      icon: dev.isOn
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked,
-                      label: dev.name,
-                      color: dev.isOn
-                          ? mint
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.45),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ],
+            ),
           ],
-        ),
+
+          // 5. Tốc độ quạt chung (chỉ hiện khi tất cả là Quạt)
+          if (caps.hasFanSpeed) ...[
+            const SizedBox(height: 12),
+            _FanSpeedControlSection(
+              activeSpeed: group.currentFanSpeed,
+              disabled: isBusy,
+              onSelectSpeed: (speed) =>
+                  notifier.setGroupFanSpeed(group.id, speed),
+            ),
+          ],
+
+          // 6. Điều hòa chung (chỉ hiện khi tất cả là Điều hòa)
+          if (caps.hasAcControl) ...[
+            const SizedBox(height: 12),
+            _AcGroupControlSection(
+              group: group,
+              members: members,
+              disabled: isBusy,
+              onStepTemp: (next) =>
+                  notifier.setGroupAcTemperature(group.id, next),
+              onSelectMode: (mode, label) =>
+                  notifier.setGroupAcMode(group.id, mode, label),
+            ),
+          ],
+
+          // 7. Cảnh báo nếu nhóm chưa có thiết bị điều khiển được
+          if (!caps.hasPower && !caps.hasAperture)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0x66D97706)),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Nhóm chưa có thiết bị điều khiển được.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 40),
+                      foregroundColor: const Color(0xFF78350F),
+                    ),
+                    onPressed: () => showDeviceGroupEditorSheet(
+                      context,
+                      existingGroup: group,
+                    ),
+                    child: const Text(
+                      'Sửa nhóm',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  void _showEditGroupSheet(BuildContext context, DeviceGroup group) {
-    showModalBottomSheet<void>(
-      useRootNavigator: true,
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _CreateGroupSheet(existingGroup: group),
-    );
-  }
-
-  void _confirmDelete(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final danger = isDark ? AppColors.auroraError : AppColors.error;
-
+  void _confirmDelete(BuildContext context, WidgetRef ref) {
     showDialog<void>(
       context: context,
-      builder: (ctx) => GlassDialog(
-        icon: Icons.delete_outline_rounded,
-        iconColor: danger,
-        title: 'Xác nhận xóa',
-        content: Text(
-          'Bạn có chắc chắn muốn xóa nhóm "${widget.group.name}"?',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.72),
-          ),
+      builder: (ctx) => AlertDialog(
+        title: Text('Xóa nhóm "${group.name}"?'),
+        content: const Text(
+          'Hành động này chỉ xóa nhóm liên kết, không xóa thiết bị khỏi nhà của bạn.',
         ),
         actions: [
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(44),
-              foregroundColor: theme.colorScheme.onSurface.withValues(
-                alpha: 0.75,
-              ),
-              side: BorderSide(
-                color: GlassTokens.borderSolid(theme.brightness),
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-              ),
-            ),
-            onPressed: () => Navigator.pop(ctx),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('Hủy'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(44),
-              backgroundColor: danger,
-              foregroundColor: isDark
-                  ? AppColors.auroraCanvasTop
-                  : Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-              ),
+              backgroundColor: const Color(0xFFBE123C),
+              foregroundColor: Colors.white,
             ),
             onPressed: () {
-              Navigator.pop(ctx);
+              Navigator.of(ctx).pop();
               ref
                   .read(deviceGroupsControllerProvider.notifier)
-                  .deleteGroup(widget.group.id);
+                  .deleteGroup(group.id);
             },
-            child: const Text(
-              'Xóa',
-              style: TextStyle(fontWeight: FontWeight.w700),
+            child: const Text('Xóa nhóm'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showCustomColorDialog(
+    BuildContext context, {
+    required String initialHex,
+    required ValueChanged<String> onSelected,
+  }) async {
+    final initial = parseHexColor(initialHex) ?? const Color(0xFFF59E0B);
+    var hsv = HSVColor.fromColor(initial);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final currentColor = hsv.toColor();
+            final hex = colorToHex(currentColor).toUpperCase();
+            return AlertDialog(
+              title: const Text(
+                'Chọn màu RGB tùy chỉnh',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: currentColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: DashboardPalette.border,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        hex,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const SizedBox(
+                        width: 68,
+                        child: Text('Sắc độ', style: TextStyle(fontSize: 12)),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          min: 0,
+                          max: 360,
+                          value: hsv.hue.clamp(0, 360),
+                          onChanged: (v) =>
+                              setDialogState(() => hsv = hsv.withHue(v)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      const SizedBox(
+                        width: 68,
+                        child: Text('Độ đậm', style: TextStyle(fontSize: 12)),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          min: 0.1,
+                          max: 1.0,
+                          value: hsv.saturation.clamp(0.1, 1.0),
+                          onChanged: (v) =>
+                              setDialogState(() => hsv = hsv.withSaturation(v)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Hủy'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: DashboardPalette.accent,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    onSelected(colorToHex(hsv.toColor()));
+                  },
+                  child: const Text('Áp dụng màu'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({
+    required this.label,
+    required this.bg,
+    required this.fg,
+    required this.border,
+  });
+
+  final String label;
+  final Color bg;
+  final Color fg;
+  final Color border;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: fg,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+class _MemberBadge extends StatelessWidget {
+  const _MemberBadge({required this.device});
+
+  final Device device;
+
+  @override
+  Widget build(BuildContext context) {
+    final isOnline = device.status == DeviceStatus.online;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 150),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: DashboardPalette.tint,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: DashboardPalette.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isOnline
+                  ? const Color(0xFF10B981)
+                  : const Color(0xFF94A3B8),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              device.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: DashboardPalette.ink,
+              ),
             ),
           ),
         ],
@@ -530,48 +897,62 @@ class _DeviceGroupCardState extends ConsumerState<_DeviceGroupCard> {
   }
 }
 
-class _GroupPowerButton extends StatelessWidget {
-  const _GroupPowerButton({
-    required this.icon,
+class _ActionPillButton extends StatelessWidget {
+  const _ActionPillButton({
     required this.label,
-    required this.color,
+    required this.bg,
+    required this.fg,
+    required this.border,
+    required this.disabled,
     required this.onTap,
+    this.icon,
   });
 
-  final IconData icon;
+  final IconData? icon;
   final String label;
-  final Color color;
+  final Color bg;
+  final Color fg;
+  final Color border;
+  final bool disabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: color.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: color.withValues(alpha: 0.35)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: AppSpacing.xs + 2),
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                ),
+    return Opacity(
+      opacity: disabled ? 0.5 : 1,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: disabled ? null : onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: border),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 17, color: fg),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: fg,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -579,303 +960,463 @@ class _GroupPowerButton extends StatelessWidget {
   }
 }
 
-class _CreateGroupSheet extends ConsumerStatefulWidget {
-  const _CreateGroupSheet({this.existingGroup});
+class _BrightnessControlSection extends StatelessWidget {
+  const _BrightnessControlSection({
+    required this.brightness,
+    required this.disabled,
+    required this.onChanged,
+    required this.onCommit,
+  });
 
-  final DeviceGroup? existingGroup;
-
-  @override
-  ConsumerState<_CreateGroupSheet> createState() => _CreateGroupSheetState();
-}
-
-class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
-  final _nameController = TextEditingController();
-  final Set<String> _selectedIds = {};
-  bool _isSubmitting = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final existing = widget.existingGroup;
-    if (existing != null) {
-      _nameController.text = existing.name;
-      _selectedIds.addAll(existing.deviceIds);
-    }
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
+  final int brightness;
+  final bool disabled;
+  final ValueChanged<int> onChanged;
+  final ValueChanged<int> onCommit;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accent = theme.colorScheme.primary;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-    final allDevices = ref.watch(devicesControllerProvider).valueOrNull ?? [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.wb_sunny_rounded,
+              size: 16,
+              color: Color(0xFFD97706),
+            ),
+            const SizedBox(width: 6),
+            const Expanded(
+              child: Text(
+                'Độ sáng chung nhóm',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: DashboardPalette.muted,
+                ),
+              ),
+            ),
+            Text(
+              '$brightness%',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: DashboardPalette.ink,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            activeTrackColor: const Color(0xFFD97706),
+            thumbColor: const Color(0xFFD97706),
+            inactiveTrackColor: DashboardPalette.border,
+            overlayColor: const Color(0x26D97706),
+          ),
+          child: Slider(
+            min: 1,
+            max: 100,
+            divisions: 99,
+            value: brightness.toDouble().clamp(1, 100),
+            onChanged: disabled ? null : (v) => onChanged(v.round()),
+            onChangeEnd: disabled ? null : (v) => onCommit(v.round()),
+          ),
+        ),
+        Row(
+          children: [
+            for (var i = 0; i < kGroupBrightnessPresets.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: _PresetChipButton(
+                  label: '${kGroupBrightnessPresets[i]}%',
+                  selected: brightness == kGroupBrightnessPresets[i],
+                  disabled: disabled,
+                  activeBg: const Color(0xFFD97706),
+                  activeFg: Colors.white,
+                  activeBorder: const Color(0xFFB45309),
+                  idleFg: const Color(0xFF78350F),
+                  idleBorder: const Color(0x73D97706),
+                  onTap: () => onCommit(kGroupBrightnessPresets[i]),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
 
-    return GlassBottomSheet(
+class _RgbColorControlSection extends StatelessWidget {
+  const _RgbColorControlSection({
+    required this.currentHex,
+    required this.disabled,
+    required this.onSelectHex,
+    required this.onOpenCustomPicker,
+  });
+
+  final String currentHex;
+  final bool disabled;
+  final ValueChanged<String> onSelectHex;
+  final ValueChanged<String> onOpenCustomPicker;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.only(top: 10),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: DashboardPalette.border)),
+      ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(color: accent.withValues(alpha: 0.25)),
-                ),
-                child: Icon(Icons.layers_rounded, color: accent, size: 20),
+              const Icon(
+                Icons.palette_outlined,
+                size: 16,
+                color: Color(0xFFDB2777),
               ),
-              const SizedBox(width: AppSpacing.sm + 4),
-              Expanded(
+              const SizedBox(width: 6),
+              const Expanded(
                 child: Text(
-                  widget.existingGroup != null
-                      ? 'Cập Nhật Nhóm Thiết Bị'
-                      : 'Tạo Nhóm Thiết Bị Mới',
-                  style: theme.textTheme.titleMedium?.copyWith(
+                  'Màu sắc chung nhóm',
+                  style: TextStyle(
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
+                    color: DashboardPalette.muted,
                   ),
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.pop(context),
+              Text(
+                currentHex.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: DashboardPalette.ink,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _nameController,
-            decoration: glassInputDecoration(
-              context,
-              labelText: 'Tên nhóm (VD: Đèn Tầng 1, Cụm Phòng Ngủ)',
-              prefixIcon: const Icon(Icons.layers_rounded, size: 20),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Chọn thiết bị thuộc nhóm (${_selectedIds.length} đã chọn):',
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 220),
-            child: allDevices.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Text(
-                      'Không có thiết bị nào khả dụng.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.6,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final preset in kGroupRgbPresets)
+                Semantics(
+                  button: true,
+                  label: 'Chọn màu ${preset.label}',
+                  child: InkWell(
+                    onTap: disabled ? null : () => onSelectHex(preset.hex),
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: currentHex == preset.hex.toLowerCase()
+                              ? DashboardPalette.ink
+                              : DashboardPalette.border,
+                          width: currentHex == preset.hex.toLowerCase() ? 2 : 1,
+                        ),
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: parseHexColor(preset.hex),
                         ),
                       ),
                     ),
-                  )
-                : ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: allDevices.length,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(height: AppSpacing.xs + 2),
-                    itemBuilder: (context, idx) {
-                      final dev = allDevices[idx];
-                      final isSelected = _selectedIds.contains(dev.id);
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        onTap: () {
-                          setState(() {
-                            if (isSelected) {
-                              _selectedIds.remove(dev.id);
-                            } else {
-                              _selectedIds.add(dev.id);
-                            }
-                          });
-                        },
-                        child: AnimatedContainer(
-                          duration: GlassTokens.durationFast,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm + 4,
-                            vertical: AppSpacing.sm,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? accent.withValues(alpha: 0.14)
-                                : GlassTokens.fill(
-                                    theme.brightness,
-                                    active: false,
-                                  ),
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            border: Border.all(
-                              color: isSelected
-                                  ? accent.withValues(alpha: 0.5)
-                                  : GlassTokens.borderSolid(theme.brightness),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                dev.isOn
-                                    ? Icons.power_rounded
-                                    : Icons.power_off_rounded,
-                                size: 18,
-                                color: dev.isOn
-                                    ? mint
-                                    : theme.colorScheme.onSurface.withValues(
-                                        alpha: 0.4,
-                                      ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm + 2),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      dev.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                    Text(
-                                      dev.subtitle ?? dev.roomId,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme.colorScheme.onSurface
-                                                .withValues(alpha: 0.55),
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                isSelected
-                                    ? Icons.check_circle_rounded
-                                    : Icons.radio_button_unchecked_rounded,
-                                size: 20,
-                                color: isSelected
-                                    ? accent
-                                    : theme.colorScheme.onSurface.withValues(
-                                        alpha: 0.35,
-                                      ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
                   ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  side: const BorderSide(color: DashboardPalette.border),
+                ),
+                onPressed: disabled
+                    ? null
+                    : () => onOpenCustomPicker(currentHex),
+                icon: const Icon(Icons.colorize_rounded, size: 16),
+                label: const Text(
+                  'Tùy chỉnh',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                 ),
               ),
-              onPressed: _isSubmitting ? null : _submit,
-              child: _isSubmitting
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        color: isDark
-                            ? AppColors.auroraCanvasTop
-                            : Colors.white,
-                        strokeWidth: 2,
-                      ),
-                    )
-                  : Text(
-                      widget.existingGroup != null
-                          ? 'Lưu Thay Đổi'
-                          : 'Tạo Nhóm',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-            ),
+            ],
           ),
         ],
       ),
     );
   }
+}
 
-  Future<void> _submit() async {
-    final name = _nameController.text.trim();
-    if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('Vui lòng nhập tên nhóm'),
-        ),
-      );
-      return;
-    }
-    if (_selectedIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('Vui lòng chọn ít nhất một thiết bị'),
-        ),
-      );
-      return;
-    }
+class _FanSpeedControlSection extends StatelessWidget {
+  const _FanSpeedControlSection({
+    required this.activeSpeed,
+    required this.disabled,
+    required this.onSelectSpeed,
+  });
 
-    setState(() => _isSubmitting = true);
-    final existing = widget.existingGroup;
-    final notifier = ref.read(deviceGroupsControllerProvider.notifier);
-    final success = existing != null
-        ? await notifier.updateGroup(
-            groupId: existing.id,
-            name: name,
-            deviceIds: _selectedIds.toList(),
-            icon: existing.icon,
-          )
-        : await notifier.createGroup(
-            name: name,
-            deviceIds: _selectedIds.toList(),
-          );
+  final int? activeSpeed;
+  final bool disabled;
+  final ValueChanged<int> onSelectSpeed;
 
-    if (mounted) {
-      setState(() => _isSubmitting = false);
-      if (success) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.auroraMintOnLight,
-            content: Text(
-              existing != null
-                  ? 'Đã cập nhật nhóm thiết bị thành công'
-                  : 'Đã tạo nhóm thiết bị thành công',
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.only(top: 10),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: DashboardPalette.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.air_rounded,
+                size: 16,
+                color: DashboardPalette.accent,
+              ),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Tốc độ quạt chung',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: DashboardPalette.muted,
+                  ),
+                ),
+              ),
+              if (activeSpeed != null)
+                Text(
+                  'Mức $activeSpeed',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: DashboardPalette.ink,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < kGroupFanSpeeds.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _PresetChipButton(
+                    label: 'Mức ${kGroupFanSpeeds[i]}',
+                    selected: activeSpeed == kGroupFanSpeeds[i],
+                    disabled: disabled,
+                    activeBg: DashboardPalette.accent,
+                    activeFg: Colors.white,
+                    activeBorder: DashboardPalette.accentDark,
+                    idleFg: DashboardPalette.ink,
+                    idleBorder: DashboardPalette.activeBorder,
+                    minHeight: 44,
+                    onTap: () => onSelectSpeed(kGroupFanSpeeds[i]),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AcGroupControlSection extends StatelessWidget {
+  const _AcGroupControlSection({
+    required this.group,
+    required this.members,
+    required this.disabled,
+    required this.onStepTemp,
+    required this.onSelectMode,
+  });
+
+  final DeviceGroup group;
+  final List<Device> members;
+  final bool disabled;
+  final ValueChanged<int> onStepTemp;
+  final void Function(String mode, String label) onSelectMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final firstAc = members.where(isGroupAcDevice).firstOrNull;
+    final rawTemp = firstAc?.temperature ?? 24;
+    final tempVal = (group.currentAcTemp ?? rawTemp).clamp(16, 32);
+    final modeVal = (group.currentAcMode ?? firstAc?.acMode ?? 'COOL')
+        .toUpperCase();
+
+    return Container(
+      padding: const EdgeInsets.only(top: 10),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: DashboardPalette.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.thermostat_rounded,
+                size: 17,
+                color: DashboardPalette.accent,
+              ),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Điều hòa chung',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: DashboardPalette.muted,
+                  ),
+                ),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Giảm nhiệt độ nhóm',
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                style: IconButton.styleFrom(
+                  backgroundColor: DashboardPalette.activeTint,
+                  foregroundColor: DashboardPalette.accent,
+                ),
+                onPressed: (disabled || tempVal <= 16)
+                    ? null
+                    : () => onStepTemp(tempVal - 1),
+                icon: const Icon(Icons.remove_rounded, size: 18),
+              ),
+              SizedBox(
+                width: 54,
+                child: Text(
+                  '$tempVal°C',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: DashboardPalette.ink,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Tăng nhiệt độ nhóm',
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFF7ED),
+                  foregroundColor: const Color(0xFFC2410C),
+                ),
+                onPressed: (disabled || tempVal >= 32)
+                    ? null
+                    : () => onStepTemp(tempVal + 1),
+                icon: const Icon(Icons.add_rounded, size: 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < kGroupAcModes.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: _PresetChipButton(
+                    label: kGroupAcModes[i].label,
+                    selected: modeVal == kGroupAcModes[i].code,
+                    disabled: disabled,
+                    activeBg: DashboardPalette.accent,
+                    activeFg: Colors.white,
+                    activeBorder: DashboardPalette.accentDark,
+                    idleFg: DashboardPalette.ink,
+                    idleBorder: DashboardPalette.border,
+                    minHeight: 42,
+                    onTap: () => onSelectMode(
+                      kGroupAcModes[i].code,
+                      kGroupAcModes[i].label,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PresetChipButton extends StatelessWidget {
+  const _PresetChipButton({
+    required this.label,
+    required this.selected,
+    required this.disabled,
+    required this.activeBg,
+    required this.activeFg,
+    required this.activeBorder,
+    required this.idleFg,
+    required this.idleBorder,
+    required this.onTap,
+    this.minHeight = 40,
+  });
+
+  final String label;
+  final bool selected;
+  final bool disabled;
+  final Color activeBg;
+  final Color activeFg;
+  final Color activeBorder;
+  final Color idleFg;
+  final Color idleBorder;
+  final double minHeight;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: disabled ? 0.5 : 1,
+      child: Material(
+        color: selected ? activeBg : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: disabled ? null : onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            height: minHeight,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: selected ? activeBorder : idleBorder),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? activeFg : idleFg,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
           ),
-        );
-      } else {
-        final errMsg =
-            ref.read(deviceGroupsControllerProvider).errorMessage ??
-            'Thao tác thất bại';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.auroraError,
-            content: Text(errMsg),
-          ),
-        );
-      }
-    }
+        ),
+      ),
+    );
   }
 }

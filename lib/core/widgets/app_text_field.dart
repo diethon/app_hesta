@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../app/theme/app_radius.dart';
 import '../../app/theme/app_spacing.dart';
-import '../../app/theme/glass_tokens.dart';
-import 'glass/glass_container.dart';
 
-/// Ô nhập liệu kính: nhãn caps nhỏ phía trên + field trên nền kính.
+/// Ô nhập liệu có nhãn và dùng màu từ theme.
 class AppTextField extends StatefulWidget {
   const AppTextField({
     required this.label,
@@ -44,8 +41,7 @@ class _AppTextFieldState extends State<AppTextField> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final muted = onSurface.withValues(alpha: 0.45);
+    final muted = theme.colorScheme.onSurfaceVariant;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -57,48 +53,38 @@ class _AppTextFieldState extends State<AppTextField> {
           ),
           child: Text(
             widget.label.toUpperCase(),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: onSurface.withValues(alpha: 0.6),
-            ),
+            style: theme.textTheme.labelSmall?.copyWith(color: muted),
           ),
         ),
-        GlassContainer(
-          radius: AppRadius.lg,
-          blur: GlassTokens.blurSm,
-          child: TextFormField(
-            controller: widget.controller,
-            keyboardType: widget.keyboardType,
-            obscureText: _obscureText,
-            textInputAction: widget.textInputAction,
-            style: theme.textTheme.bodyMedium,
-            decoration: InputDecoration(
-              hintText: widget.hintText,
-              hintStyle: theme.textTheme.bodyMedium?.copyWith(color: muted),
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: 14,
-              ),
-              prefixIcon: widget.prefixIcon == null
-                  ? null
-                  : Icon(widget.prefixIcon, color: muted),
-              suffixIcon: widget.obscureText
-                  ? IconButton(
-                      icon: Icon(
-                        _obscureText
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        color: muted,
-                      ),
-                      onPressed: () {
-                        setState(() => _obscureText = !_obscureText);
-                      },
-                    )
-                  : widget.suffixIcon,
+        TextFormField(
+          controller: widget.controller,
+          keyboardType: widget.keyboardType,
+          obscureText: _obscureText,
+          textInputAction: widget.textInputAction,
+          style: theme.textTheme.bodyMedium,
+          decoration: InputDecoration(
+            hintText: widget.hintText,
+            hintStyle: theme.textTheme.bodyMedium?.copyWith(color: muted),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: 14,
             ),
+            prefixIcon: widget.prefixIcon == null
+                ? null
+                : Icon(widget.prefixIcon, color: muted),
+            suffixIcon: widget.obscureText
+                ? IconButton(
+                    icon: Icon(
+                      _obscureText
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: muted,
+                    ),
+                    onPressed: () {
+                      setState(() => _obscureText = !_obscureText);
+                    },
+                  )
+                : widget.suffixIcon,
           ),
         ),
       ],

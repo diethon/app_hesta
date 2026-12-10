@@ -6,8 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
-import '../../../../app/theme/glass_tokens.dart';
-import '../../../../core/widgets/glass/glass.dart';
+import '../../../../app/theme/dashboard_theme.dart';
 import '../../../energy/data/energy_providers.dart';
 import '../../../energy/data/models/energy_models.dart';
 import '../../data/home_providers.dart';
@@ -23,15 +22,14 @@ final homeEnergyProvider = FutureProvider.autoDispose
     });
 
 enum _Segment {
-  day('24H', 'Ngày', 'THEO KHUNG GIỜ TRONG NGÀY', 'hôm qua'),
-  week('7D', 'Tuần', 'THEO NGÀY TRONG TUẦN', 'tuần trước'),
-  month('30D', 'Tháng', 'TỪ ĐẦU THÁNG ĐẾN NAY', 'tháng trước');
+  day('24H', 'Ngày', 'hôm qua'),
+  week('7D', 'Tuần', 'tuần trước'),
+  month('30D', 'Tháng', 'tháng trước');
 
-  const _Segment(this.period, this.label, this.eyebrow, this.compareTo);
+  const _Segment(this.period, this.label, this.compareTo);
 
   final String period;
   final String label;
-  final String eyebrow;
   final String compareTo;
 }
 
@@ -45,6 +43,7 @@ class _Bar {
 }
 
 const _weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const _vietnamOffset = Duration(hours: 7);
 
 /// Gom chuỗi thời gian thành các cột giống `HomeEnergyWidget` trên web:
 /// ngày → 6 khung 4 giờ, tuần → 7 ngày, tháng → theo tuần.
@@ -56,7 +55,9 @@ List<_Bar> _buildBars(_Segment seg, List<EnergyTimeSeriesPointModel> pts) {
       return [
         for (final (i, p) in slice.indexed)
           () {
-            final t = DateTime.tryParse(p.timestamp)?.toLocal();
+            final t = DateTime.tryParse(
+              p.timestamp,
+            )?.toUtc().add(_vietnamOffset);
             final wd = t == null ? _weekdays[i % 7] : _weekdays[t.weekday - 1];
             return _Bar(
               wd,
@@ -72,7 +73,7 @@ List<_Bar> _buildBars(_Segment seg, List<EnergyTimeSeriesPointModel> pts) {
           for (final (i, p) in pts.indexed)
             _Bar(
               p.label.isEmpty ? '${i * 4}h' : p.label,
-              p.label,
+              p.label.isEmpty ? '${i * 4}:00' : p.label,
               kwh: p.kwh,
               cost: p.costVnd,
             ),
@@ -87,7 +88,7 @@ List<_Bar> _buildBars(_Segment seg, List<EnergyTimeSeriesPointModel> pts) {
           ),
       ];
       for (final (i, p) in pts.indexed) {
-        final t = DateTime.tryParse(p.timestamp)?.toLocal();
+        final t = DateTime.tryParse(p.timestamp)?.toUtc().add(_vietnamOffset);
         final b = t != null
             ? (t.hour ~/ 4).clamp(0, 5)
             : ((i / pts.length) * 6).floor().clamp(0, 5);
@@ -100,21 +101,32 @@ List<_Bar> _buildBars(_Segment seg, List<EnergyTimeSeriesPointModel> pts) {
       if (pts.length <= 10) {
         return [
           for (final (i, p) in pts.indexed)
-            _Bar(
-              p.label.isEmpty ? '${i + 1}' : p.label,
-              'Ngày ${p.label.isEmpty ? i + 1 : p.label}',
-              kwh: p.kwh,
-              cost: p.costVnd,
-            ),
+            () {
+              final label = p.label.isEmpty
+                  ? '${i + 1}'.padLeft(2, '0')
+                  : p.label;
+              return _Bar(
+                label,
+                'Ngày $label (Tháng này)',
+                kwh: p.kwh,
+                cost: p.costVnd,
+              );
+            }(),
         ];
       }
       final weeks = <_Bar>[];
       for (var w = 0; w * 7 < pts.length; w++) {
         final chunk = pts.sublist(w * 7, ((w + 1) * 7).clamp(0, pts.length));
+        final firstLabel = chunk.first.label.isEmpty
+            ? '${w * 7 + 1}'
+            : chunk.first.label;
+        final lastLabel = chunk.last.label.isEmpty
+            ? '${(w + 1) * 7}'
+            : chunk.last.label;
         weeks.add(
           _Bar(
             'Tuần ${w + 1}',
-            'Tuần ${w + 1} (${chunk.first.label} – ${chunk.last.label})',
+            'Tuần ${w + 1} ($firstLabel – $lastLabel)',
             kwh: chunk.fold(0.0, (a, p) => a + p.kwh),
             cost: chunk.fold(0.0, (a, p) => a + p.costVnd),
           ),
@@ -124,8 +136,7 @@ List<_Bar> _buildBars(_Segment seg, List<EnergyTimeSeriesPointModel> pts) {
   }
 }
 
-/// Thẻ "Điện năng" trên Home — tổng kWh, tiền điện ước tính, biểu đồ cột và
-/// các thiết bị tiêu thụ nhiều nhất (giống web).
+/// Thẻ "Điện năng" trên Home với tổng kWh, chi phí ước tính và biểu đồ cột.
 class HomeEnergyCard extends ConsumerStatefulWidget {
   const HomeEnergyCard({super.key});
 
@@ -142,7 +153,7 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
+    const muted = DashboardPalette.muted;
     final data = ref.watch(homeEnergyProvider(_seg.period));
     final analytics = data.valueOrNull;
     final summary = analytics?.summary;
@@ -152,73 +163,76 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
         : (_selected != null && _selected! < bars.length
               ? _selected!
               : bars.length - 1);
-    final comparison = summary?.comparisonLastPeriodPercent ?? 0;
+    final comparison = summary?.comparisonLastPeriodPercent;
 
     final header = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _seg.eyebrow,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
-                  color: muted,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text('Điện năng', style: theme.textTheme.titleLarge),
-            ],
+          child: Text(
+            'Điện năng',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: DashboardPalette.ink,
+            ),
           ),
         ),
-        GlassIconButton(
-          icon: Icons.arrow_outward_rounded,
-          tooltip: 'Xem chi tiết năng lượng',
-          onTap: () => context.go('/energy'),
+        IconButton(
+          icon: const Icon(Icons.more_horiz_rounded),
+          tooltip: 'Xem chi tiết tiêu thụ điện năng',
+          color: DashboardPalette.accent,
+          onPressed: () => context.go('/energy'),
         ),
       ],
     );
 
-    final value = Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
+    final value = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(
-          (summary?.totalKwh ?? 0).toStringAsFixed(1),
+        Text.rich(
+          TextSpan(
+            text: (summary?.totalKwh ?? 0).toStringAsFixed(1),
+            children: [
+              TextSpan(
+                text: ' kWh',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: DashboardPalette.accent,
+                ),
+              ),
+            ],
+          ),
           style: theme.textTheme.displaySmall?.copyWith(
-            fontWeight: FontWeight.w300,
-            letterSpacing: -1,
+            fontWeight: FontWeight.w700,
+            color: DashboardPalette.ink,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        const SizedBox(width: 6),
-        Text('kWh', style: theme.textTheme.titleMedium?.copyWith(color: muted)),
-        const Spacer(),
         Text(
           '≈ ${_vnd.format((summary?.estimatedCostVnd ?? 0).round())} đ',
           style: theme.textTheme.titleSmall?.copyWith(
             color: muted,
             fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],
     );
 
-    final delta = comparison != 0
+    final delta = comparison != null
         ? Text.rich(
             TextSpan(
               children: [
                 TextSpan(
                   text:
-                      '${comparison < 0 ? '↓' : '↑'} '
+                      '${comparison < 0 ? '↓ ' : (comparison > 0 ? '↑ ' : '')}'
                       '${comparison.abs().toStringAsFixed(1)}% ',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: comparison < 0
                         ? AppColors.auroraMintOnLight
-                        : AppColors.auroraError,
+                        : (comparison > 0 ? AppColors.auroraError : muted),
                   ),
                 ),
                 TextSpan(text: 'so với ${_seg.compareTo}'),
@@ -237,22 +251,25 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
             margin: const EdgeInsets.only(top: AppSpacing.sm),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+              color: DashboardPalette.accentSoft,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
               children: [
-                Expanded(
-                  child: Text(
-                    bars[sel].detail,
-                    style: theme.textTheme.labelMedium,
-                    overflow: TextOverflow.ellipsis,
+                Text(
+                  bars[sel].detail,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: DashboardPalette.accent,
                   ),
                 ),
                 Text(
                   '${bars[sel].kwh.toStringAsFixed(2)} kWh · '
                   '${_vnd.format(bars[sel].cost.round())} đ',
                   style: theme.textTheme.labelMedium?.copyWith(
+                    color: DashboardPalette.accent,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -261,9 +278,17 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
           );
 
     final chart = SizedBox(
-      height: 170,
+      height: 145,
       child: data.isLoading && analytics == null
           ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+          : data.hasError && analytics == null
+          ? Center(
+              child: TextButton(
+                onPressed: () =>
+                    ref.invalidate(homeEnergyProvider(_seg.period)),
+                child: const Text('Thử tải lại điện năng'),
+              ),
+            )
           : bars.isEmpty
           ? Center(
               child: Text(
@@ -278,74 +303,40 @@ class _HomeEnergyCardState extends ConsumerState<HomeEnergyCard> {
             ),
     );
 
-    final segments = GlassSegmentedControl(
-      segments: [for (final s in _Segment.values) GlassSegment(label: s.label)],
-      selectedIndex: _seg.index,
-      onChanged: (i) => setState(() {
-        _seg = _Segment.values[i];
+    final segments = SegmentedButton<_Segment>(
+      showSelectedIcon: false,
+      style: SegmentedButton.styleFrom(
+        foregroundColor: muted,
+        selectedForegroundColor: DashboardPalette.accent,
+        selectedBackgroundColor: DashboardPalette.accentSoft,
+        side: const BorderSide(color: DashboardPalette.border),
+      ),
+      segments: [
+        for (final segment in _Segment.values)
+          ButtonSegment(value: segment, label: Text(segment.label)),
+      ],
+      selected: {_seg},
+      onSelectionChanged: (selection) => setState(() {
+        _seg = selection.single;
         _selected = null;
       }),
     );
 
-    final main = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        const SizedBox(height: AppSpacing.sm),
-        value,
-        delta,
-        selectedInfo,
-        const SizedBox(height: AppSpacing.md),
-        chart,
-        const SizedBox(height: AppSpacing.md),
-        segments,
-      ],
-    );
-
-    final top = [...?analytics?.breakdown]
-      ..sort((a, b) => b.kwh.compareTo(a.kwh));
-    final breakdown = _TopConsumers(items: top.take(5).toList());
-
-    return GlassCard(
-      radius: AppRadius.hero,
-      blur: GlassTokens.blurSm,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: LayoutBuilder(
-        builder: (context, c) {
-          if (c.maxWidth < 640) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                main,
-                if (top.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  breakdown,
-                ],
-              ],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 3, child: main),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(
-                flex: 2,
-                child: Container(
-                  padding: const EdgeInsets.only(left: AppSpacing.lg),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      left: BorderSide(
-                        color: theme.dividerColor.withValues(alpha: 0.3),
-                      ),
-                    ),
-                  ),
-                  child: breakdown,
-                ),
-              ),
-            ],
-          );
-        },
+    return DashboardSurface(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          const SizedBox(height: AppSpacing.sm),
+          value,
+          delta,
+          selectedInfo,
+          const SizedBox(height: AppSpacing.md),
+          chart,
+          const SizedBox(height: AppSpacing.md),
+          segments,
+        ],
       ),
     );
   }
@@ -365,15 +356,14 @@ class _BarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
     final maxKwh = bars.fold(0.1, (m, b) => b.kwh > m ? b.kwh : m);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, b) in bars.indexed)
           Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
               onTap: () => onSelect(i),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -384,7 +374,9 @@ class _BarChart extends StatelessWidget {
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: i == selected ? ink : ink.withValues(alpha: 0.4),
+                        color: i == selected
+                            ? DashboardPalette.accent
+                            : DashboardPalette.muted,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -392,14 +384,28 @@ class _BarChart extends StatelessWidget {
                       child: Align(
                         alignment: Alignment.bottomCenter,
                         child: FractionallySizedBox(
-                          heightFactor: (b.kwh / maxKwh).clamp(0.08, 1.0),
+                          heightFactor: (b.kwh / maxKwh).clamp(0.12, 1.0),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 250),
                             constraints: const BoxConstraints(maxWidth: 44),
                             decoration: BoxDecoration(
-                              color: i == selected
-                                  ? ink
-                                  : ink.withValues(alpha: 0.12),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: i == selected
+                                    ? const [
+                                        DashboardPalette.highlight,
+                                        DashboardPalette.highlightText,
+                                      ]
+                                    : [
+                                        DashboardPalette.highlight.withValues(
+                                          alpha: 0.38,
+                                        ),
+                                        DashboardPalette.highlight.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                      ],
+                              ),
                               borderRadius: BorderRadius.circular(10),
                             ),
                           ),
@@ -416,95 +422,14 @@ class _BarChart extends StatelessWidget {
                         fontWeight: i == selected
                             ? FontWeight.w700
                             : FontWeight.w500,
-                        color: i == selected ? ink : ink.withValues(alpha: 0.5),
+                        color: i == selected
+                            ? DashboardPalette.accent
+                            : DashboardPalette.muted,
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _TopConsumers extends StatelessWidget {
-  const _TopConsumers({required this.items});
-
-  final List<DeviceEnergyBreakdownModel> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
-    final maxKwh = items.fold(0.01, (m, d) => d.kwh > m ? d.kwh : m);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'TIÊU THỤ NHIỀU NHẤT',
-          style: theme.textTheme.labelSmall?.copyWith(
-            letterSpacing: 1.1,
-            fontWeight: FontWeight.w700,
-            color: muted,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (items.isEmpty)
-          Text(
-            'Chưa có thiết bị nào ghi nhận điện năng.',
-            style: theme.textTheme.bodySmall?.copyWith(color: muted),
-          ),
-        for (final d in items)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        d.deviceName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${d.kwh.toStringAsFixed(2)} kWh',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    if (d.roomName.isNotEmpty) d.roomName,
-                    '${d.percentage.toStringAsFixed(0)}%',
-                  ].join(' · '),
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: d.kwh / maxKwh,
-                    minHeight: 6,
-                    backgroundColor: theme.colorScheme.onSurface.withValues(
-                      alpha: 0.08,
-                    ),
-                    valueColor: AlwaysStoppedAnimation(
-                      theme.colorScheme.onSurface.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
       ],

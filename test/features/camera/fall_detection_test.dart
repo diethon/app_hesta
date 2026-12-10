@@ -98,11 +98,16 @@ void main() {
       );
     });
 
-    test('Fall camera uses the selected home on the API host in production', () {
+    test('Fall camera scopes remote streams to the selected home', () {
+      const vpsProfile =
+          String.fromEnvironment('API_BASE_URL') == 'https://api.hesta.homes';
+      const scopedUrl =
+          'https://api.hesta.homes/api/v1/homes/home-a/fall-camera/video_feed';
       const endpoints = {
-        AppEnvironment.production:
-            'https://api.hesta.homes/api/v1/homes/home-a/fall-camera/video_feed',
-        AppEnvironment.development: 'http://10.0.2.2:5000/video_feed',
+        AppEnvironment.production: scopedUrl,
+        AppEnvironment.development: vpsProfile
+            ? scopedUrl
+            : 'http://10.0.2.2:5000/video_feed',
       };
 
       for (final entry in endpoints.entries) {
@@ -118,7 +123,7 @@ void main() {
           container.read(cameraRepositoryProvider).videoFeedUrl('home-a'),
           entry.value,
         );
-        if (entry.key.isProduction) {
+        if (entry.key.isProduction || vpsProfile) {
           final camera = container.read(cameraRepositoryProvider);
           expect(camera.videoFeedUrl(null), isEmpty);
           expect(camera.videoFeedUrl('home-b'), contains('/homes/home-b/'));

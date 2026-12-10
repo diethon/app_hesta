@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/network/error_mapper.dart';
 import '../../../core/network/network_client.dart';
+import '../../authentication/data/auth_providers.dart';
 import '../domain/evn_tier_calculator.dart';
 import 'models/energy_models.dart';
 
@@ -32,6 +33,11 @@ class ApiEnergyRepository implements EnergyRepository {
 
   final NetworkClient _client;
   final String? Function()? _getHomeId;
+  DemandResponseSettingsModel _mockSettings = const DemandResponseSettingsModel(
+    enabled: true,
+    peakThresholdWatts: 4000,
+    mode: 'AUTO_SHED',
+  );
 
   Future<String?> _resolveHomeId(String? homeId) async {
     String? targetHomeId = homeId ?? _getHomeId?.call();
@@ -57,6 +63,7 @@ class ApiEnergyRepository implements EnergyRepository {
     String? homeId,
     String period = '30D',
   }) async {
+    if (kUseMockData) return buildMockAnalytics(period);
     try {
       final targetHomeId = await _resolveHomeId(homeId);
       if (targetHomeId != null && targetHomeId.isNotEmpty) {
@@ -72,19 +79,17 @@ class ApiEnergyRepository implements EnergyRepository {
           return EnergyAnalyticsModel.fromJson(data);
         }
       }
-    } on DioException catch (_) {
-      // Fallback gracefully below
-    } catch (_) {
-      // Fallback gracefully below
+    } on DioException catch (error) {
+      throw mapDioException(error);
     }
-
-    return buildMockAnalytics(period);
+    throw StateError('Không có dữ liệu điện năng cho nhà hiện tại.');
   }
 
   @override
   Future<DemandResponseSettingsModel> getDemandResponseSettings({
     String? homeId,
   }) async {
+    if (kUseMockData) return _mockSettings.copyWith(homeId: homeId);
     try {
       final targetHomeId = await _resolveHomeId(homeId);
       if (targetHomeId != null && targetHomeId.isNotEmpty) {
@@ -99,15 +104,10 @@ class ApiEnergyRepository implements EnergyRepository {
           );
         }
       }
-    } catch (_) {
-      // Fallback gracefully below
+    } on DioException catch (error) {
+      throw mapDioException(error);
     }
-    return DemandResponseSettingsModel(
-      homeId: homeId,
-      enabled: true,
-      peakThresholdWatts: 4000,
-      mode: 'AUTO_SHED',
-    );
+    throw StateError('Không tải được cấu hình bảo vệ quá tải.');
   }
 
   @override
@@ -115,10 +115,14 @@ class ApiEnergyRepository implements EnergyRepository {
     String? homeId,
     required DemandResponseSettingsModel settings,
   }) async {
+    if (kUseMockData) {
+      _mockSettings = settings.copyWith(homeId: homeId);
+      return _mockSettings;
+    }
     try {
       final targetHomeId = await _resolveHomeId(homeId);
       if (targetHomeId == null || targetHomeId.isEmpty) {
-        return settings;
+        throw StateError('Chưa chọn nhà để lưu cấu hình bảo vệ quá tải.');
       }
       final response = await _client.put<dynamic>(
         '/api/v1/homes/$targetHomeId/dr/settings',
@@ -131,12 +135,9 @@ class ApiEnergyRepository implements EnergyRepository {
           Map<String, dynamic>.from(data),
         );
       }
-      return settings.copyWith(homeId: targetHomeId);
+      throw StateError('Không nhận được cấu hình bảo vệ quá tải đã lưu.');
     } on DioException catch (error) {
-      if (error.response != null) {
-        throw mapDioException(error);
-      }
-      return settings;
+      throw mapDioException(error);
     }
   }
 
@@ -145,6 +146,32 @@ class ApiEnergyRepository implements EnergyRepository {
     String? homeId,
     double? simulatedWatts,
   }) async {
+    if (kUseMockData) {
+      final watts = simulatedWatts ?? 2400.0;
+      final threshold = _mockSettings.peakThresholdWatts;
+      final excess = (watts - threshold).clamp(0.0, double.infinity);
+      final shedding =
+          excess > 0 &&
+          _mockSettings.enabled &&
+          _mockSettings.mode == 'AUTO_SHED';
+      return DemandResponseEvaluationModel(
+        totalCurrentWatts: watts,
+        peakThresholdWatts: threshold,
+        excessWatts: excess,
+        status: shedding
+            ? 'PEAK_SHEDDING_EXECUTED'
+            : excess > 0
+            ? 'PEAK_ALERT'
+            : 'NORMAL',
+        sheddedDevices: shedding ? const ['Smart LED RGB Strip'] : const [],
+        wattsSaved: shedding ? excess : 0,
+        message: shedding
+            ? 'Đã tự động cắt tải thiết bị phụ bảo vệ an toàn.'
+            : excess > 0
+            ? 'Công suất vượt ngưỡng đã đặt.'
+            : 'Công suất trong ngưỡng an toàn.',
+      );
+    }
     try {
       final targetHomeId = await _resolveHomeId(homeId);
       if (targetHomeId != null && targetHomeId.isNotEmpty) {
@@ -163,33 +190,9 @@ class ApiEnergyRepository implements EnergyRepository {
         }
       }
     } on DioException catch (error) {
-      if (error.response != null) {
-        throw mapDioException(error);
-      }
+      throw mapDioException(error);
     }
-    final watts = simulatedWatts ?? 2400.0;
-    final threshold = 4000.0;
-    final excess = (watts - threshold).clamp(0.0, double.infinity);
-    if (excess > 0) {
-      return DemandResponseEvaluationModel(
-        totalCurrentWatts: watts,
-        peakThresholdWatts: threshold,
-        excessWatts: excess,
-        status: 'PEAK_SHEDDING_EXECUTED',
-        sheddedDevices: const ['Smart LED RGB Strip', 'Điều hòa Daikin'],
-        wattsSaved: excess > 1800 ? 1850 : excess,
-        message: 'Đã tự động cắt tải thiết bị phụ bảo vệ an toàn.',
-      );
-    }
-    return DemandResponseEvaluationModel(
-      totalCurrentWatts: watts,
-      peakThresholdWatts: threshold,
-      excessWatts: 0,
-      status: 'NORMAL',
-      sheddedDevices: const [],
-      wattsSaved: 0,
-      message: 'Công suất trong ngưỡng an toàn.',
-    );
+    throw StateError('Không nhận được kết quả đánh giá phụ tải.');
   }
 
   static EnergyAnalyticsModel buildMockAnalytics(String period) {

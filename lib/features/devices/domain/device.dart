@@ -44,6 +44,7 @@ class Device {
     this.timerHalfHour,
     this.rawType,
     this.gateState,
+    this.autoLight,
     this.manualOverrideUntil,
     this.manualOverrideActive,
     this.switchCycles,
@@ -53,6 +54,7 @@ class Device {
     this.chatteringWarning,
     this.safetyTripped,
     this.capabilities,
+    this.accessLevel,
   });
 
   final String id;
@@ -85,8 +87,14 @@ class Device {
   /// Lệnh backend khai báo cho thiết bị, theo nhóm (POWER: [TURN_ON, …]); null nếu backend không gửi.
   final Map<String, List<String>>? capabilities;
 
+  /// Mức truy cập đối với thiết bị (OWNER / CONTROL / VIEW / NONE); null nếu backend không gửi.
+  final String? accessLevel;
+
   // Thuộc tính Cổng / Cửa cuốn (Gate / Rolling Door)
   final String? gateState;
+
+  /// Có khi thiết bị là đèn garage hỗ trợ tự sáng khi có người.
+  final bool? autoLight;
 
   /// Máy tính đang tắt thì không nhận được lệnh (agent chạy trên chính máy đó)
   /// → chỉ cho tắt từ xa, không cho bật.
@@ -242,6 +250,7 @@ class Device {
     bool? timerHalfHour,
     String? rawType,
     String? gateState,
+    bool? autoLight,
     String? manualOverrideUntil,
     bool? manualOverrideActive,
     int? switchCycles,
@@ -250,6 +259,7 @@ class Device {
     double? uptimePercent,
     bool? chatteringWarning,
     bool? safetyTripped,
+    String? accessLevel,
   }) {
     return Device(
       id: id,
@@ -275,6 +285,7 @@ class Device {
       timerHalfHour: timerHalfHour ?? this.timerHalfHour,
       rawType: rawType ?? this.rawType,
       gateState: gateState ?? this.gateState,
+      autoLight: autoLight ?? this.autoLight,
       manualOverrideUntil: manualOverrideUntil ?? this.manualOverrideUntil,
       manualOverrideActive: manualOverrideActive ?? this.manualOverrideActive,
       switchCycles: switchCycles ?? this.switchCycles,
@@ -284,6 +295,7 @@ class Device {
       chatteringWarning: chatteringWarning ?? this.chatteringWarning,
       safetyTripped: safetyTripped ?? this.safetyTripped,
       capabilities: capabilities,
+      accessLevel: accessLevel ?? this.accessLevel,
     );
   }
 }

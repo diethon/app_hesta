@@ -89,16 +89,21 @@ class GlassSegmentedControl extends StatelessWidget {
                                   ),
                                   const SizedBox(width: AppSpacing.xs),
                                 ],
-                                Text(
-                                  segment.label,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    fontWeight: selected
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color: selected
-                                        ? theme.colorScheme.onSurface
-                                        : theme.colorScheme.onSurface
-                                              .withValues(alpha: 0.6),
+                                Flexible(
+                                  child: Text(
+                                    segment.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          fontWeight: selected
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: selected
+                                              ? theme.colorScheme.onSurface
+                                              : theme.colorScheme.onSurface
+                                                    .withValues(alpha: 0.6),
+                                        ),
                                   ),
                                 ),
                               ],

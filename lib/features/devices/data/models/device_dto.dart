@@ -25,6 +25,7 @@ class DeviceDto {
     this.timerHour,
     this.timerHalfHour,
     this.gateState,
+    this.autoLight,
     this.manualOverrideUntil,
     this.manualOverrideActive,
     this.switchCycles,
@@ -34,6 +35,7 @@ class DeviceDto {
     this.chatteringWarning,
     this.safetyTripped,
     this.capabilities,
+    this.accessLevel,
   });
 
   factory DeviceDto.fromJson(Map<String, dynamic> json) {
@@ -46,6 +48,10 @@ class DeviceDto {
     final currentState = json['currentState'] is Map<String, dynamic>
         ? json['currentState'] as Map<String, dynamic>
         : <String, dynamic>{};
+
+    // Chỉ đèn garage báo autoLight (tự sáng khi có người).
+    final autoLightRaw = currentState['autoLight'] ?? json['autoLight'];
+    final autoLight = autoLightRaw is bool ? autoLightRaw : null;
 
     String? gateState;
     if (currentState.containsKey('state')) {
@@ -166,6 +172,7 @@ class DeviceDto {
                 ],
           }
         : null;
+    final accessLevel = json['accessLevel']?.toString();
 
     return DeviceDto(
       id: id,
@@ -190,6 +197,7 @@ class DeviceDto {
       timerHour: timerHour,
       timerHalfHour: timerHalfHour,
       gateState: gateState,
+      autoLight: autoLight,
       manualOverrideUntil: manualOverrideUntil,
       manualOverrideActive: manualOverrideActive,
       switchCycles: switchCycles,
@@ -199,6 +207,7 @@ class DeviceDto {
       chatteringWarning: chatteringWarning,
       safetyTripped: safetyTripped,
       capabilities: capabilities,
+      accessLevel: accessLevel,
     );
   }
 
@@ -225,6 +234,7 @@ class DeviceDto {
   final int? timerHour;
   final bool? timerHalfHour;
   final String? gateState;
+  final bool? autoLight;
   final String? manualOverrideUntil;
   final bool? manualOverrideActive;
   final int? switchCycles;
@@ -234,6 +244,7 @@ class DeviceDto {
   final bool? chatteringWarning;
   final bool? safetyTripped;
   final Map<String, List<String>>? capabilities;
+  final String? accessLevel;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -258,6 +269,7 @@ class DeviceDto {
     'timerHour': timerHour,
     'timerHalfHour': timerHalfHour,
     'gateState': gateState,
+    'autoLight': autoLight,
     'manualOverrideUntil': manualOverrideUntil,
     'manualOverrideActive': manualOverrideActive,
     'switchCycles': switchCycles,
@@ -267,6 +279,7 @@ class DeviceDto {
     'chatteringWarning': chatteringWarning,
     'safetyTripped': safetyTripped,
     'capabilities': capabilities,
+    'accessLevel': accessLevel,
   };
 
   Device toDomain() {
@@ -294,6 +307,7 @@ class DeviceDto {
       timerHalfHour: timerHalfHour,
       rawType: type,
       gateState: gateState,
+      autoLight: autoLight,
       manualOverrideUntil: manualOverrideUntil,
       manualOverrideActive: manualOverrideActive,
       switchCycles: switchCycles,
@@ -303,6 +317,7 @@ class DeviceDto {
       chatteringWarning: chatteringWarning,
       safetyTripped: safetyTripped,
       capabilities: capabilities,
+      accessLevel: accessLevel,
     );
   }
 

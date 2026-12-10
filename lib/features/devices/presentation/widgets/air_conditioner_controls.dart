@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,15 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
-import '../../../../app/theme/glass_tokens.dart';
-import '../../../../core/widgets/glass/glass.dart';
 import '../../data/device_providers.dart';
 import '../../domain/device.dart';
 
 /// Bảng điều khiển Điều hòa chuyên nghiệp (Air Conditioner Controls)
 /// Phù hợp hoàn toàn với API backend tại iot-ac.http:
 /// - SET_POWER (on/off)
-/// - SET_TEMPERATURE (20°C - 30°C)
+/// - SET_TEMPERATURE (16°C - 32°C)
 /// - TEMPERATURE_PLUS (+1°C) / TEMPERATURE_MINUS (-1°C)
 /// - SET_MODE (COOL, DRY, HEAT, AUTO)
 /// - SET_FAN (AUTO, LOW, MID, HIGH)
@@ -39,7 +39,7 @@ class _AirConditionerControlsState
     extends ConsumerState<AirConditionerControls> {
   int _selectedTimerHour = 2;
   bool _isHalfHour = false;
-  bool _showTimerSheet = false;
+  int? _dragTemp;
 
   Color _modeAccent(String mode) {
     return switch (mode.toUpperCase()) {
@@ -57,18 +57,11 @@ class _AirConditionerControlsState
         .updateDevice(widget.device.id, command);
   }
 
-  void _setPower(bool power) {
-    HapticFeedback.mediumImpact();
-    _sendAcCommand(
-      DeviceCommand(isAc: true, acAction: 'SET_POWER', isOn: power),
-    );
-  }
-
   void _adjustTemp(int delta) {
     HapticFeedback.selectionClick();
     final action = delta > 0 ? 'TEMPERATURE_PLUS' : 'TEMPERATURE_MINUS';
     final current = widget.device.temperature ?? 24;
-    final next = (current + delta).clamp(20, 30);
+    final next = (current + delta).clamp(16, 32);
     _sendAcCommand(
       DeviceCommand(isAc: true, acAction: action, temperature: next),
     );
@@ -80,7 +73,7 @@ class _AirConditionerControlsState
       DeviceCommand(
         isAc: true,
         acAction: 'SET_TEMPERATURE',
-        temperature: temp.clamp(20, 30),
+        temperature: temp.clamp(16, 32),
       ),
     );
   }
@@ -115,7 +108,6 @@ class _AirConditionerControlsState
         halfHour: _isHalfHour,
       ),
     );
-    setState(() => _showTimerSheet = false);
   }
 
   void _cancelTimer() {
@@ -127,7 +119,6 @@ class _AirConditionerControlsState
         acAction: 'CANCEL_TIMER',
       ),
     );
-    setState(() => _showTimerSheet = false);
   }
 
   void _applyPreset(String preset) {
@@ -172,7 +163,7 @@ class _AirConditionerControlsState
     final theme = Theme.of(context);
     final device = widget.device;
     final isOn = device.isOn;
-    final currentTemp = (device.temperature ?? 24).clamp(20, 30);
+    final currentTemp = (_dragTemp ?? device.temperature ?? 24).clamp(16, 32);
     final currentMode = (device.acMode ?? 'COOL').toUpperCase();
     final currentFan = (device.acFan ?? 'AUTO').toUpperCase();
     final isSwing = device.acSwing ?? false;
@@ -183,557 +174,336 @@ class _AirConditionerControlsState
         ? _modeAccent(currentMode)
         : AppColors.onDarkMuted;
 
+    final scheme = theme.colorScheme;
+    final cardShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(24),
+      side: BorderSide(color: scheme.outlineVariant),
+    );
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // ── KHỐI CHÍNH: NHIỆT ĐỘ & NGUỒN ──
-        GlassContainer(
-          radius: AppRadius.hero,
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            children: [
-              // Hàng trên: Chế độ đang chạy + Nút nguồn
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: activeAccent.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          _getModeIcon(currentMode),
-                          color: activeAccent,
-                          size: 20,
-                        ),
+        // ── KHỐI CHÍNH: CUNG XOAY NHIỆT ĐỘ 16°C–32°C (M3 CARD) ──
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: scheme.surface,
+          shape: cardShape,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              children: [
+                _AcArcDial(
+                  temperature: currentTemp,
+                  minTemp: 16,
+                  maxTemp: 32,
+                  mode: currentMode,
+                  isOn: isOn,
+                  accent: activeAccent,
+                  subtitle: isOn
+                      ? 'Quạt: $currentFan • Đảo gió: ${isSwing ? "Bật" : "Tắt"}'
+                      : 'Điều hòa đang tắt',
+                  onDragTemp: (val) => setState(() => _dragTemp = val),
+                  onCommitTemp: (val) {
+                    setState(() => _dragTemp = null);
+                    if (val != (device.temperature ?? 24).clamp(16, 32)) {
+                      _setTemp(val);
+                    }
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: 'Giảm 1°C',
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(52),
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isOn
-                                ? 'ĐIỀU HÒA • $currentMode'
-                                : 'ĐIỀU HÒA • ĐÃ TẮT',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: isOn ? activeAccent : AppColors.ink54,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.1,
-                            ),
-                          ),
-                          Text(
-                            isOn
-                                ? 'Quạt: $currentFan • Đảo gió: ${isSwing ? "Bật" : "Tắt"}'
-                                : 'Nhấn nút nguồn để khởi động',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.ink.withValues(alpha: 0.5),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
+                      icon: const Icon(Icons.remove_rounded),
+                      onPressed: (isOn && currentTemp > 16)
+                          ? () => _adjustTemp(-1)
+                          : null,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
                       ),
-                    ],
-                  ),
-                  // Nút nguồn tròn
-                  GestureDetector(
-                    onTap: () => _setPower(!isOn),
-                    child: AnimatedContainer(
-                      duration: GlassTokens.durationSlow,
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isOn
-                            ? activeAccent.withValues(alpha: 0.25)
-                            : AppColors.ink.withValues(alpha: 0.05),
-                        border: Border.all(
-                          color: isOn
-                              ? activeAccent
-                              : AppColors.ink.withValues(alpha: 0.2),
-                          width: 2,
+                      child: Text(
+                        '16° – 32°C',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                        boxShadow: isOn
-                            ? GlassTokens.glow(activeAccent, intensity: 0.8)
-                            : GlassTokens.shadowSoft,
-                      ),
-                      child: Icon(
-                        Icons.power_settings_new_rounded,
-                        color: isOn ? AppColors.ink : AppColors.ink54,
-                        size: 26,
                       ),
                     ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: AppSpacing.lg),
-
-              // Vùng hiển thị nhiệt độ lớn + nút tăng giảm
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  // Nút Giảm (-1°C)
-                  GlassIconButton(
-                    icon: Icons.remove_rounded,
-                    size: 60,
-                    onTap: (isOn && currentTemp > 20)
-                        ? () => _adjustTemp(-1)
-                        : null,
-                  ),
-
-                  // Nhiệt độ trung tâm
-                  Column(
-                    children: [
-                      Text(
-                        '$currentTemp°',
-                        style: theme.textTheme.displayLarge?.copyWith(
-                          fontSize: 64,
-                          fontWeight: FontWeight.w300,
-                          color: isOn ? AppColors.ink : AppColors.ink38,
-                          shadows: isOn
-                              ? [
-                                  Shadow(
-                                    color: activeAccent.withValues(alpha: 0.6),
-                                    blurRadius: 20,
-                                  ),
-                                ]
-                              : null,
-                        ),
+                    IconButton.filledTonal(
+                      tooltip: 'Tăng 1°C',
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(52),
                       ),
-                      Text(
-                        'Nhiệt độ mục tiêu',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.ink.withValues(alpha: 0.5),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // Nút Tăng (+1°C)
-                  GlassIconButton(
-                    icon: Icons.add_rounded,
-                    size: 60,
-                    onTap: (isOn && currentTemp < 30)
-                        ? () => _adjustTemp(1)
-                        : null,
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: AppSpacing.md),
-
-              // Slider nhiệt độ trực quan (20°C - 30°C)
-              Row(
-                children: [
-                  Text(
-                    '20°',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.ink.withValues(alpha: 0.5),
+                      icon: const Icon(Icons.add_rounded),
+                      onPressed: (isOn && currentTemp < 32)
+                          ? () => _adjustTemp(1)
+                          : null,
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: GlassSlider(
-                      value: ((currentTemp - 20) / 10.0).clamp(0.0, 1.0),
-                      leadingIcon: Icons.ac_unit_rounded,
-                      trailingIcon: Icons.wb_sunny_rounded,
-                      onChanged: (_) {},
-                      onChangeEnd: (val) {
-                        final next = 20 + (val * 10).round();
-                        if (next != currentTemp) {
-                          _setTemp(next);
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    '30°',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.ink.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
 
         const SizedBox(height: AppSpacing.md),
 
         // ── CHẾ ĐỘ ĐIỀU HÒA (COOL, DRY, HEAT, AUTO) ──
-        GlassContainer(
-          radius: AppRadius.hero,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
-                child: Text(
-                  'CHẾ ĐỘ (MODE)',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: AppColors.ink.withValues(alpha: 0.6),
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: scheme.surface,
+          shape: cardShape,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Chế độ hoạt động',
+                  style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
                   ),
                 ),
-              ),
-              Row(
-                children: [
-                  _modeCard(
-                    'COOL',
-                    'Làm lạnh',
-                    Icons.ac_unit_rounded,
-                    currentMode,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  _modeCard(
-                    'DRY',
-                    'Hút ẩm',
-                    Icons.water_drop_outlined,
-                    currentMode,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  _modeCard(
-                    'HEAT',
-                    'Sưởi ấm',
-                    Icons.wb_sunny_rounded,
-                    currentMode,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  _modeCard(
-                    'AUTO',
-                    'Tự động',
-                    Icons.auto_mode_rounded,
-                    currentMode,
-                  ),
-                ],
-              ),
-            ],
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    _modeCard(
+                      'COOL',
+                      'Lạnh',
+                      Icons.ac_unit_rounded,
+                      currentMode,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _modeCard(
+                      'DRY',
+                      'Hút ẩm',
+                      Icons.water_drop_outlined,
+                      currentMode,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _modeCard(
+                      'HEAT',
+                      'Sưởi',
+                      Icons.wb_sunny_rounded,
+                      currentMode,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _modeCard(
+                      'AUTO',
+                      'Tự động',
+                      Icons.auto_mode_rounded,
+                      currentMode,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
 
         const SizedBox(height: AppSpacing.md),
 
         // ── TỐC ĐỘ QUẠT (FAN) & ĐẢO GIÓ (SWING) ──
-        GlassContainer(
-          radius: AppRadius.hero,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'TỐC ĐỘ GIÓ (FAN)',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: AppColors.ink.withValues(alpha: 0.6),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    Text(
-                      'ĐẢO GIÓ',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: AppColors.ink.withValues(alpha: 0.6),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                  ],
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: scheme.surface,
+          shape: cardShape,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.xs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Tốc độ quạt',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              Row(
-                children: [
-                  // Tốc độ quạt (Segmented control)
-                  Expanded(
-                    flex: 3,
-                    child: Row(
-                      children: [
-                        _fanSegment('AUTO', 'Auto', currentFan),
-                        const SizedBox(width: 4),
-                        _fanSegment('LOW', '1', currentFan),
-                        const SizedBox(width: 4),
-                        _fanSegment('MID', '2', currentFan),
-                        const SizedBox(width: 4),
-                        _fanSegment('HIGH', '3', currentFan),
-                      ],
-                    ),
+                const SizedBox(height: AppSpacing.sm),
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  expandedInsets: EdgeInsets.zero,
+                  segments: const [
+                    ButtonSegment(value: 'AUTO', label: Text('Auto')),
+                    ButtonSegment(value: 'LOW', label: Text('Nhẹ')),
+                    ButtonSegment(value: 'MID', label: Text('Vừa')),
+                    ButtonSegment(value: 'HIGH', label: Text('Mạnh')),
+                  ],
+                  selected: {
+                    const {'AUTO', 'LOW', 'MID', 'HIGH'}.contains(currentFan)
+                        ? currentFan
+                        : 'AUTO',
+                  },
+                  onSelectionChanged: (sel) => _setFan(sel.single),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: Icon(
+                    Icons.air_rounded,
+                    color: isSwing ? activeAccent : scheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  // Nút bấm Đảo gió (Swing toggle)
-                  Expanded(
-                    flex: 1,
-                    child: GestureDetector(
-                      onTap: _toggleSwing,
-                      child: AnimatedContainer(
-                        duration: GlassTokens.durationFast,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: isSwing
-                              ? activeAccent.withValues(alpha: 0.25)
-                              : AppColors.ink.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          border: Border.all(
-                            color: isSwing
-                                ? activeAccent
-                                : AppColors.ink.withValues(alpha: 0.15),
-                            width: 1.5,
-                          ),
-                          boxShadow: isSwing
-                              ? GlassTokens.glow(activeAccent, intensity: 0.6)
-                              : null,
-                        ),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.air_rounded,
-                              color: isSwing ? AppColors.ink : AppColors.ink54,
-                              size: 20,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isSwing ? 'BẬT' : 'TẮT',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: isSwing
-                                    ? AppColors.ink
-                                    : AppColors.ink54,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                  title: const Text('Đảo gió (Swing)'),
+                  value: isSwing,
+                  onChanged: (_) => _toggleSwing(),
+                ),
+              ],
+            ),
           ),
         ),
 
         const SizedBox(height: AppSpacing.md),
 
-        // ── HẸN GIỜ (TIMER) & CÁC CHỨC NĂNG THỰC TẾ (TURBO, ECO, SLEEP) ──
-        GlassContainer(
-          radius: AppRadius.hero,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Hàng Hẹn Giờ
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.timer_outlined,
-                        color: isTimerActive
-                            ? AppColors.auroraMint
-                            : AppColors.ink.withValues(alpha: 0.6),
-                        size: 20,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'HẸN GIỜ TẮT',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: AppColors.ink.withValues(alpha: 0.7),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            isTimerActive
-                                ? 'Tự tắt sau: $timerHour giờ ${timerHalfHour ? "30 phút" : ""}'
-                                : 'Chưa thiết lập hẹn giờ',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: isTimerActive
-                                  ? AppColors.auroraMint
-                                  : AppColors.ink.withValues(alpha: 0.45),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+        // ── CÀI ĐẶT NHANH & HẸN GIỜ TẮT ──
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: scheme.surface,
+          shape: cardShape,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.timer_outlined,
+                    color: isTimerActive
+                        ? scheme.secondary
+                        : scheme.onSurfaceVariant,
                   ),
-                  if (isTimerActive)
-                    GestureDetector(
-                      onTap: _cancelTimer,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.auroraError.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          border: Border.all(
-                            color: AppColors.auroraError.withValues(alpha: 0.5),
+                  title: const Text('Hẹn giờ tắt'),
+                  subtitle: Text(
+                    isTimerActive
+                        ? 'Tự tắt sau: $timerHour giờ ${timerHalfHour ? "30 phút" : ""}'
+                        : 'Chưa thiết lập hẹn giờ',
+                  ),
+                  trailing: isTimerActive
+                      ? TextButton(
+                          onPressed: _cancelTimer,
+                          style: TextButton.styleFrom(
+                            foregroundColor: scheme.error,
                           ),
+                          child: const Text('Hủy'),
+                        )
+                      : FilledButton.tonal(
+                          onPressed: () =>
+                              _openTimerSheet(context, activeAccent),
+                          child: const Text('Cài đặt'),
                         ),
-                        child: Text(
-                          'HỦY',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: AppColors.auroraError,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    GestureDetector(
-                      onTap: () =>
-                          setState(() => _showTimerSheet = !_showTimerSheet),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.ink.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          border: Border.all(
-                            color: AppColors.ink.withValues(alpha: 0.2),
-                          ),
-                        ),
-                        child: Text(
-                          _showTimerSheet ? 'ĐÓNG' : 'CÀI ĐẶT',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: AppColors.ink,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-
-              // Bảng cài đặt giờ mở rộng khi bấm "CÀI ĐẶT"
-              if (_showTimerSheet && !isTimerActive) ...[
-                const SizedBox(height: AppSpacing.md),
-                Divider(color: AppColors.ink.withValues(alpha: 0.08)),
-                const SizedBox(height: AppSpacing.sm),
+                  onTap: isTimerActive
+                      ? _cancelTimer
+                      : () => _openTimerSheet(context, activeAccent),
+                ),
+                const Divider(height: AppSpacing.md),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Thời gian hẹn giờ:',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.ink.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    Text(
-                      '$_selectedTimerHour giờ ${_isHalfHour ? "30 phút" : "00 phút"}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: activeAccent,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    _presetButton('TURBO', 'Làm mát nhanh', Icons.bolt_rounded),
+                    const SizedBox(width: AppSpacing.sm),
+                    _presetButton('ECO', 'Tiết kiệm điện', Icons.eco_rounded),
+                    const SizedBox(width: AppSpacing.sm),
+                    _presetButton('SLEEP', 'Chế độ ngủ', Icons.bedtime_rounded),
                   ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                // Chọn số giờ
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [1, 2, 3, 4, 6, 8, 12].map((h) {
-                      final selected = _selectedTimerHour == h;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: GestureDetector(
-                          onTap: () => setState(() => _selectedTimerHour = h),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? activeAccent
-                                  : AppColors.ink.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(AppRadius.sm),
-                            ),
-                            child: Text(
-                              '${h}h',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: selected ? Colors.white : AppColors.ink,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                // Toggle thêm 30 phút
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Cộng thêm 30 phút',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.ink.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    GlassToggle(
-                      value: _isHalfHour,
-                      size: 0.8,
-                      onChanged: (val) => setState(() => _isHalfHour = val),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _applyTimer,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: activeAccent,
-                      foregroundColor: AppColors.ink,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                    ),
-                    child: const Text(
-                      'KÍCH HOẠT HẸN GIỜ (SET_TIMER)',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
                 ),
               ],
-
-              const SizedBox(height: AppSpacing.md),
-              Divider(color: AppColors.ink.withValues(alpha: 0.08)),
-              const SizedBox(height: AppSpacing.xs),
-
-              // Hàng tính năng thực tế: TURBO, ECO, SLEEP
-              Row(
-                children: [
-                  _presetButton('TURBO', 'Làm mát nhanh', Icons.bolt_rounded),
-                  const SizedBox(width: AppSpacing.sm),
-                  _presetButton('ECO', 'Tiết kiệm điện', Icons.eco_rounded),
-                  const SizedBox(width: AppSpacing.sm),
-                  _presetButton('SLEEP', 'Chế độ ngủ', Icons.bedtime_rounded),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ],
+    );
+  }
+
+  void _openTimerSheet(BuildContext context, Color activeAccent) {
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.lg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Hẹn giờ tắt điều hòa',
+                  style: Theme.of(
+                    sheetContext,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Tắt sau $_selectedTimerHour giờ ${_isHalfHour ? "30 phút" : "00 phút"}',
+                  style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
+                    color: activeAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final h in [1, 2, 3, 4, 6, 8, 12])
+                      ChoiceChip(
+                        label: Text('${h}h'),
+                        selected: _selectedTimerHour == h,
+                        onSelected: (_) {
+                          setState(() => _selectedTimerHour = h);
+                          setSheetState(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Cộng thêm 30 phút'),
+                  value: _isHalfHour,
+                  onChanged: (val) {
+                    setState(() => _isHalfHour = val);
+                    setSheetState(() {});
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _applyTimer();
+                  },
+                  child: const Text('Kích hoạt hẹn giờ'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -746,80 +516,46 @@ class _AirConditionerControlsState
     final isSelected = currentMode == modeKey && widget.device.isOn;
     final color = _modeAccent(modeKey);
 
+    final scheme = Theme.of(context).colorScheme;
     return Expanded(
-      child: GestureDetector(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: () => _setMode(modeKey),
         child: AnimatedContainer(
-          duration: GlassTokens.durationFast,
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          duration: const Duration(milliseconds: 180),
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           decoration: BoxDecoration(
             color: isSelected
-                ? color.withValues(alpha: 0.28)
-                : AppColors.ink.withValues(alpha: 0.05),
+                ? color.withValues(alpha: 0.16)
+                : scheme.surfaceContainerLow,
             borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(
-              color: isSelected ? color : AppColors.ink.withValues(alpha: 0.12),
-              width: 1.5,
+              color: isSelected ? color : scheme.outlineVariant,
+              width: isSelected ? 1.5 : 1,
             ),
-            boxShadow: isSelected
-                ? GlassTokens.glow(color, intensity: 0.7)
-                : null,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 icon,
-                color: isSelected
-                    ? color
-                    : AppColors.ink.withValues(alpha: 0.6),
-                size: 22,
+                color: isSelected ? color : scheme.onSurfaceVariant,
+                size: 20,
               ),
               const SizedBox(height: 4),
               Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected ? AppColors.ink : AppColors.ink70,
+                  color: isSelected ? color : scheme.onSurface,
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _fanSegment(String fanKey, String label, String currentFan) {
-    final isSelected = currentFan == fanKey && widget.device.isOn;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => _setFan(fanKey),
-        child: AnimatedContainer(
-          duration: GlassTokens.durationFast,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.ink.withValues(alpha: 0.22)
-                : AppColors.ink.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(
-              color: isSelected
-                  ? AppColors.ink
-                  : AppColors.ink.withValues(alpha: 0.12),
-              width: 1,
-            ),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? AppColors.ink : AppColors.ink60,
-              ),
-            ),
           ),
         ),
       ),
@@ -828,45 +564,297 @@ class _AirConditionerControlsState
 
   Widget _presetButton(String presetKey, String label, IconData icon) {
     return Expanded(
-      child: GestureDetector(
-        onTap: () => _applyPreset(presetKey),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-          decoration: BoxDecoration(
-            color: AppColors.ink.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: AppColors.ink.withValues(alpha: 0.12)),
+      child: Tooltip(
+        message: label,
+        child: FilledButton.tonalIcon(
+          onPressed: () => _applyPreset(presetKey),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 14, color: AppColors.ink70),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  presetKey,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ),
-            ],
+          icon: Icon(icon, size: 16),
+          label: Text(
+            presetKey,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
           ),
         ),
       ),
     );
   }
+}
 
-  IconData _getModeIcon(String mode) {
-    return switch (mode.toUpperCase()) {
-      'COOL' => Icons.ac_unit_rounded,
-      'DRY' => Icons.water_drop_outlined,
-      'HEAT' => Icons.wb_sunny_rounded,
-      'AUTO' => Icons.auto_mode_rounded,
-      _ => Icons.ac_unit_rounded,
-    };
+class _AcArcDial extends StatefulWidget {
+  const _AcArcDial({
+    required this.temperature,
+    required this.minTemp,
+    required this.maxTemp,
+    required this.mode,
+    required this.isOn,
+    required this.accent,
+    required this.subtitle,
+    required this.onDragTemp,
+    required this.onCommitTemp,
+  });
+
+  final int temperature;
+  final int minTemp;
+  final int maxTemp;
+  final String mode;
+  final bool isOn;
+  final Color accent;
+  final String subtitle;
+  final ValueChanged<int> onDragTemp;
+  final ValueChanged<int> onCommitTemp;
+
+  @override
+  State<_AcArcDial> createState() => _AcArcDialState();
+}
+
+class _AcArcDialState extends State<_AcArcDial> {
+  static const double _size = 232;
+  static const double _startAngle = 3 * math.pi / 4; // 135°
+  static const double _sweepAngle = 3 * math.pi / 2; // 270°
+
+  int? _latestTemp;
+
+  int _tempFromOffset(Offset localPosition) {
+    final center = const Offset(_size / 2, _size / 2);
+    final vector = localPosition - center;
+    var angle = math.atan2(vector.dy, vector.dx);
+    if (angle < 0) angle += 2 * math.pi;
+    var rel = angle - _startAngle;
+    if (rel < 0) rel += 2 * math.pi;
+    // Clamp dead bottom zone (270°..360° relative) to nearest end
+    if (rel > _sweepAngle) {
+      final deadSpan = 2 * math.pi - _sweepAngle;
+      rel = rel - _sweepAngle < deadSpan / 2 ? _sweepAngle : 0.0;
+    }
+    final progress = (rel / _sweepAngle).clamp(0.0, 1.0);
+    return (widget.minTemp + progress * (widget.maxTemp - widget.minTemp))
+        .round()
+        .clamp(widget.minTemp, widget.maxTemp);
   }
+
+  void _updateFromLocal(Offset pos) {
+    final next = _tempFromOffset(pos);
+    if (next != _latestTemp) {
+      HapticFeedback.selectionClick();
+    }
+    _latestTemp = next;
+    widget.onDragTemp(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress =
+        ((widget.temperature - widget.minTemp) /
+                (widget.maxTemp - widget.minTemp))
+            .clamp(0.0, 1.0);
+
+    return GestureDetector(
+      onPanStart: (details) => _updateFromLocal(details.localPosition),
+      onPanUpdate: (details) => _updateFromLocal(details.localPosition),
+      onPanEnd: (_) {
+        final next = _latestTemp ?? widget.temperature;
+        _latestTemp = null;
+        widget.onCommitTemp(next);
+      },
+      onTapUp: (details) {
+        final next = _tempFromOffset(details.localPosition);
+        _latestTemp = null;
+        widget.onCommitTemp(next);
+      },
+      child: SizedBox(
+        width: _size,
+        height: _size - 16,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            CustomPaint(
+              size: const Size(_size, _size),
+              painter: _AcArcPainter(
+                progress: progress,
+                accent: widget.accent,
+                isOn: widget.isOn,
+                startAngle: _startAngle,
+                sweepAngle: _sweepAngle,
+              ),
+            ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: widget.accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Text(
+                    widget.mode,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                      color: widget.isOn ? widget.accent : AppColors.ink54,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${widget.temperature}°C',
+                  style: theme.textTheme.displayMedium?.copyWith(
+                    fontSize: 48,
+                    fontWeight: FontWeight.w700,
+                    color: widget.isOn ? AppColors.ink : AppColors.ink38,
+                    height: 1.05,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  widget.subtitle,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: AppColors.ink54,
+                  ),
+                ),
+              ],
+            ),
+            Positioned(
+              left: 34,
+              bottom: 6,
+              child: Text(
+                '${widget.minTemp}°',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink54,
+                ),
+              ),
+            ),
+            Positioned(
+              right: 34,
+              bottom: 6,
+              child: Text(
+                '${widget.maxTemp}°',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink54,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AcArcPainter extends CustomPainter {
+  const _AcArcPainter({
+    required this.progress,
+    required this.accent,
+    required this.isOn,
+    required this.startAngle,
+    required this.sweepAngle,
+  });
+
+  final double progress;
+  final Color accent;
+  final bool isOn;
+  final double startAngle;
+  final double sweepAngle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 22;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    // Outer tick marks
+    const tickCount = 16;
+    final tickPaint = Paint()..strokeCap = StrokeCap.round;
+    for (var i = 0; i <= tickCount; i++) {
+      final t = i / tickCount;
+      final a = startAngle + t * sweepAngle;
+      final inner = radius + 8;
+      final outer = radius + (i % 4 == 0 ? 14 : 11);
+      tickPaint
+        ..strokeWidth = i % 4 == 0 ? 1.8 : 1.1
+        ..color = (t <= progress && isOn)
+            ? accent.withValues(alpha: 0.75)
+            : AppColors.ink.withValues(alpha: 0.16);
+      canvas.drawLine(
+        Offset(
+          center.dx + math.cos(a) * inner,
+          center.dy + math.sin(a) * inner,
+        ),
+        Offset(
+          center.dx + math.cos(a) * outer,
+          center.dy + math.sin(a) * outer,
+        ),
+        tickPaint,
+      );
+    }
+
+    // Track arc
+    final trackPaint = Paint()
+      ..color = AppColors.ink.withValues(alpha: 0.09)
+      ..strokeWidth = 12
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, startAngle, sweepAngle, false, trackPaint);
+
+    // Active progress arc
+    if (progress > 0) {
+      final activePaint = Paint()
+        ..color = isOn ? accent : AppColors.ink38
+        ..strokeWidth = 12
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        rect,
+        startAngle,
+        sweepAngle * progress,
+        false,
+        activePaint,
+      );
+    }
+
+    // Thumb indicator
+    final thumbAngle = startAngle + sweepAngle * progress;
+    final thumbCenter = Offset(
+      center.dx + math.cos(thumbAngle) * radius,
+      center.dy + math.sin(thumbAngle) * radius,
+    );
+    canvas.drawCircle(
+      thumbCenter,
+      10,
+      Paint()..color = isOn ? accent.withValues(alpha: 0.25) : Colors.black12,
+    );
+    canvas.drawCircle(thumbCenter, 7, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      thumbCenter,
+      7,
+      Paint()
+        ..color = isOn ? accent : AppColors.ink38
+        ..strokeWidth = 2.5
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_AcArcPainter old) =>
+      old.progress != progress || old.accent != accent || old.isOn != isOn;
 }

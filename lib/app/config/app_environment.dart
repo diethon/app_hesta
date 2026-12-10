@@ -49,7 +49,11 @@ enum AppEnvironment {
   String get notificationWsUrl => wsUrl;
 
   String? get localFallCameraBaseUrl {
-    if (this != AppEnvironment.development) return null;
+    // VPS development builds use the same home-scoped camera as production.
+    if (this != AppEnvironment.development ||
+        Uri.parse(baseUrl).scheme == 'https') {
+      return null;
+    }
     const configured = String.fromEnvironment('AI_CAMERA_BASE_URL');
     return configured.isNotEmpty ? configured : 'http://10.0.2.2:5000';
   }

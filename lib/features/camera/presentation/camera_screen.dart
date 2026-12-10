@@ -320,9 +320,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                   itemCount: cameras.length + (showFallCamera ? 1 : 0),
                   separatorBuilder: (_, __) =>
                       const SizedBox(width: AppSpacing.sm),
-                  itemBuilder: (context, index) => index < cameras.length
-                      ? tile(cameras[index], compact: false)
-                      : fallTile(compact: false),
+                  itemBuilder: (context, index) => showFallCamera && index == 0
+                      ? fallTile(compact: false)
+                      : tile(
+                          cameras[showFallCamera ? index - 1 : index],
+                          compact: false,
+                        ),
                 ),
               ),
           ],

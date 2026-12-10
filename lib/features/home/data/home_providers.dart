@@ -5,6 +5,8 @@ import '../../authentication/data/auth_providers.dart';
 import '../../authentication/presentation/auth_controller.dart';
 import 'models/home_dto.dart';
 
+final selectedHomeIdProvider = StateProvider<String?>((ref) => null);
+
 final myHomesProvider = FutureProvider.autoDispose<List<HomeDto>>((ref) async {
   if (kUseMockData) {
     return const [
@@ -45,10 +47,50 @@ final myHomesProvider = FutureProvider.autoDispose<List<HomeDto>>((ref) async {
   return const [];
 });
 
-final currentHomeIdProvider = Provider.autoDispose<String?>((ref) {
+final currentHomeProvider = Provider.autoDispose<HomeDto?>((ref) {
   final homes = ref.watch(myHomesProvider).valueOrNull;
-  if (homes != null && homes.isNotEmpty) {
-    return homes.first.id;
+  if (homes == null || homes.isEmpty) return null;
+  final selectedId = ref.watch(selectedHomeIdProvider);
+  if (selectedId != null) {
+    for (final home in homes) {
+      if (home.id == selectedId) return home;
+    }
   }
-  return null;
+  return homes.first;
 });
+
+final currentHomeIdProvider = Provider.autoDispose<String?>((ref) {
+  return ref.watch(currentHomeProvider)?.id;
+});
+
+final homeActionsProvider = Provider<HomeActions>((ref) => HomeActions(ref));
+
+class HomeActions {
+  const HomeActions(this._ref);
+  final Ref _ref;
+
+  Future<HomeDto> createHome(String name) async {
+    final client = _ref.read(cloudApiClientProvider);
+    final res = await client.post<Map<String, dynamic>>(
+      '/api/v1/homes',
+      data: {'name': name.trim()},
+    );
+    final result = res.data?['result'];
+    if (result is! Map) {
+      throw const FormatException('Không thể tạo ngôi nhà');
+    }
+    final created = HomeDto.fromJson(Map<String, dynamic>.from(result));
+    _ref.invalidate(myHomesProvider);
+    _ref.read(selectedHomeIdProvider.notifier).state = created.id;
+    return created;
+  }
+
+  Future<void> renameHome(String homeId, String name) async {
+    final client = _ref.read(cloudApiClientProvider);
+    await client.put<Map<String, dynamic>>(
+      '/api/v1/homes/${Uri.encodeComponent(homeId)}',
+      data: {'name': name.trim()},
+    );
+    _ref.invalidate(myHomesProvider);
+  }
+}
