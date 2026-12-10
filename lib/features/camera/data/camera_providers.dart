@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/config/providers.dart';
 import '../../../core/network/network_client.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../authentication/data/auth_providers.dart' show kUseMockData;
@@ -15,7 +16,10 @@ final cameraRepositoryProvider = Provider<CameraRepository>((ref) {
   if (kUseMockData) {
     return MockCameraRepository();
   }
-  return ApiCameraRepository(ref.watch(cloudApiClientProvider));
+  return ApiCameraRepository(
+    ref.watch(cloudApiClientProvider),
+    cameraReadBaseUrl: ref.watch(appEnvironmentProvider).fallCameraBaseUrl,
+  );
 });
 
 class ActiveFallState {
@@ -125,24 +129,8 @@ class ActiveFallController extends StateNotifier<ActiveFallState> {
     if (!mounted || status == null) {
       return;
     }
+    // Shared camera status is for the HUD. SOS incidents arrive from the backend.
     state = state.copyWith(aiStatus: status);
-    if (status.alert && state.incident == null) {
-      final detected = FallIncident(
-        id: 'ai-fall-${DateTime.now().millisecondsSinceEpoch}',
-        roomName: 'Camera Phòng Khách',
-        incidentType: status.incidentType != 'NONE'
-            ? status.incidentType
-            : 'ACCIDENTAL_FALL',
-        state: 'DETECTED',
-        confidenceScore: 0.96,
-        countdownRemainingSec: 30,
-        metrics: status.metrics,
-        snapshotUrl: videoFeedUrl.isNotEmpty
-            ? videoFeedUrl
-            : 'http://10.0.2.2:5000/video_feed',
-      );
-      triggerAlert(detected);
-    }
   }
 
   void triggerAlert(FallIncident incident) {

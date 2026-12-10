@@ -10,6 +10,8 @@ import '../../../app/theme/glass_tokens.dart';
 import '../../../core/widgets/glass/glass.dart';
 import '../../authentication/data/auth_providers.dart' show kUseMockData;
 import '../../devices/presentation/device_visuals.dart';
+import '../../groups/data/device_group_providers.dart';
+import '../../groups/presentation/widgets/device_group_editor_sheet.dart';
 import '../../home/data/home_providers.dart';
 import '../data/room_providers.dart';
 import '../domain/room.dart';
@@ -22,6 +24,7 @@ class RoomsScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final rooms = ref.watch(roomsProvider);
+    final groups = ref.watch(deviceGroupsControllerProvider).groups;
     final totalDevices = rooms.fold<int>(0, (sum, r) => sum + r.deviceCount);
 
     return Scaffold(
@@ -42,7 +45,7 @@ class RoomsScreen extends ConsumerWidget {
                 GlassIconButton(
                   icon: Icons.create_new_folder_outlined,
                   tooltip: 'Tạo phòng mới',
-                  onTap: () => _showCreateRoomDialog(context, ref),
+                  onTap: () => showCreateRoomDialog(context, ref),
                 ),
                 GlassIconButton(
                   icon: Icons.add_rounded,
@@ -72,6 +75,66 @@ class RoomsScreen extends ConsumerWidget {
                   l10n.totalDevicesConnected(totalDevices),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                GlassCard(
+                  radius: AppRadius.lg,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  onTap: () => context.push('/groups'),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.14,
+                          ),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Icon(
+                          Icons.layers_rounded,
+                          color: theme.colorScheme.primary,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm + 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Nhóm thiết bị',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${groups.length} nhóm điều khiển hàng loạt',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.62,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tạo nhóm thiết bị mới',
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                        onPressed: () => showDeviceGroupEditorSheet(context),
+                      ),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -105,7 +168,7 @@ class RoomsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _showCreateRoomDialog(
+  static Future<void> showCreateRoomDialog(
     BuildContext context,
     WidgetRef ref,
   ) async {
@@ -119,7 +182,7 @@ class RoomsScreen extends ConsumerWidget {
       isScrollControlled: true,
       builder: (_) => const _CreateRoomSheet(),
     );
-    if (result == null) return;
+    if (result == null || !context.mounted) return;
     final roomName = result.name;
     final selectedIcon = result.icon;
 

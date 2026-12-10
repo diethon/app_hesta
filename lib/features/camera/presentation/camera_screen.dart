@@ -216,6 +216,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
     final feed = _MainFeedPlayer(
       name: isFall ? _fallCameraName : (selected?.name ?? 'Camera'),
       streamUrl: streamUrl,
+      sendPerceptionAuth: !isFall,
       aiRunning: isFall
           ? (fallStatus?.isOnline ?? false)
           : (selected?.running ?? false),
@@ -320,9 +321,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                 itemCount: cameras.length + 1,
                 separatorBuilder: (_, __) =>
                     const SizedBox(width: AppSpacing.sm),
-                itemBuilder: (context, index) => index < cameras.length
-                    ? tile(cameras[index], compact: false)
-                    : fallTile(compact: false),
+                itemBuilder: (context, index) => index == 0
+                    ? fallTile(compact: false)
+                    : tile(cameras[index - 1], compact: false),
               ),
             ),
           ],
@@ -451,6 +452,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                           isFall
                               ? _fallCameraName
                               : (selected?.name ?? 'Camera'),
+                          sendPerceptionAuth: !isFall,
                         ),
                       ),
                     ),
@@ -544,7 +546,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
   }
 }
 
-void _openFullscreen(BuildContext context, String url, String name) {
+void _openFullscreen(
+  BuildContext context,
+  String url,
+  String name, {
+  required bool sendPerceptionAuth,
+}) {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   Navigator.of(context, rootNavigator: true)
       .push(
@@ -554,7 +561,7 @@ void _openFullscreen(BuildContext context, String url, String name) {
             body: Stack(
               fit: StackFit.expand,
               children: [
-                MjpegView(url: url),
+                MjpegView(url: url, sendPerceptionAuth: sendPerceptionAuth),
                 Positioned(
                   top: AppSpacing.lg,
                   left: AppSpacing.lg,
@@ -593,6 +600,7 @@ class _MainFeedPlayer extends StatefulWidget {
   const _MainFeedPlayer({
     required this.name,
     required this.streamUrl,
+    required this.sendPerceptionAuth,
     required this.aiRunning,
     required this.loading,
     required this.pulseAnimation,
@@ -602,6 +610,7 @@ class _MainFeedPlayer extends StatefulWidget {
 
   final String name;
   final String streamUrl;
+  final bool sendPerceptionAuth;
   final bool aiRunning;
   final bool loading;
   final String? purpose;
@@ -659,6 +668,7 @@ class _MainFeedPlayerState extends State<_MainFeedPlayer> {
             // Khung đã đúng tỉ lệ ảnh nên cover không cắt hình, không viền đen.
             MjpegView(
               url: widget.streamUrl,
+              sendPerceptionAuth: widget.sendPerceptionAuth,
               fit: BoxFit.cover,
               onFrameSize: widget.onFrameSize,
             ),
@@ -736,8 +746,12 @@ class _MainFeedPlayerState extends State<_MainFeedPlayer> {
                     icon: Icons.fullscreen_rounded,
                     size: 36,
                     iconColor: Colors.white,
-                    onTap: () =>
-                        _openFullscreen(context, widget.streamUrl, widget.name),
+                    onTap: () => _openFullscreen(
+                      context,
+                      widget.streamUrl,
+                      widget.name,
+                      sendPerceptionAuth: widget.sendPerceptionAuth,
+                    ),
                   ),
                 ],
               ),

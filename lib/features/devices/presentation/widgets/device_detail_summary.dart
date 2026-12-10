@@ -44,117 +44,133 @@ class DeviceDetailHeader extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
+        color: colors.surface,
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
+          horizontal: AppSpacing.xs,
           vertical: AppSpacing.xs,
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return Row(
-              children: [
-                IconButton(
-                  onPressed: onClose,
-                  icon: const Icon(Icons.close_rounded),
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Tooltip(
-                    message: vi ? 'Sửa tên thiết bị' : 'Edit device name',
-                    child: InkWell(
-                      onTap: onEdit,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    device.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
+        child: Row(
+          children: [
+            IconButton(
+              onPressed: onClose,
+              icon: const Icon(Icons.arrow_back_rounded),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Tooltip(
+                message: vi ? 'Sửa tên thiết bị' : 'Edit device name',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onEdit,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  device.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                const SizedBox(width: AppSpacing.xs),
-                                Icon(
-                                  Icons.edit_outlined,
-                                  size: 14,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.circle,
-                                  size: 7,
-                                  color: online
-                                      ? const Color(0xFF16A46F)
-                                      : colors.error,
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
-                                Expanded(
-                                  child: Text(
-                                    '$status · $roomName',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                    ),
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Icon(
+                                Icons.edit_outlined,
+                                size: 14,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.circle,
+                                size: 7,
+                                color: online
+                                    ? const Color(0xFF0D7A56)
+                                    : colors.error,
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  '$status · $roomName',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ],
-                        ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-                if (constraints.maxWidth >= 420) ...[
-                  IconButton(
-                    onPressed: onAssistant,
-                    icon: const Icon(Icons.auto_awesome_outlined),
-                    tooltip: assistantLabel,
-                  ),
-                  IconButton(
-                    onPressed: onReport,
-                    icon: const Icon(Icons.build_outlined),
-                    tooltip: reportLabel,
-                  ),
-                  IconButton(
-                    onPressed: onToggleFavorite,
-                    icon: Icon(favoriteIcon),
-                    tooltip: favoriteLabel,
-                  ),
-                ] else
-                  PopupMenuButton<VoidCallback>(
-                    icon: const Icon(Icons.more_vert_rounded),
-                    onSelected: (action) => action(),
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: onAssistant,
-                        child: Text(assistantLabel),
-                      ),
-                      PopupMenuItem(value: onReport, child: Text(reportLabel)),
-                      PopupMenuItem(
-                        value: onToggleFavorite,
-                        child: Text(favoriteLabel),
-                      ),
+              ),
+            ),
+            IconButton(
+              onPressed: onToggleFavorite,
+              icon: Icon(
+                favoriteIcon,
+                color: device.isFavorite
+                    ? const Color(0xFFD97706)
+                    : colors.onSurfaceVariant,
+              ),
+              tooltip: favoriteLabel,
+            ),
+            PopupMenuButton<VoidCallback>(
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (action) => action(),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: onAssistant,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.auto_awesome_outlined, size: 18),
+                      const SizedBox(width: 10),
+                      Text(assistantLabel),
                     ],
                   ),
+                ),
+                PopupMenuItem(
+                  value: onReport,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.build_outlined, size: 18),
+                      const SizedBox(width: 10),
+                      Text(reportLabel),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  value: onEdit,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit_outlined, size: 18),
+                      const SizedBox(width: 10),
+                      Text(vi ? 'Sửa tên & phòng' : 'Edit name & room'),
+                    ],
+                  ),
+                ),
               ],
-            );
-          },
+            ),
+          ],
         ),
       ),
     );
@@ -166,12 +182,30 @@ class DeviceDetailSummary extends StatelessWidget {
     required this.device,
     required this.onTogglePower,
     required this.onEditWattage,
+    this.showEnergyDetails = false,
+    this.energyKwh,
+    this.energyCostVnd,
+    this.ratedWattage,
+    this.lastSeen,
+    this.shadowDeltaCount = 0,
+    this.isReconcilingShadow = false,
+    this.onRetryConnection,
+    this.onReconcileShadow,
     super.key,
   });
 
   final Device device;
   final VoidCallback? onTogglePower;
   final VoidCallback onEditWattage;
+  final bool showEnergyDetails;
+  final double? energyKwh;
+  final num? energyCostVnd;
+  final num? ratedWattage;
+  final DateTime? lastSeen;
+  final int shadowDeltaCount;
+  final bool isReconcilingShadow;
+  final VoidCallback? onRetryConnection;
+  final VoidCallback? onReconcileShadow;
 
   @override
   Widget build(BuildContext context) {
@@ -191,32 +225,32 @@ class DeviceDetailSummary extends StatelessWidget {
         };
     final powerColor = switch (device.type) {
       DeviceType.light || DeviceType.ledRgb => const Color(0xFFF59E0B),
-      DeviceType.thermostat => const Color(0xFF0EA5E9),
-      _ => const Color(0xFF6366F1),
+      DeviceType.thermostat => colors.primary,
+      _ => colors.primary,
     };
     final active = online && device.isOn;
     final tint =
         (device.type == DeviceType.ledRgb ? device.rgbColor : null) ??
         DeviceVisuals.accent(device.type, theme.brightness);
     final (primary, secondary) = _readout(context, vi, online);
-    final watts = device.energyWatts;
+    final watts = device.energyWatts ?? ratedWattage;
+    final energy = energyKwh;
+    final cost = energyCostVnd;
+    final decimals = NumberFormat('0.#', locale.toLanguageTag());
+    final showWattage = watts != null && watts.isFinite && watts > 0;
     final powerLabel = device.isOn
         ? (vi ? 'Tắt thiết bị' : 'Turn device off')
         : (vi ? 'Bật thiết bị' : 'Turn device on');
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [colors.surfaceContainerLow, colors.surface],
-        ),
+        color: colors.surfaceContainerLow,
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.md,
-          AppSpacing.md,
+          12,
           AppSpacing.md,
           12,
         ),
@@ -228,20 +262,11 @@ class DeviceDetailSummary extends StatelessWidget {
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: Color.alphaBlend(
-                      tint.withValues(alpha: active ? 0.20 : 0.10),
-                      colors.surfaceContainerLow,
+                      tint.withValues(alpha: active ? 0.18 : 0.08),
+                      colors.surface,
                     ),
-                    border: Border.all(color: tint.withValues(alpha: 0.40)),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (active ? tint : colors.shadow).withValues(
-                          alpha: active ? 0.20 : 0.07,
-                        ),
-                        offset: const Offset(0, 4),
-                        blurRadius: 14,
-                      ),
-                    ],
+                    border: Border.all(color: tint.withValues(alpha: 0.35)),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: DeviceArtwork(
                     deviceType: device.rawType ?? device.type.name,
@@ -249,7 +274,7 @@ class DeviceDetailSummary extends StatelessWidget {
                     isOn: device.isOn,
                     isOnline: online,
                     gateState: device.gateState,
-                    size: 68,
+                    size: 54,
                     fallbackIcon: DeviceVisuals.iconFor(device),
                   ),
                 ),
@@ -305,23 +330,242 @@ class DeviceDetailSummary extends StatelessWidget {
                 ],
               ],
             ),
-            if (watts != null && watts.isFinite && watts > 0) ...[
+            if (showWattage || energy != null || lastSeen != null) ...[
               const SizedBox(height: AppSpacing.sm),
-              ActionChip(
-                avatar: const Icon(Icons.bolt_rounded, size: 16),
-                label: Text(
-                  '${NumberFormat('0.#', locale.toLanguageTag()).format(watts)} W',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (showWattage)
+                    Tooltip(
+                      message: vi
+                          ? 'Sửa công suất định mức'
+                          : 'Edit rated wattage',
+                      child: Material(
+                        color: colors.surface,
+                        shape: StadiumBorder(
+                          side: BorderSide(color: colors.outlineVariant),
+                        ),
+                        child: InkWell(
+                          customBorder: const StadiumBorder(),
+                          onTap: onEditWattage,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.bolt_rounded,
+                                  size: 14,
+                                  color: colors.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  showEnergyDetails && showPower
+                                      ? '~${decimals.format(watts)} W'
+                                      : '${decimals.format(watts)} W',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (energy != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: ShapeDecoration(
+                        color: colors.surface,
+                        shape: StadiumBorder(
+                          side: BorderSide(color: colors.outlineVariant),
+                        ),
+                      ),
+                      child: Text(
+                        '${decimals.format(energy)} kWh${cost == null ? '' : ' · ${NumberFormat.decimalPattern(locale.toLanguageTag()).format(cost)} ₫'}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  if (lastSeen != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: ShapeDecoration(
+                        color: colors.surface,
+                        shape: StadiumBorder(
+                          side: BorderSide(color: colors.outlineVariant),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _formatLastSeen(lastSeen!, vi),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (!online) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                decoration: BoxDecoration(
+                  color: colors.errorContainer.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colors.error.withValues(alpha: 0.30),
+                  ),
                 ),
-                tooltip: vi ? 'Sửa công suất định mức' : 'Edit rated wattage',
-                onPressed: onEditWattage,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.wifi_off_rounded,
+                      size: 18,
+                      color: colors.error,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vi
+                                ? 'Thiết bị hiện không phản hồi'
+                                : 'Device is not responding',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.onErrorContainer,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            vi
+                                ? 'Kiểm tra nguồn điện hoặc Wi-Fi'
+                                : 'Check power or Wi-Fi connection',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11,
+                              color: colors.onErrorContainer.withValues(
+                                alpha: 0.85,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (onRetryConnection != null)
+                      TextButton(
+                        onPressed: onRetryConnection,
+                        child: Text(vi ? 'Thử kết nối lại' : 'Retry'),
+                      ),
+                  ],
+                ),
+              ),
+            ] else if (shadowDeltaCount > 0) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.sync_problem_rounded,
+                      size: 18,
+                      color: Color(0xFFD97706),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vi ? 'Chưa đồng bộ lệnh' : 'State out of sync',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: const Color(0xFF92400E),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            vi
+                                ? 'Lệch $shadowDeltaCount trạng thái với thiết bị thực tế'
+                                : '$shadowDeltaCount states pending sync',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 11,
+                              color: const Color(0xFF92400E),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (onReconcileShadow != null)
+                      FilledButton.tonal(
+                        onPressed:
+                            isReconcilingShadow ? null : onReconcileShadow,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          minimumSize: const Size(0, 32),
+                        ),
+                        child: Text(
+                          isReconcilingShadow
+                              ? (vi ? 'Đang đồng bộ...' : 'Syncing...')
+                              : (vi ? 'Đồng bộ ngay' : 'Sync now'),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ],
           ],
         ),
       ),
     );
+  }
+
+  String _formatLastSeen(DateTime time, bool vi) {
+    final diff = DateTime.now().difference(time.toLocal());
+    if (diff.inSeconds < 60) return vi ? 'Vừa cập nhật' : 'Just now';
+    if (diff.inMinutes < 60) {
+      return vi ? '${diff.inMinutes} phút trước' : '${diff.inMinutes}m ago';
+    }
+    if (diff.inHours < 24) {
+      return vi ? '${diff.inHours} giờ trước' : '${diff.inHours}h ago';
+    }
+    return vi ? '${diff.inDays} ngày trước' : '${diff.inDays}d ago';
   }
 
   (String, String?) _readout(BuildContext context, bool vi, bool online) {

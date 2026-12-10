@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/glass_tokens.dart';
+import '../../../core/network/network_client.dart';
 import '../../../core/widgets/glass/glass.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../rooms/data/room_providers.dart';
@@ -19,11 +21,14 @@ import '../domain/device.dart';
 import 'device_visuals.dart';
 import 'widgets/air_conditioner_controls.dart';
 import 'widgets/device_detail_energy.dart';
+import 'widgets/device_detail_info.dart';
 import 'widgets/device_detail_summary.dart';
 import 'widgets/led_rgb_controls.dart';
 import 'widgets/tv_remote_panel.dart';
 
 part 'widgets/device_detail_panel.dart';
+part 'widgets/device_gate_calibration.dart';
+part 'widgets/device_sensor_detail.dart';
 
 class DeviceDetailScreen extends ConsumerStatefulWidget {
   const DeviceDetailScreen({
@@ -41,21 +46,39 @@ class DeviceDetailScreen extends ConsumerStatefulWidget {
 
 class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
   DeviceUptimeInfo? _uptimeInfo;
+
   @override
   void initState() {
     super.initState();
-    Future.microtask(() async {
-      final notifier = ref.read(devicesControllerProvider.notifier);
-      try {
-        await notifier.fetchDeviceHealth(widget.deviceId);
-      } catch (_) {}
-      try {
-        final uptime = await notifier.getDeviceUptime(widget.deviceId);
-        if (mounted) {
-          setState(() => _uptimeInfo = uptime);
-        }
-      } catch (_) {}
-    });
+    _loadInsights();
+  }
+
+  @override
+  void didUpdateWidget(covariant DeviceDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.deviceId == oldWidget.deviceId) return;
+    _uptimeInfo = null;
+    _loadInsights();
+  }
+
+  void _loadInsights() {
+    final id = widget.deviceId;
+    unawaited(
+      Future.microtask(() async {
+        if (!mounted || widget.deviceId != id) return;
+        final notifier = ref.read(devicesControllerProvider.notifier);
+        try {
+          await notifier.fetchDeviceHealth(id);
+        } catch (_) {}
+        if (!mounted || widget.deviceId != id) return;
+        try {
+          final uptime = await notifier.getDeviceUptime(id);
+          if (mounted && widget.deviceId == id) {
+            setState(() => _uptimeInfo = uptime);
+          }
+        } catch (_) {}
+      }),
+    );
   }
 
   @override
@@ -70,7 +93,11 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
                 ? const CircularProgressIndicator()
                 : EmptyView(message: context.l10n.emptyTitle),
           )
-        : _DeviceDetailPanel(device: device, uptimeInfo: _uptimeInfo);
+        : _DeviceDetailPanel(
+            key: ValueKey(device.id),
+            device: device,
+            uptimeInfo: _uptimeInfo,
+          );
 
     final alignRight = widget.alignRightOnWide;
     final scheme = Theme.of(context).colorScheme;
@@ -688,7 +715,7 @@ class _MainControls extends ConsumerWidget {
         device: device,
         accent: accent,
       ),
-      DeviceType.fan => _FanControls(device: device, accent: accent),
+      DeviceType.fan => _FanControls(device: device),
       DeviceType.speaker when DeviceVisuals.isPlug(device) => _SwitchControls(
         device: device,
         accent: accent,
@@ -704,7 +731,7 @@ class _MainControls extends ConsumerWidget {
         onLabel: 'Máy bơm đang hoạt động',
         offLabel: 'Máy bơm đang tắt',
       ),
-      DeviceType.sensor ||
+      DeviceType.sensor => _SensorDetail(device: device, accent: accent),
       DeviceType.camera => _SensorControls(device: device, accent: accent),
       DeviceType.tv => TvRemotePanel(device: device),
       DeviceType.computer => _ComputerControls(device: device, accent: accent),
@@ -1091,6 +1118,27 @@ class _GateControlsState extends ConsumerState<_GateControls> {
     final disableStop = offline || !isMoving;
     final targetName = device.apertureLabel;
     final canStop = !device.isDoor;
+    final vi = Localizations.localeOf(context).languageCode == 'vi';
+    final isCalibratable = const {
+      'DOOR',
+      'GATE',
+      'ROLLING_DOOR',
+      'CURTAIN',
+    }.contains(device.rawType?.toUpperCase());
+    final info = isCalibratable
+        ? ref.watch(deviceDetailInfoProvider(device.id)).valueOrNull
+        : null;
+    final reported = info?['currentState'];
+    final rawPosition = reported is Map
+        ? double.tryParse('${reported['position']}')
+        : null;
+    final position = isOpen
+        ? 1.0
+        : isClosed
+        ? 0.0
+        : rawPosition?.isFinite == true
+        ? rawPosition!.clamp(0, 100) / 100
+        : null;
 
     void sendGate(String action) {
       if (action == 'OPEN' && disableOpen) return;
@@ -1187,6 +1235,18 @@ class _GateControlsState extends ConsumerState<_GateControls> {
                   ),
                 ],
               ),
+              if (isCalibratable && position != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                LinearProgressIndicator(
+                  value: position,
+                  semanticsLabel: vi ? 'Vị trí' : 'Position',
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '${vi ? 'Vị trí' : 'Position'} ${(position * 100).round()}%',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
               const SizedBox(height: AppSpacing.lg),
               // 3 Nút lệnh: Mở (OPEN), Dừng (STOP), Đóng (CLOSE)
               Row(
@@ -1255,6 +1315,10 @@ class _GateControlsState extends ConsumerState<_GateControls> {
               }
             },
           ),
+        ],
+        if (isCalibratable) ...[
+          const SizedBox(height: AppSpacing.md),
+          _GateCalibration(device: device, enabled: !offline && !isMoving),
         ],
       ],
     );
@@ -1340,10 +1404,9 @@ class _GateActionButton extends StatelessWidget {
 }
 
 class _FanControls extends ConsumerWidget {
-  const _FanControls({required this.device, required this.accent});
+  const _FanControls({required this.device});
 
   final Device device;
-  final Color accent;
 
   /// Mức hiện tại 0..3 từ currentState.fan (OFF/LOW/MED/HIGH).
   int get _speed {
@@ -1352,13 +1415,15 @@ class _FanControls extends ConsumerWidget {
       'LOW' || '1' => 1,
       'MED' || 'MEDIUM' || '2' => 2,
       'HIGH' || '3' => 3,
-      _ => 0,
+      _ => 1,
     };
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final vi = Localizations.localeOf(context).languageCode == 'vi';
     final offline = device.status == DeviceStatus.offline;
     return GlassContainer(
       radius: AppRadius.hero,
@@ -1366,12 +1431,16 @@ class _FanControls extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(
+            vi ? 'Tốc độ quạt' : 'Fan speed',
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: AppSpacing.sm),
           GlassSegmentedControl(
             segments: [
               GlassSegment(label: l10n.deviceOff),
-              GlassSegment(label: l10n.fanLow),
-              GlassSegment(label: l10n.fanMedium),
-              GlassSegment(label: l10n.fanHigh),
+              for (final level in [1, 2, 3])
+                GlassSegment(label: vi ? 'Mức $level' : 'Level $level'),
             ],
             selectedIndex: _speed,
             onChanged: (index) {
@@ -1387,10 +1456,6 @@ class _FanControls extends ConsumerWidget {
                     ),
                   );
             },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Center(
-            child: _PowerButton(device: device, accent: accent),
           ),
         ],
       ),
@@ -1628,11 +1693,13 @@ class _GateInfoCard extends StatelessWidget {
                 size: 20,
               ),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                'Hướng dẫn điều khiển cổng',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
+              Expanded(
+                child: Text(
+                  'Hướng dẫn điều khiển cổng',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
             ],
@@ -1996,22 +2063,18 @@ class _ManualOverrideCardState extends ConsumerState<_ManualOverrideCard> {
 // PHO-034 & PHO-042: Device Hardware Health & Relay Lifespan Card
 // ─────────────────────────────────────────────────────────────────────
 class _DeviceHealthCard extends StatelessWidget {
-  const _DeviceHealthCard({required this.device, this.uptimeInfo});
+  const _DeviceHealthCard({required this.device});
 
   final Device device;
-  final DeviceUptimeInfo? uptimeInfo;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final healthPercent = device.healthPercent;
     final switchCycles = device.switchCycles;
     final maxRatedCycles = device.maxRatedCycles;
-    final uptimePercent = uptimeInfo?.uptimePercent ?? device.uptimePercent;
+    final uptimePercent = device.uptimePercent;
     final isChattering = device.chatteringWarning == true;
     final isTripped = device.safetyTripped == true;
-    final timeline =
-        uptimeInfo?.timelinePoints ?? const <UptimeTimelinePoint>[];
 
     final healthColor = isChattering || isTripped
         ? AppColors.auroraError
@@ -2173,75 +2236,6 @@ class _DeviceHealthCard extends StatelessWidget {
               ),
             ],
           ),
-          if (uptimeInfo != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Bật ${uptimeInfo!.onHours.toStringAsFixed(1)}h / ${uptimeInfo!.totalHours.toStringAsFixed(0)}h theo dõi',
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
-                color: AppColors.onDarkMuted,
-              ),
-            ),
-          ],
-          if (timeline.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm + 4),
-            Text(
-              'Timeline hoạt động 24h hôm nay',
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
-                color: AppColors.onDarkMuted,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs + 2),
-            SizedBox(
-              height: 20,
-              child: Row(
-                children: [
-                  for (final pt in timeline.take(24))
-                    Expanded(
-                      child: Tooltip(
-                        message:
-                            '${pt.hour.toString().padLeft(2, '0')}:00 • ${pt.state}',
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 1),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            color:
-                                pt.state.toUpperCase() == 'ON' ||
-                                    pt.durationSeconds > 0
-                                ? AppColors.auroraMint
-                                : AppColors.onDark.withValues(alpha: 0.1),
-                            border: Border.all(
-                              color: AppColors.onDark.withValues(alpha: 0.08),
-                              width: 0.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '00:00',
-                  style: TextStyle(fontSize: 9, color: AppColors.onDarkMuted),
-                ),
-                Text(
-                  '12:00',
-                  style: TextStyle(fontSize: 9, color: AppColors.onDarkMuted),
-                ),
-                Text(
-                  '23:00',
-                  style: TextStyle(fontSize: 9, color: AppColors.onDarkMuted),
-                ),
-              ],
-            ),
-          ],
-
           if (isChattering || isTripped) ...[
             const SizedBox(height: AppSpacing.sm),
             Container(
@@ -2294,8 +2288,12 @@ class _AuditHistorySection extends ConsumerStatefulWidget {
 }
 
 class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
+  static const _pageSize = 50;
+
   bool _isLoading = true;
+  bool _loadFailed = false;
   bool _isExporting = false;
+  int _visibleCount = _pageSize;
   List<Map<String, dynamic>> _history = [];
 
   @override
@@ -2313,11 +2311,15 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
         setState(() {
           _history = data;
           _isLoading = false;
+          _loadFailed = false;
         });
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
       }
     }
   }
@@ -2406,7 +2408,7 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                 ),
               ),
               Text(
-                'Nhật Ký & Báo Cáo',
+                'Lịch sử sự kiện',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
@@ -2439,7 +2441,7 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                       ),
                       SizedBox(width: 4),
                       Text(
-                        'CSV',
+                        'Xuất CSV',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
@@ -2509,15 +2511,39 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                 child: CircularProgressIndicator(),
               ),
             )
+          else if (_loadFailed)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Không tải được lịch sử hoạt động.'),
+                TextButton(
+                  onPressed: () {
+                    setState(() => _isLoading = true);
+                    _loadHistory();
+                  },
+                  child: Text(context.l10n.retry),
+                ),
+              ],
+            )
           else if (_history.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               child: Center(
-                child: Text(
-                  'Chưa có lịch sử hoạt động',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.ink54,
-                  ),
+                child: Column(
+                  children: [
+                    const Icon(Icons.history_rounded),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Chưa có lịch sử hoạt động',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Các thao tác điều khiển thiết bị, kích hoạt kịch bản và tự động hóa sẽ được ghi nhận tại đây.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
             )
@@ -2525,23 +2551,23 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: _history.length,
+              itemCount: _visibleCount.clamp(0, _history.length),
               separatorBuilder: (_, __) =>
                   const SizedBox(height: AppSpacing.md),
               itemBuilder: (context, index) {
                 final item = _history[index];
-                final source = item['source']?.toString() ?? 'APP';
+                final source = item['source']?.toString().toUpperCase() ?? '';
                 final changedAtStr = item['changedAt']?.toString();
                 final dt = changedAtStr != null
                     ? DateTime.tryParse(changedAtStr)
                     : null;
                 final timeLabel = dt != null
-                    ? '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} ${dt.day}/${dt.month}'
+                    ? DateFormat('HH:mm dd/MM').format(dt.toLocal())
                     : 'Gần đây';
 
                 final (sourceLabel, sourceColor, sourceIcon) = switch (source) {
-                  'APP' => (
-                    'Bấm App',
+                  'APP' || 'MANUAL' => (
+                    'Thủ công',
                     AppColors.auroraAccent,
                     Icons.touch_app_rounded,
                   ),
@@ -2550,8 +2576,8 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                     AppColors.auroraWarning,
                     Icons.lock_clock_rounded,
                   ),
-                  'AUTOMATION' => (
-                    'Tự động hóa AI',
+                  'AUTOMATION' || 'RULE' => (
+                    'Tự động hóa',
                     AppColors.orbViolet,
                     Icons.smart_toy_rounded,
                   ),
@@ -2560,166 +2586,130 @@ class _AuditHistorySectionState extends ConsumerState<_AuditHistorySection> {
                     AppColors.orbTeal,
                     Icons.mic_rounded,
                   ),
+                  'SCENE' => (
+                    'Kịch bản',
+                    AppColors.orbViolet,
+                    Icons.layers_outlined,
+                  ),
+                  'SCHEDULE' => (
+                    'Lịch hẹn',
+                    AppColors.orbTeal,
+                    Icons.schedule_rounded,
+                  ),
                   _ => ('Vật lý', AppColors.onDarkMuted, Icons.power_rounded),
                 };
 
-                final prevMap = item['previousState'] as Map?;
-                final newMap = item['newState'] as Map?;
-                final prevStr = _formatAuditState(prevMap);
-                final newStr = _formatAuditState(newMap);
-
+                final previous = _formatAuditState(item['previousState']);
+                final next = _formatAuditState(item['newState']);
+                final event = next == '—' ? 'Thay đổi trạng thái' : next;
+                final colors = theme.colorScheme;
                 return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    // Timeline indicator
-                    Container(
-                      width: 8,
-                      height: 8,
-                      margin: const EdgeInsets.only(top: 4),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: sourceColor,
-                        boxShadow: GlassTokens.glow(
-                          sourceColor,
-                          intensity: 0.45,
-                        ),
-                      ),
-                    ),
+                    Icon(Icons.circle, size: 8, color: colors.primary),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: AppSpacing.sm,
-                            runSpacing: AppSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          border: Border.all(color: colors.outlineVariant),
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.sm),
+                          child: Row(
                             children: [
-                              Text(
-                                timeLabel,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontFamily: 'monospace',
-                                  color: AppColors.ink70,
-                                ),
+                              Icon(
+                                sourceIcon,
+                                size: 18,
+                                color: colors.onSurfaceVariant,
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: sourceColor.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.sm,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(
-                                      sourceIcon,
-                                      size: 10,
-                                      color: sourceColor,
-                                    ),
-                                    const SizedBox(width: 3),
                                     Text(
-                                      sourceLabel,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
-                                        color: sourceColor,
-                                      ),
+                                      event,
+                                      style: theme.textTheme.titleSmall,
                                     ),
+                                    Text(
+                                      timeLabel,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                    if (previous != '—' && previous != next)
+                                      Text(
+                                        '$previous → $next',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Wrap(
-                            runSpacing: AppSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.ink10,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  prevStr,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.ink70,
-                                  ),
-                                ),
-                              ),
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 4),
-                                child: Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 12,
-                                  color: AppColors.ink38,
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.auroraAccent.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                  border: Border.all(
-                                    color: AppColors.auroraAccent.withValues(
-                                      alpha: 0.4,
+                              const SizedBox(width: AppSpacing.sm),
+                              Flexible(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: sourceColor.withValues(alpha: 0.13),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.sm,
                                     ),
                                   ),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.sm,
-                                  ),
-                                ),
-                                child: Text(
-                                  newStr,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.auroraAccent,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 3,
+                                    ),
+                                    child: Text(
+                                      sourceLabel,
+                                      style: theme.textTheme.labelSmall,
+                                    ),
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ],
                 );
               },
             ),
+          if (_history.length > _visibleCount)
+            Center(
+              child: TextButton(
+                onPressed: () => setState(() => _visibleCount += _pageSize),
+                child: Text(
+                  'Xem thêm lịch sử (${_history.length - _visibleCount})',
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
-  String _formatAuditState(Map? state) {
-    if (state == null) return 'N/A';
+  String _formatAuditState(Object? state) {
+    if (state is! Map || state.isEmpty) return '—';
     if (state.containsKey('manualOverride')) {
       return state['manualOverride'] == true
           ? 'Đè tay ${state['durationMinutes'] ?? 30}p'
           : 'Hủy đè';
     }
-    if (state.containsKey('isOn')) {
-      final on = state['isOn'] == true;
-      if (!on) return 'TẮT';
-      final b = state['brightness'];
-      return b != null ? 'BẬT ($b%)' : 'BẬT';
-    }
+    final power = (state['isOn'] ?? state['power'] ?? state['state'])
+        ?.toString()
+        .toUpperCase();
+    if (power == 'FALSE' || power == 'OFF' || power == '0') return 'Tắt';
+    final brightness = state['brightness'];
+    if (brightness is num) return 'Độ sáng $brightness%';
+    final temperature = state['temperature'];
+    if (temperature is num) return '$temperature °C';
+    final mode = state['mode'];
+    if (mode is String && mode.isNotEmpty) return mode;
+    if (power == 'TRUE' || power == 'ON' || power == '1') return 'Bật';
     return state.values.firstOrNull?.toString() ?? 'OK';
   }
 }

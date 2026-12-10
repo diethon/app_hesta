@@ -1,25 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Light dashboard colors from the web home and energy screens.
+/// Native Material 3 tokens harmonised with the HESTA brand palette (#176586 / #5BC0EB).
 abstract final class DashboardPalette {
-  static const background = Color(0xFFEEF2F7);
+  static const background = Color(0xFFF4F8FB);
   static const surface = Colors.white;
-  static const tint = Color(0xFFF3F5F9);
-  static const border = Color(0xFFDCE7F0);
-  static const ink = Color(0xFF0F172A);
-  static const muted = Color(0xFF475569);
-  static const accent = Color(0xFF2563EB);
-  static const accentSoft = Color(0xFFEFF6FF);
-  static const highlight = Color(0xFF3B82F6);
-  static const highlightText = Color(0xFF1D4ED8);
-  static const navSelection = Color(0x243B82F6);
-  static const positive = Color(0xFF047857);
-  static const positiveSoft = Color(0xFFECFDF5);
+  static const tint = Color(0xFFEDF4F8);
+  static const activeTint = Color(0xFFE6F6FD);
+  static const activeBorder = Color(0xFF7CCCEB);
+  static const border = Color(0xFFDCE7EE);
+  static const ink = Color(0xFF102331);
+  static const muted = Color(0xFF526677);
+  static const accent = Color(0xFF176586);
+  static const accentDark = Color(0xFF0F4C66);
+  static const accentSoft = Color(0xFFE3F4FC);
+  static const highlight = Color(0xFF2B8CB5);
+  static const highlightText = Color(0xFF0F4F6B);
+  static const navSelection = Color(0x24176586);
+  static const positive = Color(0xFF0D7A56);
+  static const positiveSoft = Color(0xFFE7F8F0);
   static const warning = Color(0xFFB45309);
-  static const warningSoft = Color(0xFFFFFBEB);
+  static const warningSoft = Color(0xFFFEF7E6);
   static const error = Color(0xFFBE123C);
-  static const errorSoft = Color(0xFFFFF1F2);
+  static const errorSoft = Color(0xFFFFF0F3);
 }
 
 class DashboardBackground extends StatelessWidget {
@@ -37,28 +40,10 @@ class DashboardBackground extends StatelessWidget {
           const ColoredBox(color: DashboardPalette.background),
           const DecoratedBox(
             decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(-0.72, -1),
-                radius: 1.1,
-                colors: [Color(0xD9DCE8FF), Color(0x00DCE8FF)],
-              ),
-            ),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(1.2, -0.32),
-                radius: 0.9,
-                colors: [Color(0xD9F6E9DA), Color(0x00F6E9DA)],
-              ),
-            ),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(-0.12, 1.06),
-                radius: 1,
-                colors: [Color(0xD9E4F3EE), Color(0x00E4F3EE)],
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment(0, 0.35),
+                colors: [Color(0x66DCEFF8), Color(0x00F4F8FB)],
               ),
             ),
           ),
@@ -150,6 +135,7 @@ class DashboardSurface extends StatelessWidget {
     this.padding = const EdgeInsets.all(16),
     this.onTap,
     this.color = DashboardPalette.surface,
+    this.borderColor,
     super.key,
   });
 
@@ -157,29 +143,29 @@ class DashboardSurface extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final Color color;
-
-  static const _shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(22)),
-    side: BorderSide(color: DashboardPalette.border),
-  );
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: const BorderRadius.all(Radius.circular(20)),
+      side: BorderSide(color: borderColor ?? DashboardPalette.border),
+    );
     final content = Padding(padding: padding, child: child);
     return DecoratedBox(
-      decoration: const ShapeDecoration(
-        shape: _shape,
-        shadows: [
+      decoration: ShapeDecoration(
+        shape: shape,
+        shadows: const [
           BoxShadow(
-            color: Color(0x0D0F172A),
-            blurRadius: 16,
-            offset: Offset(0, 5),
+            color: Color(0x08102331),
+            blurRadius: 12,
+            offset: Offset(0, 3),
           ),
         ],
       ),
       child: Material(
         color: color,
-        shape: _shape,
+        shape: shape,
         clipBehavior: Clip.antiAlias,
         child: onTap == null ? content : InkWell(onTap: onTap, child: content),
       ),

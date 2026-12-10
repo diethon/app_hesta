@@ -77,32 +77,37 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: activeColor,
-                        shape: BoxShape.circle,
-                        boxShadow: GlassTokens.glow(
-                          activeColor,
-                          intensity: 0.9,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: activeColor,
+                          shape: BoxShape.circle,
+                          boxShadow: GlassTokens.glow(
+                            activeColor,
+                            intensity: 0.9,
+                          ),
+                          border: Border.all(color: Colors.white, width: 1.5),
                         ),
-                        border: Border.all(color: Colors.white, width: 1.5),
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      'DẢI MÀU RGB',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColors.ink.withValues(alpha: 0.7),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: Text(
+                          'DẢI MÀU RGB',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColors.ink.withValues(alpha: 0.7),
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,

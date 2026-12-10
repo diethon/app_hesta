@@ -23,9 +23,14 @@ final _recentActivityProvider = FutureProvider.autoDispose
     });
 
 class HomeRecentActivity extends ConsumerWidget {
-  const HomeRecentActivity({required this.homeId, super.key});
+  const HomeRecentActivity({
+    required this.homeId,
+    required this.onSeeAll,
+    super.key,
+  });
 
   final String? homeId;
+  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,8 +43,22 @@ class HomeRecentActivity extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.recentActivity, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.recentActivity,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onSeeAll,
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                label: Text(l10n.viewAll),
+              ),
+            ],
+          ),
           entries.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, stackTrace) => Row(
@@ -54,7 +73,17 @@ class HomeRecentActivity extends ConsumerWidget {
               ],
             ),
             data: (items) => items.isEmpty
-                ? const Text('Chưa có hoạt động gần đây')
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        'Chưa có hoạt động gần đây',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: DashboardPalette.muted,
+                        ),
+                      ),
+                    ),
+                  )
                 : Column(
                     children: [
                       for (final (index, activity) in items.indexed) ...[
@@ -80,9 +109,7 @@ class HomeRecentActivity extends ConsumerWidget {
                             if (activity.at case final at?) ...[
                               const SizedBox(width: 8),
                               Text(
-                                DateFormat.Md(
-                                  l10n.localeName,
-                                ).add_Hm().format(at.toLocal()),
+                                _formatTime(at, l10n.localeName),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: DashboardPalette.muted,
                                 ),
@@ -97,6 +124,15 @@ class HomeRecentActivity extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  static String _formatTime(DateTime at, String locale) {
+    final elapsed = DateTime.now().difference(at);
+    if (elapsed.inMinutes < 1) return 'Vừa xong';
+    if (elapsed.inHours < 1) return '${elapsed.inMinutes} phút trước';
+    if (elapsed.inDays < 1) return DateFormat.Hm(locale).format(at.toLocal());
+    if (elapsed.inDays == 1) return 'Hôm qua';
+    return '${elapsed.inDays} ngày trước';
   }
 }
 

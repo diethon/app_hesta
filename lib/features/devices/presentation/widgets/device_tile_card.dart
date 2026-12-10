@@ -9,6 +9,7 @@ import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/dashboard_theme.dart';
 import '../../../../app/theme/glass_tokens.dart';
 import '../../../../core/widgets/glass/glass.dart';
+import '../../../rooms/data/room_providers.dart';
 import '../../data/device_providers.dart';
 import '../../domain/device.dart';
 import '../device_visuals.dart';
@@ -157,18 +158,31 @@ class DeviceTileCard extends ConsumerWidget {
   }
 }
 
-class _DashboardDeviceTile extends StatelessWidget {
+class _DashboardDeviceTile extends ConsumerWidget {
   const _DashboardDeviceTile({required this.device, required this.onOpen});
 
   final Device device;
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final l10n = context.l10n;
     final online = device.status == DeviceStatus.online;
+    final rooms = ref.watch(roomsProvider);
+    final roomName = rooms
+        .where((r) => r.id == device.roomId)
+        .firstOrNull
+        ?.name;
+    final dotColor = !online
+        ? DashboardPalette.muted.withValues(alpha: 0.45)
+        : (device.isOn ? DashboardPalette.accent : DashboardPalette.positive);
+
+    final isActive = online && device.isOn;
     return DashboardSurface(
+      color: isActive ? DashboardPalette.activeTint : DashboardPalette.surface,
+      borderColor: isActive
+          ? DashboardPalette.activeBorder
+          : DashboardPalette.border,
       padding: const EdgeInsets.all(12),
       onTap: onOpen,
       child: Column(
@@ -177,88 +191,280 @@ class _DashboardDeviceTile extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Text(
-                      device.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? DashboardPalette.surface
+                            : DashboardPalette.tint,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      alignment: Alignment.center,
+                      child: DeviceArtwork(
+                        deviceType: device.rawType ?? device.type.name,
+                        name: device.name,
+                        isOn: device.isOn,
+                        isOnline: online,
+                        gateState: device.gateState,
+                        size: 30,
+                        fallbackIcon: DeviceVisuals.iconFor(device),
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      online
-                          ? (device.subtitle ?? l10n.deviceOnline)
-                          : l10n.deviceOffline,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: online
-                            ? DashboardPalette.muted
-                            : theme.colorScheme.error,
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: dotColor,
+                          border: Border.all(
+                            color: isActive
+                                ? DashboardPalette.activeTint
+                                : DashboardPalette.surface,
+                            width: 1.5,
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 4),
+              const Spacer(),
               _HeaderAction(device: device, dashboard: true),
             ],
           ),
-          const SizedBox(height: 8),
+          const Spacer(),
+          Text(
+            device.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: DashboardPalette.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          _DashboardFooter(device: device, online: online, roomName: roomName),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashboardFooter extends ConsumerWidget {
+  const _DashboardFooter({
+    required this.device,
+    required this.online,
+    required this.roomName,
+  });
+
+  final Device device;
+  final bool online;
+  final String? roomName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    if (device.isGate) {
+      final raw = device.gateState?.toUpperCase() ?? '';
+      final isOpen = raw == 'OPEN' || raw == 'OPENING';
+      final isClosed =
+          raw == 'CLOSED' || raw == 'CLOSE' || raw == 'CLOSING' || (raw.isEmpty && device.isOn);
+      final isStopped = raw == 'STOPPED' || raw == 'STOP';
+      void sendGate(String action) {
+        if (!online) return;
+        HapticFeedback.mediumImpact();
+        ref
+            .read(devicesControllerProvider.notifier)
+            .updateDevice(device.id, DeviceCommand(gateAction: action));
+      }
+
+      return Row(
+        children: [
           Expanded(
-            child: SizedBox.expand(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: device.isOn
-                      ? DashboardPalette.accentSoft
-                      : DashboardPalette.tint,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: DeviceArtwork(
-                    deviceType: device.rawType ?? device.type.name,
-                    name: device.name,
-                    isOn: device.isOn,
-                    isOnline: online,
-                    gateState: device.gateState,
-                    size: 84,
-                    fallbackIcon: DeviceVisuals.iconFor(device),
+            child: _MiniGatePill(
+              label: 'Mở',
+              active: isOpen,
+              enabled: online,
+              onTap: () => sendGate('OPEN'),
+            ),
+          ),
+          if (!device.isDoor) ...[
+            const SizedBox(width: 4),
+            Expanded(
+              child: _MiniGatePill(
+                label: 'Dừng',
+                active: isStopped,
+                enabled: online,
+                onTap: () => sendGate('STOP'),
+              ),
+            ),
+          ],
+          const SizedBox(width: 4),
+          Expanded(
+            child: _MiniGatePill(
+              label: 'Đóng',
+              active: isClosed,
+              enabled: online,
+              onTap: () => sendGate('CLOSE'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (device.type == DeviceType.thermostat) {
+      final temp = device.temperature ?? 24;
+      final modeLabel = switch (device.acMode?.toUpperCase()) {
+        'DRY' => 'Hút ẩm',
+        'HEAT' => 'Sưởi',
+        'AUTO' => 'Tự động',
+        _ => 'Lạnh',
+      };
+      void stepTemp(int delta) {
+        if (!online) return;
+        HapticFeedback.selectionClick();
+        ref
+            .read(devicesControllerProvider.notifier)
+            .updateDevice(
+              device.id,
+              DeviceCommand(
+                isAc: true,
+                acAction: delta > 0 ? 'TEMPERATURE_PLUS' : 'TEMPERATURE_MINUS',
+                temperature: (temp + delta).clamp(16, 32),
+              ),
+            );
+      }
+
+      return Row(
+        children: [
+          _MiniStep(icon: Icons.remove_rounded, onTap: () => stepTemp(-1)),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '$temp°C',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: DashboardPalette.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: DashboardPalette.tint,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      modeLabel,
+                      maxLines: 1,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 10,
+                        color: DashboardPalette.muted,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: _ValueChip(device: device),
-                  ),
-                ),
-              ),
-              if (device.isOverrideActive)
-                Tooltip(
-                  message: device.formattedOverrideTime,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Icon(Icons.lock_clock_outlined, size: 16),
-                  ),
-                ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: DashboardPalette.accent,
-              ),
-            ],
-          ),
+          _MiniStep(icon: Icons.add_rounded, onTap: () => stepTemp(1)),
         ],
+      );
+    }
+
+    final footerText = (roomName != null && roomName!.trim().isNotEmpty)
+        ? roomName!
+        : (device.subtitle ?? '');
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            footerText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: DashboardPalette.muted,
+              fontSize: 11,
+            ),
+          ),
+        ),
+        if ((device.type == DeviceType.light ||
+                device.type == DeviceType.ledRgb) &&
+            device.isOn &&
+            device.brightness != null)
+          Text(
+            '${device.brightness}%',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: DashboardPalette.accent,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MiniGatePill extends StatelessWidget {
+  const _MiniGatePill({
+    required this.label,
+    required this.active,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? onTap : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active
+              ? DashboardPalette.accentSoft
+              : DashboardPalette.tint,
+          borderRadius: BorderRadius.circular(8),
+          border: active
+              ? Border.all(color: DashboardPalette.accent.withValues(alpha: 0.45))
+              : null,
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+            color: active
+                ? DashboardPalette.accent
+                : (enabled ? DashboardPalette.ink : DashboardPalette.muted),
+          ),
+        ),
       ),
     );
   }
@@ -326,6 +532,8 @@ class _HeaderAction extends ConsumerWidget {
         .updateDevice(device.id, DeviceCommand(isOn: !device.isOn));
     if (dashboard) {
       return IconButton.filledTonal(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        padding: EdgeInsets.zero,
         tooltip: device.isOn ? 'Tắt ${device.name}' : 'Bật ${device.name}',
         isSelected: device.isOn,
         onPressed: enabled
@@ -335,12 +543,11 @@ class _HeaderAction extends ConsumerWidget {
               }
             : null,
         style: IconButton.styleFrom(
+          fixedSize: const Size(42, 42),
           backgroundColor: device.isOn
-              ? DashboardPalette.accentSoft
-              : DashboardPalette.tint,
-          foregroundColor: device.isOn
               ? DashboardPalette.accent
-              : DashboardPalette.muted,
+              : DashboardPalette.tint,
+          foregroundColor: device.isOn ? Colors.white : DashboardPalette.muted,
         ),
         icon: const Icon(Icons.power_settings_new_rounded, size: 20),
       );

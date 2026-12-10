@@ -7,11 +7,17 @@ import '../domain/fall_incident.dart';
 import 'mock_camera_repository.dart';
 
 class ApiCameraRepository implements CameraRepository {
-  ApiCameraRepository(this._client, {String? aiEdgeBaseUrl})
-    : _aiEdgeUrl = aiEdgeBaseUrl ?? 'http://10.0.2.2:5000';
+  ApiCameraRepository(
+    this._client, {
+    String? aiEdgeBaseUrl,
+    String? cameraReadBaseUrl,
+  }) : _aiEdgeUrl = aiEdgeBaseUrl ?? 'http://10.0.2.2:5000',
+       _cameraReadBaseUrl = cameraReadBaseUrl?.replaceFirst(RegExp(r'/+$'), '');
 
   final NetworkClient _client;
   final String _aiEdgeUrl;
+  final String? _cameraReadBaseUrl;
+  String get _cameraUrl => _cameraReadBaseUrl ?? _aiEdgeUrl;
   final Dio _edgeDio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 2),
@@ -20,7 +26,7 @@ class ApiCameraRepository implements CameraRepository {
   );
 
   @override
-  String get videoFeedUrl => '$_aiEdgeUrl/video_feed';
+  String get videoFeedUrl => '$_cameraUrl/video_feed';
 
   @override
   Future<List<FallIncident>> getActiveIncidents(String? homeId) async {
@@ -99,7 +105,7 @@ class ApiCameraRepository implements CameraRepository {
   @override
   Future<AiStatus?> checkAiStatus() async {
     try {
-      final res = await _edgeDio.get<dynamic>('$_aiEdgeUrl/api/status');
+      final res = await _edgeDio.get<dynamic>('$_cameraUrl/api/status');
       if (res.data is Map<String, dynamic>) {
         return AiStatus.fromJson(res.data as Map<String, dynamic>);
       }
