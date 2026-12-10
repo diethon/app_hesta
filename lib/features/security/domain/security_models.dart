@@ -91,6 +91,7 @@ const anomalyTitles = <String, String>{
   'FIRE_DETECTED': 'Phát hiện lửa',
   'HIGH_TEMPERATURE': 'Nhiệt độ cao bất thường',
   'SENSOR_OFFLINE': 'Cảm biến mất kết nối',
+  'DEVICE_RUNTIME_EXCEEDED': 'Thiết bị chạy quá lâu',
 };
 
 const anomalyStatusLabels = <String, String>{
