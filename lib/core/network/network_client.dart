@@ -50,7 +50,12 @@ class NetworkClient {
     required AuthRepository authRepository,
     required Logger logger,
     void Function()? onSessionExpired,
-  }) : dio = Dio(
+  }) : _auth = AuthInterceptor(
+         tokenStorage: tokenStorage,
+         authRepository: authRepository,
+         onSessionExpired: onSessionExpired,
+       ),
+       dio = Dio(
          BaseOptions(
            baseUrl: baseUrl,
            connectTimeout: const Duration(seconds: 10),
@@ -59,13 +64,7 @@ class NetworkClient {
            headers: {'Accept': 'application/json'},
          ),
        ) {
-    dio.interceptors.add(
-      AuthInterceptor(
-        tokenStorage: tokenStorage,
-        authRepository: authRepository,
-        onSessionExpired: onSessionExpired,
-      ),
-    );
+    dio.interceptors.add(_auth);
     if (enableLogs) {
       dio.interceptors.add(
         InterceptorsWrapper(
@@ -85,6 +84,15 @@ class NetworkClient {
   }
 
   final Dio dio;
+  final AuthInterceptor _auth;
+
+  Future<Map<String, String>> streamHeaders(Uri uri) async {
+    if (uri.origin != Uri.parse(dio.options.baseUrl).origin) return const {};
+    final token = await _auth.validAccessToken();
+    return {
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+  }
 
   Future<Response<T>> get<T>(
     String path, {

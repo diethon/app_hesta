@@ -7,7 +7,7 @@ class MockCameraRepository implements CameraRepository {
   String _activeVideoId = 'webcam';
 
   @override
-  String get videoFeedUrl => '';
+  String videoFeedUrl(String? homeId) => '';
 
   @override
   Future<List<FallIncident>> getActiveIncidents(String? homeId) async {
@@ -18,6 +18,7 @@ class MockCameraRepository implements CameraRepository {
   Future<void> dismissIncident(
     String id, {
     String note = 'Người dùng bấm xác nhận an toàn (Tôi ổn)',
+    String? homeId,
   }) async {
     final idx = _incidents.indexWhere((i) => i.id == id);
     if (idx != -1) {
@@ -38,6 +39,7 @@ class MockCameraRepository implements CameraRepository {
   Future<void> resolveIncident(
     String id, {
     String note = 'Đã cấp cứu an toàn',
+    String? homeId,
   }) async {
     final idx = _incidents.indexWhere((i) => i.id == id);
     if (idx != -1) {
@@ -47,7 +49,7 @@ class MockCameraRepository implements CameraRepository {
   }
 
   @override
-  Future<AiStatus?> checkAiStatus() async {
+  Future<AiStatus?> checkAiStatus({String? homeId}) async {
     return AiStatus(
       isOnline: true,
       fps: 30,
@@ -64,7 +66,7 @@ class MockCameraRepository implements CameraRepository {
   }
 
   @override
-  Future<bool> triggerDemoFall() async {
+  Future<bool> triggerDemoFall({String? homeId}) async {
     _mockAlert = true;
     final demoIncident = FallIncident(
       id: 'demo-fall-${DateTime.now().millisecondsSinceEpoch}',
@@ -87,7 +89,7 @@ class MockCameraRepository implements CameraRepository {
   }
 
   @override
-  Future<bool> dismissAiLocal() async {
+  Future<bool> dismissAiLocal({String? homeId}) async {
     _mockAlert = false;
     return true;
   }
