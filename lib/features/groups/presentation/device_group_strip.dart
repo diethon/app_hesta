@@ -178,10 +178,7 @@ class DeviceGroupStrip extends ConsumerWidget {
 }
 
 class _CompactGroupCard extends ConsumerWidget {
-  const _CompactGroupCard({
-    required this.group,
-    required this.allDevices,
-  });
+  const _CompactGroupCard({required this.group, required this.allDevices});
 
   final DeviceGroup group;
   final List<Device> allDevices;
@@ -415,15 +412,14 @@ class _CompactCapabilityLine extends StatelessWidget {
   Widget build(BuildContext context) {
     if (caps.hasAcControl) {
       final firstAc = members.where(isGroupAcDevice).firstOrNull;
-      final tempVal =
-          (group.currentAcTemp ?? firstAc?.temperature ?? 24).clamp(16, 32);
-      final modeCode =
-          (group.currentAcMode ?? firstAc?.acMode ?? 'COOL').toUpperCase();
+      final tempVal = (group.currentAcTemp ?? firstAc?.temperature ?? 24).clamp(
+        16,
+        32,
+      );
+      final modeCode = (group.currentAcMode ?? firstAc?.acMode ?? 'COOL')
+          .toUpperCase();
       final modeLabel =
-          kGroupAcModes
-              .where((m) => m.code == modeCode)
-              .firstOrNull
-              ?.label ??
+          kGroupAcModes.where((m) => m.code == modeCode).firstOrNull?.label ??
           modeCode;
       return Row(
         children: [

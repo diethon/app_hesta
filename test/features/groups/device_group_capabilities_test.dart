@@ -101,8 +101,14 @@ Device _dev(
 void main() {
   group('Group category classification (web parity)', () {
     test('maps each raw type to the same category as the web', () {
-      expect(getGroupDeviceCategory(_dev('a', 'LIGHT')), GroupDeviceCategory.light);
-      expect(getGroupDeviceCategory(_dev('b', 'LED_RGB')), GroupDeviceCategory.ledRgb);
+      expect(
+        getGroupDeviceCategory(_dev('a', 'LIGHT')),
+        GroupDeviceCategory.light,
+      );
+      expect(
+        getGroupDeviceCategory(_dev('b', 'LED_RGB')),
+        GroupDeviceCategory.ledRgb,
+      );
       expect(
         getGroupDeviceCategory(_dev('c', 'AIR_CONDITIONER')),
         GroupDeviceCategory.airConditioner,
@@ -113,7 +119,10 @@ void main() {
         getGroupDeviceCategory(_dev('f', 'WATER_PUMP')),
         GroupDeviceCategory.waterPump,
       );
-      expect(getGroupDeviceCategory(_dev('g', 'CURTAIN')), GroupDeviceCategory.aperture);
+      expect(
+        getGroupDeviceCategory(_dev('g', 'CURTAIN')),
+        GroupDeviceCategory.aperture,
+      );
       expect(
         getGroupDeviceCategory(_dev('h', 'SMART_PLUG')),
         GroupDeviceCategory.switchPlug,
@@ -125,7 +134,10 @@ void main() {
         getGroupDeviceCategory(_dev('s', 'MOTION_SENSOR')),
         GroupDeviceCategory.none,
       );
-      expect(getGroupDeviceCategory(_dev('c', 'CAMERA_AI')), GroupDeviceCategory.none);
+      expect(
+        getGroupDeviceCategory(_dev('c', 'CAMERA_AI')),
+        GroupDeviceCategory.none,
+      );
       expect(
         getGroupDeviceCategory(_dev('v', 'LIGHT', access: 'VIEW')),
         GroupDeviceCategory.none,
@@ -141,7 +153,10 @@ void main() {
       final single = getSelectionDeviceCategory([light]);
       expect(single.lockedCategory, GroupDeviceCategory.light);
       expect(isDeviceCompatibleWithSelection(fan, [light]), isFalse);
-      expect(isDeviceCompatibleWithSelection(_dev('l2', 'LIGHT'), [light]), isTrue);
+      expect(
+        isDeviceCompatibleWithSelection(_dev('l2', 'LIGHT'), [light]),
+        isTrue,
+      );
     });
   });
 
@@ -179,7 +194,13 @@ void main() {
 
     test('explicit capabilities without brightness disable dimming', () {
       final caps = analyzeGroupCapabilities([
-        _dev('l', 'LIGHT', caps: {'POWER': ['TURN_ON', 'TURN_OFF']}),
+        _dev(
+          'l',
+          'LIGHT',
+          caps: {
+            'POWER': ['TURN_ON', 'TURN_OFF'],
+          },
+        ),
       ]);
       expect(caps.hasBrightness, isFalse);
     });
@@ -188,8 +209,16 @@ void main() {
   test('resolveGroupMembers prefers live device state', () {
     final live = _dev('x', 'LIGHT', online: true);
     final stale = _dev('x', 'LIGHT', online: false);
-    final group = DeviceGroup(id: 'g', homeId: 'h', name: 'G', devices: [stale]);
-    expect(resolveGroupMembers(group, [live]).single.status, DeviceStatus.online);
+    final group = DeviceGroup(
+      id: 'g',
+      homeId: 'h',
+      name: 'G',
+      devices: [stale],
+    );
+    expect(
+      resolveGroupMembers(group, [live]).single.status,
+      DeviceStatus.online,
+    );
   });
 
   test('clearStatusMessage resets the feedback banner', () {
@@ -208,13 +237,21 @@ void main() {
   test('mock repository keeps fan / AC / RGB state', () async {
     final repo = MockDeviceGroupRepository();
     final id = (await repo.getGroups('home-mock-1')).first.id;
-    await repo.sendGroupCommand(groupId: id, action: 'SET_SPEED', parameters: {'speed': 2});
+    await repo.sendGroupCommand(
+      groupId: id,
+      action: 'SET_SPEED',
+      parameters: {'speed': 2},
+    );
     await repo.sendGroupCommand(
       groupId: id,
       action: 'SET_TEMPERATURE',
       parameters: {'temperature': 40},
     );
-    await repo.sendGroupCommand(groupId: id, action: 'SET_MODE', parameters: {'mode': 'dry'});
+    await repo.sendGroupCommand(
+      groupId: id,
+      action: 'SET_MODE',
+      parameters: {'mode': 'dry'},
+    );
     await repo.sendGroupCommand(
       groupId: id,
       action: 'SET_RGB',
@@ -228,7 +265,10 @@ void main() {
   });
 
   test('normalizeGroupSearchText strips Vietnamese accents', () {
-    expect(normalizeGroupSearchText('Điều Hòa Phòng Khách'), 'dieu hoa phong khach');
+    expect(
+      normalizeGroupSearchText('Điều Hòa Phòng Khách'),
+      'dieu hoa phong khach',
+    );
   });
 
   group('DeviceGroupsScreen & Editor Sheet widget tests (360dp)', () {
@@ -338,10 +378,17 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
 
         final devices = [
-          _dev('l1', 'LIGHT', type: DeviceType.light).copyWith(name: 'Đèn Trần'),
+          _dev(
+            'l1',
+            'LIGHT',
+            type: DeviceType.light,
+          ).copyWith(name: 'Đèn Trần'),
           _dev('f1', 'FAN', type: DeviceType.fan).copyWith(name: 'Quạt Trần'),
-          _dev('s1', 'MOTION_SENSOR', type: DeviceType.sensor)
-              .copyWith(name: 'Cảm Biến'),
+          _dev(
+            's1',
+            'MOTION_SENSOR',
+            type: DeviceType.sensor,
+          ).copyWith(name: 'Cảm Biến'),
         ];
         final deviceRepo = _TestDeviceRepository(devices);
         final groupRepo = _TestGroupRepository(const []);

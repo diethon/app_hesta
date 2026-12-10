@@ -222,7 +222,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '6.0 kW (Biệt thự)'))
+          .widget<ChoiceChip>(
+            find.widgetWithText(ChoiceChip, '6.0 kW (Biệt thự)'),
+          )
           .selected,
       isTrue,
     );

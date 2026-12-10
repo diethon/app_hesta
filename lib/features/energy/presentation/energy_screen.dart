@@ -64,9 +64,10 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen>
   }
 
   Future<void> _showDevices() async {
-    final device = await Navigator.of(context, rootNavigator: true).push<Device>(
-      MaterialPageRoute(builder: (_) => const DashboardDevicesScreen()),
-    );
+    final device = await Navigator.of(context, rootNavigator: true)
+        .push<Device>(
+          MaterialPageRoute(builder: (_) => const DashboardDevicesScreen()),
+        );
     if (device != null && mounted) {
       await context.push('/home/devices/${Uri.encodeComponent(device.id)}');
     }
@@ -144,10 +145,7 @@ class _EnergyScreenState extends ConsumerState<EnergyScreen>
                   onPressed: () => context.go('/profile/notifications'),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(
-                    left: 4,
-                    right: AppSpacing.md,
-                  ),
+                  padding: const EdgeInsets.only(left: 4, right: AppSpacing.md),
                   child: Semantics(
                     button: true,
                     label: l10n.profile,
@@ -1237,7 +1235,9 @@ class _EvnTierLadderCard extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: isCurrent ? color : DashboardPalette.ink,
+                                  color: isCurrent
+                                      ? color
+                                      : DashboardPalette.ink,
                                 ),
                               ),
                               const Spacer(),
@@ -1280,7 +1280,9 @@ class _EvnTierLadderCard extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
-                                  color: isCurrent ? color : DashboardPalette.ink,
+                                  color: isCurrent
+                                      ? color
+                                      : DashboardPalette.ink,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],

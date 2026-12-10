@@ -97,7 +97,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Future<void> _showCreateHomeDialog(BuildContext context, WidgetRef ref) async {
+  Future<void> _showCreateHomeDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
     final controller = TextEditingController();
     final name = await showDialog<String>(
       context: context,
@@ -169,7 +172,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     );
     controller.dispose();
-    if (name == null || name.isEmpty || name == target.name || !context.mounted) {
+    if (name == null ||
+        name.isEmpty ||
+        name == target.name ||
+        !context.mounted) {
       return;
     }
     try {
@@ -789,9 +795,7 @@ class _RoomsSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(
-              child: _SectionLabel(label: l10n.rooms),
-            ),
+            Expanded(child: _SectionLabel(label: l10n.rooms)),
             TextButton.icon(
               onPressed: onAddRoom,
               icon: const Icon(Icons.add_rounded, size: 18),
@@ -960,9 +964,7 @@ class _SectionLabel extends StatelessWidget {
     final theme = Theme.of(context);
     return Text(
       label,
-      style: theme.textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-      ),
+      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
     );
   }
 }
@@ -1151,9 +1153,7 @@ class _QuickScenesState extends ConsumerState<_QuickScenes> {
       children: [
         Row(
           children: [
-            const Expanded(
-              child: _SectionLabel(label: 'Kịch bản nhanh'),
-            ),
+            const Expanded(child: _SectionLabel(label: 'Kịch bản nhanh')),
             TextButton.icon(
               onPressed: () => context.go('/scenes'),
               iconAlignment: IconAlignment.end,

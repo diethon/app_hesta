@@ -7,7 +7,8 @@ import '../../../core/refresh/app_data_refresh.dart';
 import '../../authentication/data/auth_providers.dart' show kUseMockData;
 import '../../automation/data/automation_providers.dart'
     show automationGroupsProvider;
-import '../../devices/data/device_providers.dart' show devicesControllerProvider;
+import '../../devices/data/device_providers.dart'
+    show devicesControllerProvider;
 import '../../home/data/home_providers.dart';
 import '../domain/device_group.dart';
 import '../domain/device_group_capabilities.dart';
@@ -266,11 +267,7 @@ class DeviceGroupsController extends StateNotifier<DeviceGroupsState>
     }
   }
 
-  Future<void> setGroupColor(
-    String groupId,
-    String hex,
-    int brightness,
-  ) async {
+  Future<void> setGroupColor(String groupId, String hex, int brightness) async {
     final color = parseHexColor(hex);
     if (color == null) return;
     final r = (color.r * 255).round().clamp(0, 255);
@@ -312,7 +309,10 @@ class DeviceGroupsController extends StateNotifier<DeviceGroupsState>
 
   Future<void> setGroupFanSpeed(String groupId, int speed) async {
     final clamped = speed.clamp(1, 3);
-    _updateGroupFields(groupId, (grp) => grp.copyWith(currentFanSpeed: clamped));
+    _updateGroupFields(
+      groupId,
+      (grp) => grp.copyWith(currentFanSpeed: clamped),
+    );
     _setGroupExecuting(groupId, true, 'Đang chỉnh tốc độ quạt...');
     try {
       final res = await _repository.sendGroupCommand(
@@ -326,11 +326,7 @@ class DeviceGroupsController extends StateNotifier<DeviceGroupsState>
       _updateGroupFeedback(groupId, msg, isError: !res.isSuccess);
       _refreshDevices();
     } catch (e) {
-      _updateGroupFeedback(
-        groupId,
-        'Lỗi chỉnh tốc độ quạt: $e',
-        isError: true,
-      );
+      _updateGroupFeedback(groupId, 'Lỗi chỉnh tốc độ quạt: $e', isError: true);
     } finally {
       _setGroupExecuting(groupId, false, null);
     }
@@ -362,13 +358,12 @@ class DeviceGroupsController extends StateNotifier<DeviceGroupsState>
     }
   }
 
-  Future<void> setGroupAcMode(
-    String groupId,
-    String mode,
-    String label,
-  ) async {
+  Future<void> setGroupAcMode(String groupId, String mode, String label) async {
     final normalized = mode.trim().toUpperCase();
-    _updateGroupFields(groupId, (grp) => grp.copyWith(currentAcMode: normalized));
+    _updateGroupFields(
+      groupId,
+      (grp) => grp.copyWith(currentAcMode: normalized),
+    );
     _setGroupExecuting(groupId, true, 'Đang chuyển chế độ $label...');
     try {
       final res = await _repository.sendGroupCommand(
@@ -404,11 +399,7 @@ class DeviceGroupsController extends StateNotifier<DeviceGroupsState>
     state = state.copyWith(groups: updatedList);
   }
 
-  void _setGroupExecuting(
-    String groupId,
-    bool isExecuting,
-    String? message,
-  ) {
+  void _setGroupExecuting(String groupId, bool isExecuting, String? message) {
     _updateGroupFields(
       groupId,
       (g) => g.copyWith(

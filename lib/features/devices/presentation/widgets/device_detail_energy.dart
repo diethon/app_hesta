@@ -223,12 +223,13 @@ class _DeviceDetailEnergyState extends ConsumerState<DeviceDetailEnergy> {
                                   const SizedBox(height: AppSpacing.xs),
                                   Text(
                                     metric.value,
-                                    style: theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
                                   ),
                                 ],
                               ),
@@ -319,9 +320,9 @@ class _DeviceDetailEnergyState extends ConsumerState<DeviceDetailEnergy> {
                                 decoration: BoxDecoration(
                                   color:
                                       (widget.device.energyWatts != null &&
-                                              widget.device.energyWatts! > 0)
-                                          ? colors.primaryContainer
-                                          : colors.surfaceContainerHighest,
+                                          widget.device.energyWatts! > 0)
+                                      ? colors.primaryContainer
+                                      : colors.surfaceContainerHighest,
                                   borderRadius: BorderRadius.circular(
                                     AppRadius.pill,
                                   ),

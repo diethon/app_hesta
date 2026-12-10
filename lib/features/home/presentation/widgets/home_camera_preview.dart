@@ -115,170 +115,117 @@ class _HomeCameraPreviewState extends ConsumerState<HomeCameraPreview> {
             constraints: const BoxConstraints(maxHeight: 204),
             child: AspectRatio(
               aspectRatio: 16 / 9,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (showFallFeed)
-                  MjpegView(
-                    key: ValueKey((fallUrl, _reloadSignal)),
-                    url: fallUrl,
-                    fit: BoxFit.cover,
-                    sendPerceptionAuth: false,
-                    sendBackendAuth: true,
-                    placeholder: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.asset(
-                          'assets/images/rooms/horizontal_room/livingroom.jpg',
-                          fit: BoxFit.cover,
-                          excludeFromSemantics: true,
-                        ),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(color: Color(0x45081320)),
-                        ),
-                        Positioned(
-                          right: 12,
-                          bottom: 52,
-                          child: Material(
-                            color: const Color(0xB80F172A),
-                            shape: const StadiumBorder(
-                              side: BorderSide(color: Color(0x38FFFFFF)),
-                            ),
-                            child: InkWell(
-                              customBorder: const StadiumBorder(),
-                              onTap: _retryPreview,
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.refresh_rounded,
-                                      size: 13,
-                                      color: Colors.white,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Kết nối lại',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (camera == null)
-                  Image.asset(
-                    'assets/images/rooms/horizontal_room/livingroom.jpg',
-                    fit: BoxFit.cover,
-                    excludeFromSemantics: true,
-                  )
-                else
-                  MjpegView(
-                    key: ValueKey((camera.key, _reloadSignal)),
-                    url: ref
-                        .watch(perceptionClientProvider)
-                        .streamUrl(Uri.encodeComponent(camera.key)),
-                    fit: BoxFit.cover,
-                  ),
-                const IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0x99081320),
-                          Colors.transparent,
-                          Color(0xB8081320),
-                        ],
-                        stops: [0, 0.48, 1],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  right: 10,
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (showFallFeed)
+                    MjpegView(
+                      key: ValueKey((fallUrl, _reloadSignal)),
+                      url: fallUrl,
+                      fit: BoxFit.cover,
+                      sendPerceptionAuth: false,
+                      sendBackendAuth: true,
+                      placeholder: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
+                          Image.asset(
+                            'assets/images/rooms/horizontal_room/livingroom.jpg',
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                          ),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(color: Color(0x45081320)),
+                          ),
+                          Positioned(
+                            right: 12,
+                            bottom: 52,
+                            child: Material(
                               color: const Color(0xB80F172A),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: const Color(0x33FFFFFF),
+                              shape: const StadiumBorder(
+                                side: BorderSide(color: Color(0x38FFFFFF)),
                               ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.circle,
-                                  size: 7,
-                                  color: Color(0xFFEF4444),
-                                ),
-                                SizedBox(width: 5),
-                                Text(
-                                  'TRỰC TIẾP',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.4,
+                              child: InkWell(
+                                customBorder: const StadiumBorder(),
+                                onTap: _retryPreview,
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.refresh_rounded,
+                                        size: 13,
+                                        color: Colors.white,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Kết nối lại',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                          _CameraNamePill(
-                            label: camera == null || camera.name.isEmpty
-                                ? 'Camera phòng khách'
-                                : camera.name,
-                            canChooseCamera: canChooseCamera,
-                            fallUrl: fallUrl,
-                            available: available,
-                            onSelected: (key) =>
-                                setState(() => _cameraKey = key),
                           ),
                         ],
                       ),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (temperature != null ||
-                              humidity != null ||
-                              watts > 0)
+                    )
+                  else if (camera == null)
+                    Image.asset(
+                      'assets/images/rooms/horizontal_room/livingroom.jpg',
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                    )
+                  else
+                    MjpegView(
+                      key: ValueKey((camera.key, _reloadSignal)),
+                      url: ref
+                          .watch(perceptionClientProvider)
+                          .streamUrl(Uri.encodeComponent(camera.key)),
+                      fit: BoxFit.cover,
+                    ),
+                  const IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color(0x99081320),
+                            Colors.transparent,
+                            Color(0xB8081320),
+                          ],
+                          stops: [0, 0.48, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    right: 10,
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
+                                horizontal: 8,
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
@@ -288,138 +235,194 @@ class _HomeCameraPreviewState extends ConsumerState<HomeCameraPreview> {
                                   color: const Color(0x33FFFFFF),
                                 ),
                               ),
-                              child: Text(
-                                [
-                                  if (temperature != null)
-                                    '${temperature.toStringAsFixed(1)}°C',
-                                  if (humidity != null) '${humidity.round()}%',
-                                  if (watts > 0) '${watts.round()} W',
-                                ].join(' · '),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.circle,
+                                    size: 7,
+                                    color: Color(0xFFEF4444),
+                                  ),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'TRỰC TIẾP',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                if (cameras != null && camera == null && !showFallFeed)
-                  Align(
-                    alignment: Alignment.center,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xDD0F172A),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        child: cameras.hasError
-                            ? TextButton.icon(
-                                onPressed: _retryPreview,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                ),
-                                icon: const Icon(Icons.refresh_rounded),
-                                label: const Text('Thử lại camera'),
-                              )
-                            : Text(
-                                cameras.isLoading
-                                    ? 'Đang kết nối camera…'
-                                    : 'Chưa có camera',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: Colors.white,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 8,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.circle,
-                              size: 7,
-                              color: Color(0xFF34D399),
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                'Nhà an toàn · ${widget.activeLights} đèn bật · '
-                                '${online.length}/${devices.length} trực tuyến',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                            _CameraNamePill(
+                              label: camera == null || camera.name.isEmpty
+                                  ? 'Camera phòng khách'
+                                  : camera.name,
+                              canChooseCamera: canChooseCamera,
+                              fallUrl: fallUrl,
+                              available: available,
+                              onSelected: (key) =>
+                                  setState(() => _cameraKey = key),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton.filledTonal(
-                            onPressed: () =>
-                                setState(() => _preview = !_preview),
-                            tooltip: _preview
-                                ? 'Dừng xem trực tiếp'
-                                : 'Xem trực tiếp',
-                            icon: Icon(
-                              _preview
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          IconButton.filledTonal(
-                            tooltip: 'Mở trang camera',
-                            onPressed: () => context.go('/camera'),
-                            icon: const Icon(Icons.fullscreen_rounded),
-                          ),
-                          const SizedBox(width: 4),
-                          IconButton.filledTonal(
-                            tooltip: widget.activeLights > 0
-                                ? 'Tắt ${widget.activeLights} đèn'
-                                : 'Tắt nhanh đèn',
-                            onPressed: widget.turningOffLights
-                                ? null
-                                : widget.onTurnOffAllLights,
-                            icon: widget.turningOffLights
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.power_settings_new_rounded),
-                          ),
-                        ],
-                      ),
-                    ],
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (temperature != null ||
+                                humidity != null ||
+                                watts > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xB80F172A),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: const Color(0x33FFFFFF),
+                                  ),
+                                ),
+                                child: Text(
+                                  [
+                                    if (temperature != null)
+                                      '${temperature.toStringAsFixed(1)}°C',
+                                    if (humidity != null)
+                                      '${humidity.round()}%',
+                                    if (watts > 0) '${watts.round()} W',
+                                  ].join(' · '),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  if (cameras != null && camera == null && !showFallFeed)
+                    Align(
+                      alignment: Alignment.center,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0xDD0F172A),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: cameras.hasError
+                              ? TextButton.icon(
+                                  onPressed: _retryPreview,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: const Text('Thử lại camera'),
+                                )
+                              : Text(
+                                  cameras.isLoading
+                                      ? 'Đang kết nối camera…'
+                                      : 'Chưa có camera',
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 8,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.circle,
+                                size: 7,
+                                color: Color(0xFF34D399),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Nhà an toàn · ${widget.activeLights} đèn bật · '
+                                  '${online.length}/${devices.length} trực tuyến',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton.filledTonal(
+                              onPressed: () =>
+                                  setState(() => _preview = !_preview),
+                              tooltip: _preview
+                                  ? 'Dừng xem trực tiếp'
+                                  : 'Xem trực tiếp',
+                              icon: Icon(
+                                _preview
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            IconButton.filledTonal(
+                              tooltip: 'Mở trang camera',
+                              onPressed: () => context.go('/camera'),
+                              icon: const Icon(Icons.fullscreen_rounded),
+                            ),
+                            const SizedBox(width: 4),
+                            IconButton.filledTonal(
+                              tooltip: widget.activeLights > 0
+                                  ? 'Tắt ${widget.activeLights} đèn'
+                                  : 'Tắt nhanh đèn',
+                              onPressed: widget.turningOffLights
+                                  ? null
+                                  : widget.onTurnOffAllLights,
+                              icon: widget.turningOffLights
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.power_settings_new_rounded,
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
           ),
         ),
       ],
