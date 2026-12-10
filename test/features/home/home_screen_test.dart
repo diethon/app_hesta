@@ -9,8 +9,11 @@ import 'package:syna/features/authentication/data/auth_providers.dart';
 import 'package:syna/features/authentication/data/mock_auth_repository.dart';
 import 'package:syna/features/camera/data/camera_providers.dart';
 import 'package:syna/features/camera/data/mock_camera_repository.dart';
+import 'package:syna/features/camera_ai/data/perception_client.dart';
+import 'package:syna/features/camera_ai/domain/perception_models.dart';
 import 'package:syna/features/devices/data/device_providers.dart';
 import 'package:syna/features/devices/data/mock_device_repository.dart';
+import 'package:syna/features/devices/domain/device.dart';
 import 'package:syna/features/energy/data/energy_repository.dart';
 import 'package:syna/features/groups/data/device_group_providers.dart';
 import 'package:syna/features/groups/data/mock_device_group_repository.dart';
@@ -30,6 +33,7 @@ class _OfflineResolver implements BackendResolver {
 Future<void> _pumpHome(WidgetTester tester, double width) async {
   await tester.binding.setSurfaceSize(Size(width, 1500));
   addTearDown(() => tester.binding.setSurfaceSize(null));
+  final deviceRepository = MockDeviceRepository();
 
   await tester.pumpWidget(
     ProviderScope(
@@ -40,8 +44,12 @@ Future<void> _pumpHome(WidgetTester tester, double width) async {
         ),
         backendResolverProvider.overrideWithValue(_OfflineResolver()),
         cameraRepositoryProvider.overrideWithValue(MockCameraRepository()),
+        aiCamerasProvider.overrideWith(
+          (ref) async => AiCameraList.fromJson(const {}),
+        ),
+        deviceRepositoryProvider.overrideWithValue(deviceRepository),
         devicesControllerProvider.overrideWith(
-          (ref) => DevicesController(MockDeviceRepository())..load(),
+          (ref) => DevicesController(deviceRepository)..load(),
         ),
         deviceGroupRepositoryProvider.overrideWithValue(
           MockDeviceGroupRepository(),
@@ -58,6 +66,13 @@ Future<void> _pumpHome(WidgetTester tester, double width) async {
             Room(
               id: 'kitchen',
               name: 'Bếp',
+              deviceCount: 1,
+              activeCount: 1,
+              temperature: 24,
+            ),
+            Room(
+              id: 'office',
+              name: 'Phòng làm việc',
               deviceCount: 1,
               activeCount: 1,
               temperature: 24,
@@ -90,10 +105,10 @@ void main() {
 
     final tops = [
       for (final key in [
-        'home-camera-preview',
         'home-rooms',
-        'home-scenes',
         'home-devices',
+        'home-scenes',
+        'home-camera-preview',
         'home-energy',
         'home-activity',
       ])
@@ -101,6 +116,22 @@ void main() {
     ];
     expect(tops, orderedEquals([...tops]..sort()));
     expect(tops.toSet(), hasLength(tops.length));
+    expect(find.widgetWithText(ChoiceChip, 'Tất cả phòng'), findsOneWidget);
+  });
+
+  testWidgets('Home loads the camera preview and lets the user pause it', (
+    tester,
+  ) async {
+    await _pumpHome(tester, 320);
+
+    expect(find.text('Chưa có camera'), findsOneWidget);
+    await tester.tap(find.byTooltip('Dừng xem trực tiếp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có camera'), findsNothing);
+
+    await tester.tap(find.byTooltip('Xem trực tiếp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có camera'), findsOneWidget);
   });
 
   testWidgets(
@@ -123,10 +154,70 @@ void main() {
       );
 
       expect(device('Living Room Lamp'), findsOneWidget);
-      await tester.tap(find.text('Bếp'));
+      expect(device('Gas Sensor MQ-135'), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: _section('home-rooms'),
+          matching: find.text('Bếp'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(device('Living Room Lamp'), findsNothing);
-      expect(device('Gas Sensor MQ-135'), findsOneWidget);
+      expect(device('Gas Sensor MQ-135'), findsNothing);
+      expect(device('Kitchen Speaker'), findsOneWidget);
+
+      await tester.tap(find.text('Phòng làm việc'));
+      await tester.pumpAndSettle();
+      expect(
+        device('Phòng đã chọn chưa có thiết bị yêu thích.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Tất cả phòng'));
+      await tester.pumpAndSettle();
+      expect(device('Living Room Lamp'), findsOneWidget);
+
+      final showAll = find.descendant(
+        of: _section('home-devices'),
+        matching: find.text('Xem tất cả'),
+      );
+      await tester.ensureVisible(showAll);
+      await tester.tap(showAll);
+      await tester.pumpAndSettle();
+      expect(find.text('Gas Sensor MQ-135'), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      final showActivity = find.descendant(
+        of: _section('home-activity'),
+        matching: find.text('Xem tất cả'),
+      );
+      await tester.ensureVisible(showActivity);
+      await tester.tap(showActivity);
+      await tester.pumpAndSettle();
+      expect(find.text('Gas Sensor MQ-135'), findsOneWidget);
     },
   );
+
+  testWidgets('Home quick power turns off active lights only', (tester) async {
+    await _pumpHome(tester, 320);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+    );
+    bool isLight(Device device) =>
+        device.type == DeviceType.light || device.type == DeviceType.ledRgb;
+    final before = container.read(devicesControllerProvider).requireValue;
+    final activeLights = before.where(isLight).where((d) => d.isOn).length;
+    expect(activeLights, greaterThan(0));
+
+    await tester.tap(find.byTooltip('Tắt $activeLights đèn'));
+    await tester.pumpAndSettle();
+
+    final after = container.read(devicesControllerProvider).requireValue;
+    expect(after.where(isLight).where((d) => d.isOn), isEmpty);
+    expect(
+      after.where((d) => !isLight(d)).map((d) => d.isOn),
+      orderedEquals(before.where((d) => !isLight(d)).map((d) => d.isOn)),
+    );
+  });
 }

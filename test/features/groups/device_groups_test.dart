@@ -1,6 +1,71 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:syna/features/groups/data/device_group_providers.dart';
 import 'package:syna/features/groups/data/mock_device_group_repository.dart';
 import 'package:syna/features/groups/data/models/device_group_dto.dart';
+import 'package:syna/features/groups/domain/device_group.dart';
+import 'package:syna/features/groups/domain/device_group_repository.dart';
+import 'package:syna/features/home/data/home_providers.dart';
+
+class _RecordingGroupRepository implements DeviceGroupRepository {
+  _RecordingGroupRepository({this.initialGroups = const []});
+
+  final List<DeviceGroup> initialGroups;
+  final List<({String groupId, String action, Map<String, dynamic>? params})>
+  commands = [];
+
+  @override
+  Future<List<DeviceGroup>> getGroups(String homeId) async => initialGroups;
+
+  @override
+  Future<DeviceGroup> createGroup({
+    required String homeId,
+    required String name,
+    required List<String> deviceIds,
+    String? icon,
+  }) async => DeviceGroup(
+    id: 'created-1',
+    homeId: homeId,
+    name: name,
+    deviceIds: deviceIds,
+    deviceCount: deviceIds.length,
+    icon: icon ?? 'layers',
+  );
+
+  @override
+  Future<DeviceGroup> updateGroup({
+    required String groupId,
+    required String name,
+    required List<String> deviceIds,
+    String? icon,
+  }) async => DeviceGroup(
+    id: groupId,
+    homeId: 'home-1',
+    name: name,
+    deviceIds: deviceIds,
+    deviceCount: deviceIds.length,
+    icon: icon ?? 'layers',
+  );
+
+  @override
+  Future<void> deleteGroup(String groupId) async {}
+
+  @override
+  Future<GroupCommandResult> sendGroupCommand({
+    required String groupId,
+    required String action,
+    Map<String, dynamic>? parameters,
+  }) async {
+    commands.add((groupId: groupId, action: action, params: parameters));
+    return GroupCommandResult(
+      groupId: groupId,
+      action: action,
+      totalDevices: 2,
+      successCount: 2,
+      failureCount: 0,
+    );
+  }
+}
 
 void main() {
   group('Device Groups Domain & DTO Tests (PHO-041)', () {
@@ -92,6 +157,94 @@ void main() {
         await repo.deleteGroup(created.id);
         final afterDelete = await repo.getGroups('home-mock-1');
         expect(afterDelete.length, 2);
+      },
+    );
+
+    test(
+      'DeviceGroupsController keeps empty result from repository without mock fallback',
+      () async {
+        final repo = _RecordingGroupRepository(initialGroups: const []);
+        final container = ProviderContainer(
+          overrides: [
+            currentHomeIdProvider.overrideWith((ref) => 'home-real-1'),
+            deviceGroupRepositoryProvider.overrideWithValue(repo),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(deviceGroupsControllerProvider.notifier)
+            .loadGroups();
+        final state = container.read(deviceGroupsControllerProvider);
+        expect(state.isLoading, isFalse);
+        expect(state.groups, isEmpty);
+      },
+    );
+
+    test(
+      'DeviceGroupsController dispatches aperture, RGB, fan and AC commands cleanly',
+      () async {
+        final repo = _RecordingGroupRepository(
+          initialGroups: const [
+            DeviceGroup(
+              id: 'grp-1',
+              homeId: 'home-1',
+              name: 'Nhóm test',
+              deviceCount: 2,
+              deviceIds: ['d1', 'd2'],
+            ),
+          ],
+        );
+        final container = ProviderContainer(
+          overrides: [
+            currentHomeIdProvider.overrideWith((ref) => 'home-1'),
+            deviceGroupRepositoryProvider.overrideWithValue(repo),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final notifier = container.read(
+          deviceGroupsControllerProvider.notifier,
+        );
+        await notifier.loadGroups();
+
+        await notifier.sendGroupAperture('grp-1', 'OPEN', 'Mở tất cả');
+        await notifier.sendGroupAperture('grp-1', 'STOP', 'Dừng');
+        await notifier.sendGroupAperture('grp-1', 'CLOSE', 'Đóng tất cả');
+        await notifier.setGroupColor('grp-1', '#ff3366', 75);
+        await notifier.setGroupFanSpeed('grp-1', 3);
+        await notifier.setGroupAcTemperature('grp-1', 21);
+        await notifier.setGroupAcMode('grp-1', 'DRY', 'Hút ẩm');
+
+        expect(
+          repo.commands.map((c) => c.action).toList(),
+          orderedEquals([
+            'OPEN',
+            'STOP',
+            'CLOSE',
+            'SET_RGB',
+            'SET_SPEED',
+            'SET_TEMPERATURE',
+            'SET_MODE',
+          ]),
+        );
+        expect(repo.commands[3].params, {
+          'r': 255,
+          'g': 51,
+          'b': 102,
+          'brightness': 75,
+        });
+        expect(repo.commands[4].params, {'speed': 3});
+        expect(repo.commands[5].params, {'temperature': 21});
+        expect(repo.commands[6].params, {'mode': 'DRY'});
+
+        final g = container.read(deviceGroupsControllerProvider).groups.single;
+        expect(g.currentColorHex, '#ff3366');
+        expect(g.currentFanSpeed, 3);
+        expect(g.currentAcTemp, 21);
+        expect(g.currentAcMode, 'DRY');
+        expect(g.statusMessage, contains('Chế độ Hút ẩm'));
+        expect(g.statusIsError, isFalse);
       },
     );
   });

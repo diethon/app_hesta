@@ -48,6 +48,12 @@ enum AppEnvironment {
   /// cho cả telemetry và notification qua topic /topic/homes/{homeId}/events.
   String get notificationWsUrl => wsUrl;
 
+  String? get fallCameraBaseUrl {
+    const configured = String.fromEnvironment('AI_CAMERA_BASE_URL');
+    if (configured.isNotEmpty) return configured;
+    return isProduction ? 'https://voice.hesta.homes/camera' : null;
+  }
+
   bool get isProduction => this == AppEnvironment.production;
   bool get enableVerboseLogs => this == AppEnvironment.development;
 }

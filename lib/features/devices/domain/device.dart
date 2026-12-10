@@ -54,6 +54,7 @@ class Device {
     this.chatteringWarning,
     this.safetyTripped,
     this.capabilities,
+    this.accessLevel,
   });
 
   final String id;
@@ -85,6 +86,9 @@ class Device {
 
   /// Lệnh backend khai báo cho thiết bị, theo nhóm (POWER: [TURN_ON, …]); null nếu backend không gửi.
   final Map<String, List<String>>? capabilities;
+
+  /// Mức truy cập đối với thiết bị (OWNER / CONTROL / VIEW / NONE); null nếu backend không gửi.
+  final String? accessLevel;
 
   // Thuộc tính Cổng / Cửa cuốn (Gate / Rolling Door)
   final String? gateState;
@@ -255,6 +259,7 @@ class Device {
     double? uptimePercent,
     bool? chatteringWarning,
     bool? safetyTripped,
+    String? accessLevel,
   }) {
     return Device(
       id: id,
@@ -290,6 +295,7 @@ class Device {
       chatteringWarning: chatteringWarning ?? this.chatteringWarning,
       safetyTripped: safetyTripped ?? this.safetyTripped,
       capabilities: capabilities,
+      accessLevel: accessLevel ?? this.accessLevel,
     );
   }
 }

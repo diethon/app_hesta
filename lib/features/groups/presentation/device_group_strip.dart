@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/theme/app_colors.dart';
-import '../../../app/theme/app_radius.dart';
-import '../../../app/theme/app_spacing.dart';
-import '../../../core/widgets/glass/glass_card.dart';
-import '../../../core/widgets/glass/glass_slider.dart';
+import '../../../app/theme/dashboard_theme.dart';
+import '../../devices/data/device_providers.dart';
+import '../../devices/domain/device.dart';
 import '../data/device_group_providers.dart';
 import '../domain/device_group.dart';
+import '../domain/device_group_capabilities.dart';
+import 'widgets/device_group_editor_sheet.dart';
 
 class DeviceGroupStrip extends ConsumerWidget {
   const DeviceGroupStrip({super.key});
@@ -18,200 +18,607 @@ class DeviceGroupStrip extends ConsumerWidget {
     final theme = Theme.of(context);
     final groupState = ref.watch(deviceGroupsControllerProvider);
     final groups = groupState.groups;
-
-    if (groups.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final allDevices =
+        ref.watch(devicesControllerProvider).valueOrNull ?? const <Device>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'NHÓM THIẾT BỊ',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-                letterSpacing: 0.8,
-              ),
-            ),
-            GestureDetector(
-              onTap: () => context.push('/groups'),
-              child: Text(
-                'Xem tất cả',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
         SizedBox(
-          height: 192,
-          child: ListView.separated(
-            padding: EdgeInsets.zero,
-            clipBehavior: Clip.none,
-            scrollDirection: Axis.horizontal,
-            itemCount: groups.length,
-            separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
-            itemBuilder: (context, index) {
-              final group = groups[index];
-              return _CompactGroupCard(group: group);
-            },
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Nhóm thiết bị',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: DashboardPalette.ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: DashboardPalette.tint,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: DashboardPalette.border),
+                    ),
+                    child: Text(
+                      '${groups.length} nhóm',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: DashboardPalette.muted,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      foregroundColor: DashboardPalette.accent,
+                    ),
+                    onPressed: () => showDeviceGroupEditorSheet(context),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text(
+                      'Tạo nhóm',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (groups.isNotEmpty)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: DashboardPalette.accent,
+                      ),
+                      onPressed: () => context.push('/groups'),
+                      child: const Text(
+                        'Xem tất cả',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: 10),
+        if (groups.isEmpty)
+          DashboardSurface(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: DashboardPalette.activeTint,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: DashboardPalette.activeBorder),
+                  ),
+                  child: const Icon(
+                    Icons.layers_outlined,
+                    size: 20,
+                    color: DashboardPalette.accent,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Chưa có nhóm thiết bị',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: DashboardPalette.ink,
+                    ),
+                  ),
+                ),
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 42),
+                    backgroundColor: DashboardPalette.activeTint,
+                    foregroundColor: DashboardPalette.accent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(
+                        color: DashboardPalette.activeBorder,
+                      ),
+                    ),
+                  ),
+                  onPressed: () => showDeviceGroupEditorSheet(context),
+                  child: const Text(
+                    'Tạo nhóm',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          SizedBox(
+            height: 206,
+            child: ListView.separated(
+              padding: EdgeInsets.zero,
+              clipBehavior: Clip.none,
+              scrollDirection: Axis.horizontal,
+              itemCount: groups.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, index) {
+                return _CompactGroupCard(
+                  group: groups[index],
+                  allDevices: allDevices,
+                );
+              },
+            ),
+          ),
+        const SizedBox(height: 16),
       ],
     );
   }
 }
 
 class _CompactGroupCard extends ConsumerWidget {
-  const _CompactGroupCard({required this.group});
+  const _CompactGroupCard({
+    required this.group,
+    required this.allDevices,
+  });
 
   final DeviceGroup group;
+  final List<Device> allDevices;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accent = theme.colorScheme.primary;
-    final mint = isDark ? AppColors.auroraMint : AppColors.auroraMintOnLight;
-    final danger = isDark ? AppColors.auroraError : AppColors.error;
+    final notifier = ref.read(deviceGroupsControllerProvider.notifier);
+
+    final members = resolveGroupMembers(group, allDevices);
+    final caps = analyzeGroupCapabilities(members);
+    final memberCount = members.isNotEmpty ? members.length : group.deviceCount;
+    final categoryInfo = getSelectionDeviceCategory(members);
+    final categoryLabel = categoryInfo.hasMixedCategoryConflict
+        ? 'Hỗn hợp'
+        : categoryInfo.lockedCategory != null
+        ? kGroupCategoryMeta[categoryInfo.lockedCategory]!.shortLabel
+        : '$memberCount thiết bị';
 
     return SizedBox(
-      width: 260,
-      child: GlassCard(
-        padding: const EdgeInsets.all(AppSpacing.md),
+      width: 288,
+      child: DashboardSurface(
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => context.push('/groups'),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          group.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: DashboardPalette.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: DashboardPalette.activeTint,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: DashboardPalette.activeBorder,
+                                ),
+                              ),
+                              child: Text(
+                                categoryLabel,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: DashboardPalette.accent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                '${caps.onlineCount}/$memberCount trực tuyến',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: DashboardPalette.muted,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: DashboardPalette.muted,
+                  ),
+                ],
+              ),
+            ),
+
+            // 1 dòng điều khiển capability nhanh theo đúng loại thiết bị
+            _CompactCapabilityLine(
+              group: group,
+              members: members,
+              caps: caps,
+              notifier: notifier,
+            ),
+
+            // Nút nguồn / cửa-rèm chính
+            if (caps.hasAperture)
+              Row(
+                children: [
+                  Expanded(
+                    child: _CompactActionBtn(
+                      label: 'Mở',
+                      bg: const Color(0xFFECFDF5),
+                      fg: const Color(0xFF047857),
+                      border: const Color(0x8C10B981),
+                      onTap: group.isExecuting
+                          ? null
+                          : () => notifier.sendGroupAperture(
+                              group.id,
+                              'OPEN',
+                              'Mở tất cả',
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _CompactActionBtn(
+                      label: 'Dừng',
+                      bg: const Color(0xFFFFFBEB),
+                      fg: const Color(0xFF92400E),
+                      border: const Color(0x80D97706),
+                      onTap: group.isExecuting
+                          ? null
+                          : () => notifier.sendGroupAperture(
+                              group.id,
+                              'STOP',
+                              'Dừng',
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: _CompactActionBtn(
+                      label: 'Đóng',
+                      bg: const Color(0xFFFFF1F2),
+                      fg: const Color(0xFFBE123C),
+                      border: const Color(0x80F43F5E),
+                      onTap: group.isExecuting
+                          ? null
+                          : () => notifier.sendGroupAperture(
+                              group.id,
+                              'CLOSE',
+                              'Đóng tất cả',
+                            ),
+                    ),
+                  ),
+                ],
+              )
+            else if (caps.hasPower)
+              Row(
+                children: [
+                  Expanded(
+                    child: _CompactActionBtn(
+                      label: 'Bật hết',
+                      bg: const Color(0xFFECFDF5),
+                      fg: const Color(0xFF047857),
+                      border: const Color(0x8C10B981),
+                      onTap: group.isExecuting
+                          ? null
+                          : () => notifier.toggleGroupPower(group.id, true),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _CompactActionBtn(
+                      label: 'Tắt hết',
+                      bg: const Color(0xFFFFF1F2),
+                      fg: const Color(0xFFBE123C),
+                      border: const Color(0x80F43F5E),
+                      onTap: group.isExecuting
+                          ? null
+                          : () => notifier.toggleGroupPower(group.id, false),
+                    ),
+                  ),
+                ],
+              )
+            else
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () =>
+                    showDeviceGroupEditorSheet(context, existingGroup: group),
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(AppRadius.sm + 2),
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0x66D97706)),
                   ),
-                  child: Icon(Icons.layers_rounded, color: accent, size: 18),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    group.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium?.copyWith(
+                  child: const Text(
+                    'Chỉnh sửa nhóm',
+                    style: TextStyle(
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
+                      color: Color(0xFF92400E),
                     ),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  '${group.deviceCount} TB',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-                  ),
-                ),
-              ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactCapabilityLine extends StatelessWidget {
+  const _CompactCapabilityLine({
+    required this.group,
+    required this.members,
+    required this.caps,
+    required this.notifier,
+  });
+
+  final DeviceGroup group;
+  final List<Device> members;
+  final GroupCapabilitySummary caps;
+  final DeviceGroupsController notifier;
+
+  @override
+  Widget build(BuildContext context) {
+    if (caps.hasAcControl) {
+      final firstAc = members.where(isGroupAcDevice).firstOrNull;
+      final tempVal =
+          (group.currentAcTemp ?? firstAc?.temperature ?? 24).clamp(16, 32);
+      final modeCode =
+          (group.currentAcMode ?? firstAc?.acMode ?? 'COOL').toUpperCase();
+      final modeLabel =
+          kGroupAcModes
+              .where((m) => m.code == modeCode)
+              .firstOrNull
+              ?.label ??
+          modeCode;
+      return Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: DashboardPalette.tint,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: DashboardPalette.border),
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.wb_sunny_rounded,
-                      size: 14,
-                      color: AppColors.auroraWarning,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      'Master Dimmer',
-                      style: theme.textTheme.labelSmall?.copyWith(fontSize: 11),
-                    ),
-                  ],
-                ),
-                Text(
-                  '${group.currentBrightness}%',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.auroraWarning,
-                  ),
-                ),
-              ],
+            child: Text(
+              modeLabel,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: DashboardPalette.accent,
+              ),
             ),
-            GlassSlider(
-              value: (group.currentBrightness / 100).clamp(0.0, 1.0),
-              height: 36,
-              onChanged: (val) {
-                final intVal = (val * 100).round();
-                ref
-                    .read(deviceGroupsControllerProvider.notifier)
-                    .setGroupBrightness(group.id, intVal);
-              },
+          ),
+          const Spacer(),
+          IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: EdgeInsets.zero,
+            onPressed: (group.isExecuting || tempVal <= 16)
+                ? null
+                : () => notifier.setGroupAcTemperature(group.id, tempVal - 1),
+            icon: const Icon(Icons.remove_circle_outline_rounded, size: 20),
+          ),
+          Text(
+            '$tempVal°C',
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: DashboardPalette.ink,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => ref
-                        .read(deviceGroupsControllerProvider.notifier)
-                        .toggleGroupPower(group.id, true),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: mint.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(color: mint.withValues(alpha: 0.3)),
+          ),
+          IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: EdgeInsets.zero,
+            onPressed: (group.isExecuting || tempVal >= 32)
+                ? null
+                : () => notifier.setGroupAcTemperature(group.id, tempVal + 1),
+            icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
+          ),
+        ],
+      );
+    }
+
+    if (caps.hasFanSpeed) {
+      return Row(
+        children: [
+          for (var i = 0; i < kGroupFanSpeeds.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: group.isExecuting
+                    ? null
+                    : () => notifier.setGroupFanSpeed(
+                        group.id,
+                        kGroupFanSpeeds[i],
                       ),
-                      child: Text(
-                        'Bật hết',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: mint,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                child: Container(
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: group.currentFanSpeed == kGroupFanSpeeds[i]
+                        ? DashboardPalette.accent
+                        : DashboardPalette.tint,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: group.currentFanSpeed == kGroupFanSpeeds[i]
+                          ? DashboardPalette.accentDark
+                          : DashboardPalette.border,
+                    ),
+                  ),
+                  child: Text(
+                    'Mức ${kGroupFanSpeeds[i]}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: group.currentFanSpeed == kGroupFanSpeeds[i]
+                          ? Colors.white
+                          : DashboardPalette.ink,
                     ),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: InkWell(
-                    onTap: () => ref
-                        .read(deviceGroupsControllerProvider.notifier)
-                        .toggleGroupPower(group.id, false),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: danger.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: danger.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        'Tắt hết',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: danger,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ],
+        ],
+      );
+    }
+
+    if (caps.hasBrightness) {
+      return Row(
+        children: [
+          const Icon(
+            Icons.wb_sunny_rounded,
+            size: 16,
+            color: Color(0xFFD97706),
+          ),
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                activeTrackColor: const Color(0xFFD97706),
+                thumbColor: const Color(0xFFD97706),
+                inactiveTrackColor: DashboardPalette.border,
+                trackHeight: 4,
+              ),
+              child: Slider(
+                min: 1,
+                max: 100,
+                value: group.currentBrightness.toDouble().clamp(1, 100),
+                onChanged: group.isExecuting
+                    ? null
+                    : (v) => notifier.setGroupBrightness(group.id, v.round()),
+                onChangeEnd: group.isExecuting
+                    ? null
+                    : (v) => notifier.setGroupBrightness(
+                        group.id,
+                        v.round(),
+                        immediate: true,
+                      ),
+              ),
+            ),
+          ),
+          Text(
+            '${group.currentBrightness}%',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: DashboardPalette.ink,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      );
+    }
+
+    final namesPreview = members.take(2).map((d) => d.name).join(' · ');
+    return Text(
+      namesPreview.isNotEmpty
+          ? namesPreview
+          : '${group.deviceCount} thiết bị liên kết',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: DashboardPalette.muted,
+      ),
+    );
+  }
+}
+
+class _CompactActionBtn extends StatelessWidget {
+  const _CompactActionBtn({
+    required this.label,
+    required this.bg,
+    required this.fg,
+    required this.border,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color bg;
+  final Color fg;
+  final Color border;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
         ),
       ),
     );

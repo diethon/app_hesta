@@ -93,14 +93,34 @@ class MockDeviceGroupRepository implements DeviceGroupRepository {
       orElse: () => const DeviceGroup(id: '', homeId: '', name: ''),
     );
 
-    int count = group.deviceCount > 0 ? group.deviceCount : 1;
-    if (action == 'SET_BRIGHTNESS' &&
-        parameters != null &&
-        parameters.containsKey('brightness')) {
-      final b = (parameters['brightness'] as num).toInt();
-      final idx = _groups.indexWhere((g) => g.id == groupId);
-      if (idx != -1) {
+    final count = group.deviceCount > 0 ? group.deviceCount : 1;
+    final idx = _groups.indexWhere((g) => g.id == groupId);
+    if (idx != -1 && parameters != null) {
+      if (action == 'SET_BRIGHTNESS' && parameters.containsKey('brightness')) {
+        final b = (parameters['brightness'] as num).toInt().clamp(1, 100);
         _groups[idx] = _groups[idx].copyWith(currentBrightness: b);
+      } else if (action == 'SET_RGB') {
+        final r = (parameters['r'] as num?)?.toInt().clamp(0, 255) ?? 255;
+        final gVal = (parameters['g'] as num?)?.toInt().clamp(0, 255) ?? 255;
+        final bVal = (parameters['b'] as num?)?.toInt().clamp(0, 255) ?? 255;
+        final hex =
+            '#${r.toRadixString(16).padLeft(2, '0')}${gVal.toRadixString(16).padLeft(2, '0')}${bVal.toRadixString(16).padLeft(2, '0')}';
+        final brightness = (parameters['brightness'] as num?)?.toInt();
+        _groups[idx] = _groups[idx].copyWith(
+          currentColorHex: hex,
+          currentBrightness: brightness ?? _groups[idx].currentBrightness,
+        );
+      } else if (action == 'SET_SPEED' && parameters.containsKey('speed')) {
+        final s = (parameters['speed'] as num).toInt().clamp(1, 3);
+        _groups[idx] = _groups[idx].copyWith(currentFanSpeed: s);
+      } else if (action == 'SET_TEMPERATURE' &&
+          parameters.containsKey('temperature')) {
+        final t = (parameters['temperature'] as num).toInt().clamp(16, 32);
+        _groups[idx] = _groups[idx].copyWith(currentAcTemp: t);
+      } else if (action == 'SET_MODE' && parameters.containsKey('mode')) {
+        _groups[idx] = _groups[idx].copyWith(
+          currentAcMode: parameters['mode'].toString().toUpperCase(),
+        );
       }
     }
 

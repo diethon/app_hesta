@@ -93,6 +93,7 @@ class MjpegView extends ConsumerStatefulWidget {
     this.fit = BoxFit.contain,
     this.placeholder,
     this.onFrameSize,
+    this.sendPerceptionAuth = true,
     super.key,
   });
 
@@ -102,6 +103,7 @@ class MjpegView extends ConsumerStatefulWidget {
   final String url;
   final BoxFit fit;
   final Widget? placeholder;
+  final bool sendPerceptionAuth;
 
   @override
   ConsumerState<MjpegView> createState() => _MjpegViewState();
@@ -127,7 +129,8 @@ class _MjpegViewState extends ConsumerState<MjpegView> {
   @override
   void didUpdateWidget(covariant MjpegView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url) {
+    if (oldWidget.url != widget.url ||
+        oldWidget.sendPerceptionAuth != widget.sendPerceptionAuth) {
       _frame = null;
       _wsUnsupported = false;
       _connect();
@@ -162,7 +165,9 @@ class _MjpegViewState extends ConsumerState<MjpegView> {
     _close();
     try {
       // Qua VPS (production) hình camera cũng cần JWT như các API khác.
-      final headers = await ref.read(perceptionClientProvider).streamHeaders();
+      final headers = widget.sendPerceptionAuth
+          ? await ref.read(perceptionClientProvider).streamHeaders()
+          : const <String, String>{};
       if (gen != _generation) return;
       final wsUri = _wsUnsupported ? null : _wsUri(widget.url);
       if (wsUri != null) {

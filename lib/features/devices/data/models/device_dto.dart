@@ -35,6 +35,7 @@ class DeviceDto {
     this.chatteringWarning,
     this.safetyTripped,
     this.capabilities,
+    this.accessLevel,
   });
 
   factory DeviceDto.fromJson(Map<String, dynamic> json) {
@@ -171,6 +172,7 @@ class DeviceDto {
                 ],
           }
         : null;
+    final accessLevel = json['accessLevel']?.toString();
 
     return DeviceDto(
       id: id,
@@ -205,6 +207,7 @@ class DeviceDto {
       chatteringWarning: chatteringWarning,
       safetyTripped: safetyTripped,
       capabilities: capabilities,
+      accessLevel: accessLevel,
     );
   }
 
@@ -241,6 +244,7 @@ class DeviceDto {
   final bool? chatteringWarning;
   final bool? safetyTripped;
   final Map<String, List<String>>? capabilities;
+  final String? accessLevel;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -275,6 +279,7 @@ class DeviceDto {
     'chatteringWarning': chatteringWarning,
     'safetyTripped': safetyTripped,
     'capabilities': capabilities,
+    'accessLevel': accessLevel,
   };
 
   Device toDomain() {
@@ -312,6 +317,7 @@ class DeviceDto {
       chatteringWarning: chatteringWarning,
       safetyTripped: safetyTripped,
       capabilities: capabilities,
+      accessLevel: accessLevel,
     );
   }
 

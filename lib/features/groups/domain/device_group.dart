@@ -15,6 +15,11 @@ class DeviceGroup {
     this.currentBrightness = 100,
     this.isExecuting = false,
     this.statusMessage,
+    this.statusIsError = false,
+    this.currentColorHex,
+    this.currentFanSpeed,
+    this.currentAcTemp,
+    this.currentAcMode,
   });
 
   final String id;
@@ -28,6 +33,11 @@ class DeviceGroup {
   final int currentBrightness;
   final bool isExecuting;
   final String? statusMessage;
+  final bool statusIsError;
+  final String? currentColorHex;
+  final int? currentFanSpeed;
+  final int? currentAcTemp;
+  final String? currentAcMode;
 
   DeviceGroup copyWith({
     String? name,
@@ -39,6 +49,12 @@ class DeviceGroup {
     int? currentBrightness,
     bool? isExecuting,
     String? statusMessage,
+    bool clearStatusMessage = false,
+    bool? statusIsError,
+    String? currentColorHex,
+    int? currentFanSpeed,
+    int? currentAcTemp,
+    String? currentAcMode,
   }) {
     return DeviceGroup(
       id: id,
@@ -51,7 +67,16 @@ class DeviceGroup {
       createdAt: createdAt ?? this.createdAt,
       currentBrightness: currentBrightness ?? this.currentBrightness,
       isExecuting: isExecuting ?? this.isExecuting,
-      statusMessage: statusMessage ?? this.statusMessage,
+      statusMessage: clearStatusMessage
+          ? null
+          : (statusMessage ?? this.statusMessage),
+      statusIsError: clearStatusMessage
+          ? false
+          : (statusIsError ?? this.statusIsError),
+      currentColorHex: currentColorHex ?? this.currentColorHex,
+      currentFanSpeed: currentFanSpeed ?? this.currentFanSpeed,
+      currentAcTemp: currentAcTemp ?? this.currentAcTemp,
+      currentAcMode: currentAcMode ?? this.currentAcMode,
     );
   }
 }
