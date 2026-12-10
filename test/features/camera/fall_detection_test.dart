@@ -138,9 +138,7 @@ void main() {
           appEnvironmentProvider.overrideWithValue(AppEnvironment.production),
           authControllerProvider.overrideWith((_) => auth),
           cameraRepositoryProvider.overrideWithValue(_ScopedCamera()),
-          currentHomeIdProvider.overrideWith(
-            (ref) => ref.watch(activeHome),
-          ),
+          currentHomeIdProvider.overrideWith((ref) => ref.watch(activeHome)),
           webSocketServiceProvider.overrideWithValue(
             _FallWebSocket(events.stream),
           ),
