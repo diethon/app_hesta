@@ -97,11 +97,12 @@ class _ColorSpectrumSliderState extends State<ColorSpectrumSlider> {
                       Flexible(
                         child: Text(
                           'DẢI MÀU RGB',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: AppColors.ink.withValues(alpha: 0.7),
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
-                          ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: AppColors.ink.withValues(alpha: 0.7),
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.2,
+                              ),
                         ),
                       ),
                     ],

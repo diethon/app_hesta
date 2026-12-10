@@ -445,11 +445,7 @@ class DeviceDetailSummary extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.wifi_off_rounded,
-                      size: 18,
-                      color: colors.error,
-                    ),
+                    Icon(Icons.wifi_off_rounded, size: 18, color: colors.error),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Column(
@@ -530,8 +526,9 @@ class DeviceDetailSummary extends StatelessWidget {
                     ),
                     if (onReconcileShadow != null)
                       FilledButton.tonal(
-                        onPressed:
-                            isReconcilingShadow ? null : onReconcileShadow,
+                        onPressed: isReconcilingShadow
+                            ? null
+                            : onReconcileShadow,
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,

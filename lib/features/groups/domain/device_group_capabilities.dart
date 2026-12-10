@@ -383,10 +383,7 @@ GroupSelectionCategoryInfo getSelectionDeviceCategory(
   return const GroupSelectionCategoryInfo();
 }
 
-bool isDeviceCompatibleWithSelection(
-  Device d,
-  List<Device> selectedMembers,
-) {
+bool isDeviceCompatibleWithSelection(Device d, List<Device> selectedMembers) {
   final deviceCategory = getGroupDeviceCategory(d);
   if (deviceCategory == GroupDeviceCategory.none) return false;
   final selection = getSelectionDeviceCategory(selectedMembers);
@@ -497,9 +494,21 @@ Color? parseHexColor(String? hex) {
 }
 
 String colorToHex(Color color) {
-  final r = (color.r * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
-  final g = (color.g * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
-  final b = (color.b * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+  final r = (color.r * 255)
+      .round()
+      .clamp(0, 255)
+      .toRadixString(16)
+      .padLeft(2, '0');
+  final g = (color.g * 255)
+      .round()
+      .clamp(0, 255)
+      .toRadixString(16)
+      .padLeft(2, '0');
+  final b = (color.b * 255)
+      .round()
+      .clamp(0, 255)
+      .toRadixString(16)
+      .padLeft(2, '0');
   return '#$r$g$b'.toLowerCase();
 }
 

@@ -280,446 +280,448 @@ class _DeviceGroupEditorSheetState
                 child: SafeArea(
                   top: false,
                   child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: 10),
-                    Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: DashboardPalette.border,
-                        borderRadius: BorderRadius.circular(2),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: DashboardPalette.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 10, 10),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: DashboardPalette.activeTint,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: DashboardPalette.activeBorder,
-                              ),
-                            ),
-                            child: Icon(
-                              isEditing
-                                  ? Icons.edit_rounded
-                                  : Icons.layers_rounded,
-                              color: DashboardPalette.accent,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              isEditing
-                                  ? 'Chỉnh sửa nhóm thiết bị'
-                                  : 'Tạo nhóm thiết bị mới',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: DashboardPalette.ink,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Đóng',
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: _isSubmitting
-                                ? null
-                                : () => Navigator.of(context).pop(),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Divider(height: 1, color: DashboardPalette.border),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 10, 10),
+                        child: Row(
                           children: [
-                            Text(
-                              'Tên nhóm',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: DashboardPalette.ink,
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: DashboardPalette.activeTint,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: DashboardPalette.activeBorder,
+                                ),
+                              ),
+                              child: Icon(
+                                isEditing
+                                    ? Icons.edit_rounded
+                                    : Icons.layers_rounded,
+                                color: DashboardPalette.accent,
+                                size: 20,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _nameController,
-                              enabled: !_isSubmitting,
-                              textInputAction: TextInputAction.next,
-                              decoration: InputDecoration(
-                                hintText: 'Ví dụ: Đèn phòng khách & bếp',
-                                filled: true,
-                                fillColor: Colors.white,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 14,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: DashboardPalette.border,
-                                  ),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: DashboardPalette.border,
-                                  ),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: DashboardPalette.accent,
-                                    width: 1.5,
-                                  ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                isEditing
+                                    ? 'Chỉnh sửa nhóm thiết bị'
+                                    : 'Tạo nhóm thiết bị mới',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: DashboardPalette.ink,
                                 ),
                               ),
                             ),
-                            if (availableCategories.isNotEmpty) ...[
-                              const SizedBox(height: 16),
+                            IconButton(
+                              tooltip: 'Đóng',
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: DashboardPalette.border),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                'Loại thiết bị của nhóm',
+                                'Tên nhóm',
                                 style: theme.textTheme.labelLarge?.copyWith(
                                   fontWeight: FontWeight.w700,
                                   color: DashboardPalette.ink,
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  _CategoryFilterPill(
-                                    label: 'Tất cả',
-                                    selected: _selectedCategory == null,
-                                    onTap: _isSubmitting
-                                        ? null
-                                        : () => _selectCategory(null, lookup),
+                              TextField(
+                                controller: _nameController,
+                                enabled: !_isSubmitting,
+                                textInputAction: TextInputAction.next,
+                                decoration: InputDecoration(
+                                  hintText: 'Ví dụ: Đèn phòng khách & bếp',
+                                  filled: true,
+                                  fillColor: Colors.white,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 14,
                                   ),
-                                  for (final item in availableCategories)
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: const BorderSide(
+                                      color: DashboardPalette.border,
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: const BorderSide(
+                                      color: DashboardPalette.border,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: const BorderSide(
+                                      color: DashboardPalette.accent,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (availableCategories.isNotEmpty) ...[
+                                const SizedBox(height: 16),
+                                Text(
+                                  'Loại thiết bị của nhóm',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: DashboardPalette.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
                                     _CategoryFilterPill(
-                                      label:
-                                          '${kGroupCategoryMeta[item.category]!.shortLabel} (${item.count})',
-                                      selected:
-                                          _selectedCategory == item.category,
-                                      meta: kGroupCategoryMeta[item.category],
+                                      label: 'Tất cả',
+                                      selected: _selectedCategory == null,
                                       onTap: _isSubmitting
                                           ? null
-                                          : () => _selectCategory(
-                                              item.category,
-                                              lookup,
+                                          : () => _selectCategory(null, lookup),
+                                    ),
+                                    for (final item in availableCategories)
+                                      _CategoryFilterPill(
+                                        label:
+                                            '${kGroupCategoryMeta[item.category]!.shortLabel} (${item.count})',
+                                        selected:
+                                            _selectedCategory == item.category,
+                                        meta: kGroupCategoryMeta[item.category],
+                                        onTap: _isSubmitting
+                                            ? null
+                                            : () => _selectCategory(
+                                                item.category,
+                                                lookup,
+                                              ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Chọn thiết bị thành viên (${_selectedIds.length} đã chọn)',
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: DashboardPalette.ink,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                  ),
+                                  if (eligibleVisibleDevices.isNotEmpty &&
+                                      !selectionInfo.hasMixedCategoryConflict &&
+                                      activeCategory != null)
+                                    TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(48, 40),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                        ),
+                                      ),
+                                      onPressed: _isSubmitting
+                                          ? null
+                                          : () => _toggleSelectAll(
+                                              eligibleVisibleDevices,
+                                              areAllVisibleSelected,
                                             ),
+                                      icon: Icon(
+                                        areAllVisibleSelected
+                                            ? Icons
+                                                  .check_box_outline_blank_rounded
+                                            : Icons.check_box_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        areAllVisibleSelected
+                                            ? 'Bỏ chọn tất cả'
+                                            : 'Chọn tất cả ${kGroupCategoryMeta[activeCategory]!.shortLabel}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
                                     ),
                                 ],
                               ),
-                            ],
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Chọn thiết bị thành viên (${_selectedIds.length} đã chọn)',
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: DashboardPalette.ink,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: _searchController,
+                                enabled: !_isSubmitting,
+                                onChanged: (v) =>
+                                    setState(() => _searchQuery = v),
+                                decoration: InputDecoration(
+                                  hintText:
+                                      'Tìm nhanh thiết bị theo tên hoặc phòng...',
+                                  prefixIcon: const Icon(
+                                    Icons.search_rounded,
+                                    size: 20,
                                   ),
-                                ),
-                                if (eligibleVisibleDevices.isNotEmpty &&
-                                    !selectionInfo.hasMixedCategoryConflict &&
-                                    activeCategory != null)
-                                  TextButton.icon(
-                                    style: TextButton.styleFrom(
-                                      minimumSize: const Size(48, 40),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                      ),
-                                    ),
-                                    onPressed: _isSubmitting
-                                        ? null
-                                        : () => _toggleSelectAll(
-                                            eligibleVisibleDevices,
-                                            areAllVisibleSelected,
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          tooltip: 'Xóa từ khóa',
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            size: 18,
                                           ),
-                                    icon: Icon(
-                                      areAllVisibleSelected
-                                          ? Icons.check_box_outline_blank_rounded
-                                          : Icons.check_box_outlined,
-                                      size: 18,
-                                    ),
-                                    label: Text(
-                                      areAllVisibleSelected
-                                          ? 'Bỏ chọn tất cả'
-                                          : 'Chọn tất cả ${kGroupCategoryMeta[activeCategory]!.shortLabel}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                        )
+                                      : null,
+                                  isDense: true,
+                                  filled: true,
+                                  fillColor: DashboardPalette.tint,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: const BorderSide(
+                                      color: DashboardPalette.border,
                                     ),
                                   ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _searchController,
-                              enabled: !_isSubmitting,
-                              onChanged: (v) => setState(() => _searchQuery = v),
-                              decoration: InputDecoration(
-                                hintText:
-                                    'Tìm nhanh thiết bị theo tên hoặc phòng...',
-                                prefixIcon: const Icon(
-                                  Icons.search_rounded,
-                                  size: 20,
-                                ),
-                                suffixIcon: _searchQuery.isNotEmpty
-                                    ? IconButton(
-                                        tooltip: 'Xóa từ khóa',
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          setState(() => _searchQuery = '');
-                                        },
-                                        icon: const Icon(
-                                          Icons.close_rounded,
-                                          size: 18,
-                                        ),
-                                      )
-                                    : null,
-                                isDense: true,
-                                filled: true,
-                                fillColor: DashboardPalette.tint,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: DashboardPalette.border,
-                                  ),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  borderSide: const BorderSide(
-                                    color: DashboardPalette.border,
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: const BorderSide(
+                                      color: DashboardPalette.border,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 10),
-                            if (selectionInfo.hasMixedCategoryConflict)
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFFBEB),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: const Color(0x73D97706),
+                              const SizedBox(height: 10),
+                              if (selectionInfo.hasMixedCategoryConflict)
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFFBEB),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: const Color(0x73D97706),
+                                    ),
                                   ),
-                                ),
-                                child: Text(
-                                  'Nhóm đang chọn lẫn nhiều loại thiết bị '
-                                  '(${selectionInfo.categoriesPresent.map((c) => kGroupCategoryMeta[c]!.shortLabel).join(', ')}). '
-                                  'Hãy chọn lại 1 loại ở trên hoặc bỏ tick thiết bị khác loại trước khi lưu.',
+                                  child: Text(
+                                    'Nhóm đang chọn lẫn nhiều loại thiết bị '
+                                    '(${selectionInfo.categoriesPresent.map((c) => kGroupCategoryMeta[c]!.shortLabel).join(', ')}). '
+                                    'Hãy chọn lại 1 loại ở trên hoặc bỏ tick thiết bị khác loại trước khi lưu.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: const Color(0xFF92400E),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                )
+                              else if (activeCategory != null)
+                                Text(
+                                  kGroupCategoryMeta[activeCategory]!.hintText,
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: const Color(0xFF92400E),
+                                    color: DashboardPalette.accent,
                                     fontWeight: FontWeight.w600,
                                   ),
-                                ),
-                              )
-                            else if (activeCategory != null)
-                              Text(
-                                kGroupCategoryMeta[activeCategory]!.hintText,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: DashboardPalette.accent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              )
-                            else
-                              Text(
-                                'Chọn một loại thiết bị ở trên hoặc tick thiết bị đầu tiên — mỗi nhóm chỉ gồm 1 loại thiết bị.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: DashboardPalette.muted,
-                                ),
-                              ),
-                            const SizedBox(height: 10),
-                            if (pickerDevices.isEmpty)
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 20,
-                                  horizontal: 16,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: DashboardPalette.tint,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: DashboardPalette.border,
-                                  ),
-                                ),
-                                child: Text(
-                                  allDevices.isEmpty
-                                      ? 'Không có thiết bị nào khả dụng trong nhà.'
-                                      : 'Không tìm thấy thiết bị phù hợp.',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                )
+                              else
+                                Text(
+                                  'Chọn một loại thiết bị ở trên hoặc tick thiết bị đầu tiên — mỗi nhóm chỉ gồm 1 loại thiết bị.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
                                     color: DashboardPalette.muted,
                                   ),
                                 ),
-                              )
-                            else
-                              Container(
-                                decoration: BoxDecoration(
-                                  color: DashboardPalette.tint,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: DashboardPalette.border,
+                              const SizedBox(height: 10),
+                              if (pickerDevices.isEmpty)
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 20,
+                                    horizontal: 16,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: DashboardPalette.tint,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: DashboardPalette.border,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    allDevices.isEmpty
+                                        ? 'Không có thiết bị nào khả dụng trong nhà.'
+                                        : 'Không tìm thấy thiết bị phù hợp.',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: DashboardPalette.muted,
+                                    ),
+                                  ),
+                                )
+                              else
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: DashboardPalette.tint,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: DashboardPalette.border,
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.all(8),
+                                  child: Column(
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < pickerDevices.length;
+                                        i++
+                                      ) ...[
+                                        if (i > 0) const SizedBox(height: 6),
+                                        _PickerDeviceRow(
+                                          device: pickerDevices[i],
+                                          roomLabel:
+                                              roomNameById[pickerDevices[i]
+                                                  .roomId] ??
+                                              pickerDevices[i].subtitle ??
+                                              pickerDevices[i].rawType ??
+                                              '',
+                                          isSelected: _selectedIds.contains(
+                                            pickerDevices[i].id,
+                                          ),
+                                          isIncompatible:
+                                              !_selectedIds.contains(
+                                                pickerDevices[i].id,
+                                              ) &&
+                                              (selectionInfo
+                                                      .hasMixedCategoryConflict ||
+                                                  !isDeviceCompatibleWithSelection(
+                                                    pickerDevices[i],
+                                                    selectedMembers,
+                                                  ) ||
+                                                  (_selectedCategory != null &&
+                                                      getGroupDeviceCategory(
+                                                            pickerDevices[i],
+                                                          ) !=
+                                                          _selectedCategory)),
+                                          onToggle: () {
+                                            final dev = pickerDevices[i];
+                                            final devCat =
+                                                getGroupDeviceCategory(dev);
+                                            final wasSelected = _selectedIds
+                                                .contains(dev.id);
+                                            setState(() {
+                                              if (wasSelected) {
+                                                _selectedIds.remove(dev.id);
+                                              } else {
+                                                if (_selectedCategory == null &&
+                                                    _selectedIds.isEmpty &&
+                                                    devCat !=
+                                                        GroupDeviceCategory
+                                                            .none) {
+                                                  _selectedCategory = devCat;
+                                                }
+                                                _selectedIds.add(dev.id);
+                                              }
+                                            });
+                                          },
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
-                                padding: const EdgeInsets.all(8),
-                                child: Column(
-                                  children: [
-                                    for (
-                                      var i = 0;
-                                      i < pickerDevices.length;
-                                      i++
-                                    ) ...[
-                                      if (i > 0) const SizedBox(height: 6),
-                                      _PickerDeviceRow(
-                                        device: pickerDevices[i],
-                                        roomLabel:
-                                            roomNameById[pickerDevices[i].roomId] ??
-                                            pickerDevices[i].subtitle ??
-                                            pickerDevices[i].rawType ??
-                                            '',
-                                        isSelected: _selectedIds.contains(
-                                          pickerDevices[i].id,
-                                        ),
-                                        isIncompatible:
-                                            !_selectedIds.contains(
-                                              pickerDevices[i].id,
-                                            ) &&
-                                            (selectionInfo
-                                                    .hasMixedCategoryConflict ||
-                                                !isDeviceCompatibleWithSelection(
-                                                  pickerDevices[i],
-                                                  selectedMembers,
-                                                ) ||
-                                                (_selectedCategory != null &&
-                                                    getGroupDeviceCategory(
-                                                          pickerDevices[i],
-                                                        ) !=
-                                                        _selectedCategory)),
-                                        onToggle: () {
-                                          final dev = pickerDevices[i];
-                                          final devCat = getGroupDeviceCategory(
-                                            dev,
-                                          );
-                                          final wasSelected = _selectedIds
-                                              .contains(dev.id);
-                                          setState(() {
-                                            if (wasSelected) {
-                                              _selectedIds.remove(dev.id);
-                                            } else {
-                                              if (_selectedCategory == null &&
-                                                  _selectedIds.isEmpty &&
-                                                  devCat !=
-                                                      GroupDeviceCategory.none) {
-                                                _selectedCategory = devCat;
-                                              }
-                                              _selectedIds.add(dev.id);
-                                            }
-                                          });
-                                        },
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            if (_selectedIds.isNotEmpty) ...[
-                              const SizedBox(height: 14),
-                              _CapabilityPreviewBox(
-                                caps: modalSelectionCaps,
-                              ),
+                              if (_selectedIds.isNotEmpty) ...[
+                                const SizedBox(height: 14),
+                                _CapabilityPreviewBox(caps: modalSelectionCaps),
+                              ],
                             ],
+                          ),
+                        ),
+                      ),
+                      Divider(height: 1, color: DashboardPalette.border),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : () => Navigator.of(context).pop(),
+                                child: const Text('Hủy'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 2,
+                              child: FilledButton(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                  backgroundColor: DashboardPalette.accent,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                onPressed: canSubmit
+                                    ? () => _submit(
+                                        selectionInfo.hasMixedCategoryConflict,
+                                      )
+                                    : null,
+                                child: _isSubmitting
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        isEditing ? 'Lưu thay đổi' : 'Tạo nhóm',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                    ),
-                    Divider(height: 1, color: DashboardPalette.border),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size.fromHeight(48),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              onPressed: _isSubmitting
-                                  ? null
-                                  : () => Navigator.of(context).pop(),
-                              child: const Text('Hủy'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(48),
-                                backgroundColor: DashboardPalette.accent,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              onPressed: canSubmit
-                                  ? () => _submit(
-                                      selectionInfo.hasMixedCategoryConflict,
-                                    )
-                                  : null,
-                              child: _isSubmitting
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(
-                                      isEditing ? 'Lưu thay đổi' : 'Tạo nhóm',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
             ),
           );
         },

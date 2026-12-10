@@ -152,7 +152,9 @@ class _DeviceDetailPanelState extends ConsumerState<_DeviceDetailPanel> {
                 )),
               )
               .valueOrNull;
-    final detailInfo = ref.watch(deviceDetailInfoProvider(device.id)).valueOrNull;
+    final detailInfo = ref
+        .watch(deviceDetailInfoProvider(device.id))
+        .valueOrNull;
     final lastSeen = DateTime.tryParse('${detailInfo?['lastSeen'] ?? ''}');
     final delta = _shadow?['deltaState'];
     final shadowDeltaCount = delta is Map ? delta.length : 0;
@@ -731,11 +733,7 @@ class _DeviceDetailSettings extends ConsumerWidget {
             : (vi ? 'Tự động hoạt động' : 'Automation active'),
         false,
       ),
-      (
-        vi ? 'Kiểu máy' : 'Model',
-        value('model') ?? 'HESTA Standard',
-        false,
-      ),
+      (vi ? 'Kiểu máy' : 'Model', value('model') ?? 'HESTA Standard', false),
       (
         vi ? 'Số sê-ri' : 'Serial number',
         value('serialNumber') ??

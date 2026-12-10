@@ -125,300 +125,303 @@ class _LedRgbControlsState extends ConsumerState<LedRgbControls> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-          // ── Tâm điều khiển tròn phát sáng (chạm để bật/tắt, khớp Web) ──
-          Center(
-            child: GestureDetector(
-              onTap: _togglePower,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: GlassTokens.durationSlow,
-                    width: 112,
-                    height: 112,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: isOn
-                            ? [
-                                effectiveColor.withValues(alpha: 0.42),
-                                effectiveColor.withValues(alpha: 0.14),
-                              ]
-                            : [
-                                AppColors.ink.withValues(alpha: 0.06),
-                                AppColors.ink.withValues(alpha: 0.03),
-                              ],
+            // ── Tâm điều khiển tròn phát sáng (chạm để bật/tắt, khớp Web) ──
+            Center(
+              child: GestureDetector(
+                onTap: _togglePower,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: GlassTokens.durationSlow,
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: isOn
+                              ? [
+                                  effectiveColor.withValues(alpha: 0.42),
+                                  effectiveColor.withValues(alpha: 0.14),
+                                ]
+                              : [
+                                  AppColors.ink.withValues(alpha: 0.06),
+                                  AppColors.ink.withValues(alpha: 0.03),
+                                ],
+                        ),
+                        border: Border.all(
+                          color: isOn
+                              ? effectiveColor
+                              : AppColors.ink.withValues(alpha: 0.18),
+                          width: 2.5,
+                        ),
+                        boxShadow: isOn
+                            ? GlassTokens.glow(effectiveColor, intensity: 0.85)
+                            : GlassTokens.shadowSoft,
                       ),
-                      border: Border.all(
-                        color: isOn
-                            ? effectiveColor
-                            : AppColors.ink.withValues(alpha: 0.18),
-                        width: 2.5,
+                      child: Icon(
+                        isOn
+                            ? Icons.lightbulb_rounded
+                            : Icons.lightbulb_outline_rounded,
+                        color: isOn ? effectiveColor : AppColors.ink54,
+                        size: 46,
                       ),
-                      boxShadow: isOn
-                          ? GlassTokens.glow(effectiveColor, intensity: 0.85)
-                          : GlassTokens.shadowSoft,
                     ),
-                    child: Icon(
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
                       isOn
-                          ? Icons.lightbulb_rounded
-                          : Icons.lightbulb_outline_rounded,
-                      color: isOn ? effectiveColor : AppColors.ink54,
-                      size: 46,
+                          ? 'Đang bật · ${(_brightness * 100).round()}%'
+                          : 'Đang tắt',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    isOn
-                        ? 'Đang bật · ${(_brightness * 100).round()}%'
-                        : 'Đang tắt',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
+                    const SizedBox(height: 2),
+                    Text(
+                      'Chạm vào đèn để bật/tắt',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.ink54,
+                        fontSize: 12,
+                      ),
                     ),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: AppSpacing.lg),
+
+            // ── Thanh trượt độ sáng ngang toàn chiều rộng (khớp Web) ──
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.ink.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                border: Border.all(
+                  color: AppColors.ink.withValues(alpha: 0.10),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.wb_sunny_outlined,
+                            size: 18,
+                            color: isOn ? effectiveColor : AppColors.ink54,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Độ sáng',
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.ink,
+                                ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        '${(_brightness * 100).round()}%',
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: isOn ? effectiveColor : AppColors.ink54,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Chạm vào đèn để bật/tắt',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.ink54,
-                      fontSize: 12,
+                  const SizedBox(height: AppSpacing.xs),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 20,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 11,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 20,
+                      ),
+                      activeTrackColor: effectiveColor,
+                      inactiveTrackColor: AppColors.ink.withValues(alpha: 0.10),
+                      thumbColor: Colors.white,
+                    ),
+                    child: Slider(
+                      value: _brightness,
+                      onChanged: (val) => setState(() => _brightness = val),
+                      onChangeEnd: _sendBrightness,
                     ),
                   ),
                 ],
               ),
             ),
-          ),
 
-          const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.lg),
 
-          // ── Thanh trượt độ sáng ngang toàn chiều rộng (khớp Web) ──
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppColors.ink.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border: Border.all(color: AppColors.ink.withValues(alpha: 0.10)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            // ── Phần chọn màu: 2 tab Gợi ý | Tùy chỉnh (khớp Web) ──
+            Row(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.wb_sunny_outlined,
-                          size: 18,
-                          color: isOn ? effectiveColor : AppColors.ink54,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Độ sáng',
-                          style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.ink,
-                              ),
-                        ),
-                      ],
+                Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: effectiveColor,
+                    border: Border.all(
+                      color: AppColors.ink.withValues(alpha: 0.2),
                     ),
-                    Text(
-                      '${(_brightness * 100).round()}%',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: isOn ? effectiveColor : AppColors.ink54,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 20,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 11,
-                    ),
-                    overlayShape: const RoundSliderOverlayShape(
-                      overlayRadius: 20,
-                    ),
-                    activeTrackColor: effectiveColor,
-                    inactiveTrackColor: AppColors.ink.withValues(alpha: 0.10),
-                    thumbColor: Colors.white,
                   ),
-                  child: Slider(
-                    value: _brightness,
-                    onChanged: (val) => setState(() => _brightness = val),
-                    onChangeEnd: _sendBrightness,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Màu sắc',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      Text(
+                        isOn ? 'RGB($rVal, $gVal, $bVal)' : 'Đèn đang tắt',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          color: AppColors.ink54,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  flex: 2,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      style: SegmentedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Gợi ý')),
+                        ButtonSegment(value: true, label: Text('Tùy chỉnh')),
+                      ],
+                      selected: {_customColorTab},
+                      onSelectionChanged: (sel) =>
+                          setState(() => _customColorTab = sel.single),
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
 
-          const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
 
-          // ── Phần chọn màu: 2 tab Gợi ý | Tùy chỉnh (khớp Web) ──
-          Row(
-            children: [
-              Container(
-                width: 16,
-                height: 16,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: effectiveColor,
-                  border: Border.all(
-                    color: AppColors.ink.withValues(alpha: 0.2),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Màu sắc',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    Text(
-                      isOn ? 'RGB($rVal, $gVal, $bVal)' : 'Đèn đang tắt',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
-                        color: AppColors.ink54,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Flexible(
-                flex: 2,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Gợi ý')),
-                      ButtonSegment(value: true, label: Text('Tùy chỉnh')),
-                    ],
-                    selected: {_customColorTab},
-                    onSelectionChanged: (sel) =>
-                        setState(() => _customColorTab = sel.single),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: AppSpacing.md),
-
-          if (!_customColorTab)
-            Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.md,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final (name, color) in _presets)
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      _sendRgb(color);
-                    },
-                    child: SizedBox(
-                      width: 64,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedContainer(
-                            duration: GlassTokens.durationFast,
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: color,
-                              border: Border.all(
-                                color:
-                                    _currentColor.toARGB32() ==
-                                            color.toARGB32() &&
-                                        isOn
-                                    ? AppColors.ink
-                                    : AppColors.ink.withValues(alpha: 0.15),
-                                width:
-                                    _currentColor.toARGB32() ==
-                                            color.toARGB32() &&
-                                        isOn
-                                    ? 2.5
-                                    : 1,
-                              ),
-                              boxShadow:
-                                  _currentColor.toARGB32() ==
-                                          color.toARGB32() &&
-                                      isOn
-                                  ? GlassTokens.glow(color, intensity: 0.7)
-                                  : null,
-                            ),
-                            child:
-                                _currentColor.toARGB32() == color.toARGB32() &&
-                                    isOn
-                                ? Icon(
-                                    Icons.check_rounded,
-                                    size: 18,
-                                    color:
-                                        ThemeData.estimateBrightnessForColor(
-                                              color,
-                                            ) ==
-                                            Brightness.light
-                                        ? Colors.black87
-                                        : Colors.white,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  fontSize: 11,
-                                  color: AppColors.ink70,
-                                  fontWeight:
+            if (!_customColorTab)
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.md,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final (name, color) in _presets)
+                    GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _sendRgb(color);
+                      },
+                      child: SizedBox(
+                        width: 64,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedContainer(
+                              duration: GlassTokens.durationFast,
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: color,
+                                border: Border.all(
+                                  color:
                                       _currentColor.toARGB32() ==
                                               color.toARGB32() &&
                                           isOn
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
+                                      ? AppColors.ink
+                                      : AppColors.ink.withValues(alpha: 0.15),
+                                  width:
+                                      _currentColor.toARGB32() ==
+                                              color.toARGB32() &&
+                                          isOn
+                                      ? 2.5
+                                      : 1,
                                 ),
-                          ),
-                        ],
+                                boxShadow:
+                                    _currentColor.toARGB32() ==
+                                            color.toARGB32() &&
+                                        isOn
+                                    ? GlassTokens.glow(color, intensity: 0.7)
+                                    : null,
+                              ),
+                              child:
+                                  _currentColor.toARGB32() ==
+                                          color.toARGB32() &&
+                                      isOn
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                      color:
+                                          ThemeData.estimateBrightnessForColor(
+                                                color,
+                                              ) ==
+                                              Brightness.light
+                                          ? Colors.black87
+                                          : Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    fontSize: 11,
+                                    color: AppColors.ink70,
+                                    fontWeight:
+                                        _currentColor.toARGB32() ==
+                                                color.toARGB32() &&
+                                            isOn
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            )
-          else ...[
-            ColorSpectrumSlider(
-              currentColor: _currentColor,
-              onColorChanged: (c) => setState(() => _currentColor = c),
-              onColorChangeEnd: _sendRgb,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            _SavedLedColors(
-              device: device,
-              currentColor: _currentColor,
-              onApply: _sendRgb,
-            ),
-          ],
+                ],
+              )
+            else ...[
+              ColorSpectrumSlider(
+                currentColor: _currentColor,
+                onColorChanged: (c) => setState(() => _currentColor = c),
+                onColorChangeEnd: _sendRgb,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _SavedLedColors(
+                device: device,
+                currentColor: _currentColor,
+                onApply: _sendRgb,
+              ),
+            ],
           ],
         ),
       ),

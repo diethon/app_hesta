@@ -156,10 +156,7 @@ void main() {
       expect(device('Living Room Lamp'), findsOneWidget);
       expect(device('Gas Sensor MQ-135'), findsNothing);
       await tester.tap(
-        find.descendant(
-          of: _section('home-rooms'),
-          matching: find.text('Bếp'),
-        ),
+        find.descendant(of: _section('home-rooms'), matching: find.text('Bếp')),
       );
       await tester.pumpAndSettle();
       expect(device('Living Room Lamp'), findsNothing);

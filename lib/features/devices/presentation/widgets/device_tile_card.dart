@@ -278,7 +278,10 @@ class _DashboardFooter extends ConsumerWidget {
       final raw = device.gateState?.toUpperCase() ?? '';
       final isOpen = raw == 'OPEN' || raw == 'OPENING';
       final isClosed =
-          raw == 'CLOSED' || raw == 'CLOSE' || raw == 'CLOSING' || (raw.isEmpty && device.isOn);
+          raw == 'CLOSED' ||
+          raw == 'CLOSE' ||
+          raw == 'CLOSING' ||
+          (raw.isEmpty && device.isOn);
       final isStopped = raw == 'STOPPED' || raw == 'STOP';
       void sendGate(String action) {
         if (!online) return;
@@ -445,12 +448,12 @@ class _MiniGatePill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 5),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active
-              ? DashboardPalette.accentSoft
-              : DashboardPalette.tint,
+          color: active ? DashboardPalette.accentSoft : DashboardPalette.tint,
           borderRadius: BorderRadius.circular(8),
           border: active
-              ? Border.all(color: DashboardPalette.accent.withValues(alpha: 0.45))
+              ? Border.all(
+                  color: DashboardPalette.accent.withValues(alpha: 0.45),
+                )
               : null,
         ),
         child: Text(

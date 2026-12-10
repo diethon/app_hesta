@@ -51,8 +51,7 @@ class DeviceGroupsScreen extends ConsumerWidget {
                           minHeight: 48,
                         ),
                         icon: const Icon(Icons.arrow_back_rounded),
-                        onPressed: () =>
-                            Navigator.of(themedContext).maybePop(),
+                        onPressed: () => Navigator.of(themedContext).maybePop(),
                       ),
                       titleSpacing: 4,
                       title: Row(
@@ -275,10 +274,7 @@ class _EmptyGroupsView extends StatelessWidget {
 }
 
 class _DeviceGroupCard extends ConsumerWidget {
-  const _DeviceGroupCard({
-    required this.group,
-    required this.allDevices,
-  });
+  const _DeviceGroupCard({required this.group, required this.allDevices});
 
   final DeviceGroup group;
   final List<Device> allDevices;
@@ -353,8 +349,7 @@ class _DeviceGroupCard extends ConsumerWidget {
                           border: const Color(0x593B82F6),
                         ),
                         _StatusChip(
-                          label:
-                              '${caps.onlineCount}/$memberCount trực tuyến',
+                          label: '${caps.onlineCount}/$memberCount trực tuyến',
                           bg: caps.onlineCount > 0
                               ? const Color(0xFFECFDF5)
                               : const Color(0xFFF1F5F9),
@@ -786,9 +781,8 @@ class _DeviceGroupCard extends ConsumerWidget {
                           min: 0.1,
                           max: 1.0,
                           value: hsv.saturation.clamp(0.1, 1.0),
-                          onChanged: (v) => setDialogState(
-                            () => hsv = hsv.withSaturation(v),
-                          ),
+                          onChanged: (v) =>
+                              setDialogState(() => hsv = hsv.withSaturation(v)),
                         ),
                       ),
                     ],
@@ -1129,8 +1123,7 @@ class _RgbColorControlSection extends StatelessWidget {
                           color: currentHex == preset.hex.toLowerCase()
                               ? DashboardPalette.ink
                               : DashboardPalette.border,
-                          width:
-                              currentHex == preset.hex.toLowerCase() ? 2 : 1,
+                          width: currentHex == preset.hex.toLowerCase() ? 2 : 1,
                         ),
                       ),
                       child: DecoratedBox(
@@ -1267,8 +1260,8 @@ class _AcGroupControlSection extends StatelessWidget {
     final firstAc = members.where(isGroupAcDevice).firstOrNull;
     final rawTemp = firstAc?.temperature ?? 24;
     final tempVal = (group.currentAcTemp ?? rawTemp).clamp(16, 32);
-    final modeVal =
-        (group.currentAcMode ?? firstAc?.acMode ?? 'COOL').toUpperCase();
+    final modeVal = (group.currentAcMode ?? firstAc?.acMode ?? 'COOL')
+        .toUpperCase();
 
     return Container(
       padding: const EdgeInsets.only(top: 10),
@@ -1407,9 +1400,7 @@ class _PresetChipButton extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected ? activeBorder : idleBorder,
-              ),
+              border: Border.all(color: selected ? activeBorder : idleBorder),
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,

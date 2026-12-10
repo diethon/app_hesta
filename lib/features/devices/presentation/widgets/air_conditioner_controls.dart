@@ -404,7 +404,8 @@ class _AirConditionerControlsState
                           child: const Text('Hủy'),
                         )
                       : FilledButton.tonal(
-                          onPressed: () => _openTimerSheet(context, activeAccent),
+                          onPressed: () =>
+                              _openTimerSheet(context, activeAccent),
                           child: const Text('Cài đặt'),
                         ),
                   onTap: isTimerActive
@@ -449,9 +450,9 @@ class _AirConditionerControlsState
               children: [
                 Text(
                   'Hẹn giờ tắt điều hòa',
-                  style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(
+                    sheetContext,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -585,7 +586,6 @@ class _AirConditionerControlsState
       ),
     );
   }
-
 }
 
 class _AcArcDial extends StatefulWidget {
@@ -796,8 +796,14 @@ class _AcArcPainter extends CustomPainter {
             ? accent.withValues(alpha: 0.75)
             : AppColors.ink.withValues(alpha: 0.16);
       canvas.drawLine(
-        Offset(center.dx + math.cos(a) * inner, center.dy + math.sin(a) * inner),
-        Offset(center.dx + math.cos(a) * outer, center.dy + math.sin(a) * outer),
+        Offset(
+          center.dx + math.cos(a) * inner,
+          center.dy + math.sin(a) * inner,
+        ),
+        Offset(
+          center.dx + math.cos(a) * outer,
+          center.dy + math.sin(a) * outer,
+        ),
         tickPaint,
       );
     }
@@ -817,7 +823,13 @@ class _AcArcPainter extends CustomPainter {
         ..strokeWidth = 12
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round;
-      canvas.drawArc(rect, startAngle, sweepAngle * progress, false, activePaint);
+      canvas.drawArc(
+        rect,
+        startAngle,
+        sweepAngle * progress,
+        false,
+        activePaint,
+      );
     }
 
     // Thumb indicator
@@ -844,7 +856,5 @@ class _AcArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_AcArcPainter old) =>
-      old.progress != progress ||
-      old.accent != accent ||
-      old.isOn != isOn;
+      old.progress != progress || old.accent != accent || old.isOn != isOn;
 }
