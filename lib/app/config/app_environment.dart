@@ -48,6 +48,12 @@ enum AppEnvironment {
   /// cho cả telemetry và notification qua topic /topic/homes/{homeId}/events.
   String get notificationWsUrl => wsUrl;
 
+  String? get localFallCameraBaseUrl {
+    if (this != AppEnvironment.development) return null;
+    const configured = String.fromEnvironment('AI_CAMERA_BASE_URL');
+    return configured.isNotEmpty ? configured : 'http://10.0.2.2:5000';
+  }
+
   bool get isProduction => this == AppEnvironment.production;
   bool get enableVerboseLogs => this == AppEnvironment.development;
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/config/providers.dart';
 import '../../../core/network/network_client.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../authentication/data/auth_providers.dart' show kUseMockData;
@@ -15,7 +16,45 @@ final cameraRepositoryProvider = Provider<CameraRepository>((ref) {
   if (kUseMockData) {
     return MockCameraRepository();
   }
-  return ApiCameraRepository(ref.watch(cloudApiClientProvider));
+  final environment = ref.watch(appEnvironmentProvider);
+  return ApiCameraRepository(
+    ref.watch(cloudApiClientProvider),
+    cloudBaseUrl: environment.baseUrl,
+    localEdgeBaseUrl: environment.localFallCameraBaseUrl,
+  );
+});
+
+final fallCameraStreamUrlProvider = Provider.autoDispose<String>((ref) {
+  if (!ref.watch(authControllerProvider).isAuthenticated) return '';
+  final homeId = ref.watch(currentHomeIdProvider);
+  final status = ref.watch(fallCameraStatusProvider);
+  final isLocal =
+      ref.watch(appEnvironmentProvider).localFallCameraBaseUrl != null;
+  if (!isLocal && status == null) return '';
+  return ref.watch(cameraRepositoryProvider).videoFeedUrl(homeId);
+});
+
+final fallCameraStatusProvider = Provider.autoDispose<AiStatus?>((ref) {
+  final auth = ref.watch(authControllerProvider);
+  if (!auth.isAuthenticated) return null;
+  ref.watch(_fallCameraHudPollingProvider);
+  final homeId = ref.watch(currentHomeIdProvider);
+  final state = ref.watch(activeFallControllerProvider);
+  return state.aiStatusScope == (homeId, auth.session?.userId)
+      ? state.aiStatus
+      : null;
+});
+
+final _fallCameraHudPollingProvider = Provider.autoDispose<void>((ref) {
+  final controller = ref.watch(activeFallControllerProvider.notifier);
+  var active = true;
+  ref.onDispose(() {
+    active = false;
+    controller.stopAiHudPolling();
+  });
+  scheduleMicrotask(() {
+    if (active && controller.mounted) controller.startAiHudPolling();
+  });
 });
 
 class ActiveFallState {
@@ -23,6 +62,7 @@ class ActiveFallState {
     this.incident,
     this.countdown = 30,
     this.aiStatus,
+    this.aiStatusScope,
     this.isMuted = false,
     this.demoVideos = const [],
     this.isSelectingVideo = false,
@@ -31,6 +71,7 @@ class ActiveFallState {
   final FallIncident? incident;
   final int countdown;
   final AiStatus? aiStatus;
+  final (String?, String?)? aiStatusScope;
   final bool isMuted;
   final List<DemoVideoItem> demoVideos;
   final bool isSelectingVideo;
@@ -41,15 +82,18 @@ class ActiveFallState {
     FallIncident? incident,
     int? countdown,
     AiStatus? aiStatus,
+    (String?, String?)? aiStatusScope,
     bool? isMuted,
     List<DemoVideoItem>? demoVideos,
     bool? isSelectingVideo,
     bool clearIncident = false,
+    bool clearAiStatus = false,
   }) {
     return ActiveFallState(
       incident: clearIncident ? null : (incident ?? this.incident),
       countdown: countdown ?? this.countdown,
-      aiStatus: aiStatus ?? this.aiStatus,
+      aiStatus: clearAiStatus ? null : aiStatus ?? this.aiStatus,
+      aiStatusScope: clearAiStatus ? null : aiStatusScope ?? this.aiStatusScope,
       isMuted: isMuted ?? this.isMuted,
       demoVideos: demoVideos ?? this.demoVideos,
       isSelectingVideo: isSelectingVideo ?? this.isSelectingVideo,
@@ -67,9 +111,8 @@ class ActiveFallController extends StateNotifier<ActiveFallState> {
   final Ref _ref;
   Timer? _countdownTimer;
   Timer? _aiPollTimer;
+  bool _aiPollInFlight = false;
   StreamSubscription<Map<String, dynamic>>? _wsSubscription;
-
-  String get videoFeedUrl => _repository.videoFeedUrl;
 
   void _initListeners() {
     // 1. Subscribe to backend STOMP WebSocket: /user/topic/fall
@@ -121,27 +164,45 @@ class ActiveFallController extends StateNotifier<ActiveFallState> {
   }
 
   Future<void> _pollAiOnce() async {
-    final status = await _repository.checkAiStatus();
-    if (!mounted || status == null) {
-      return;
-    }
-    state = state.copyWith(aiStatus: status);
-    if (status.alert && state.incident == null) {
-      final detected = FallIncident(
-        id: 'ai-fall-${DateTime.now().millisecondsSinceEpoch}',
-        roomName: 'Camera Phòng Khách',
-        incidentType: status.incidentType != 'NONE'
-            ? status.incidentType
-            : 'ACCIDENTAL_FALL',
-        state: 'DETECTED',
-        confidenceScore: 0.96,
-        countdownRemainingSec: 30,
-        metrics: status.metrics,
-        snapshotUrl: videoFeedUrl.isNotEmpty
-            ? videoFeedUrl
-            : 'http://10.0.2.2:5000/video_feed',
+    if (_aiPollInFlight) return;
+    _aiPollInFlight = true;
+    try {
+      final homeId = _ref.read(currentHomeIdProvider);
+      final auth = _ref.read(authControllerProvider);
+      if (!auth.isAuthenticated) return;
+      final userId = auth.session?.userId;
+      final status = await _repository.checkAiStatus(homeId: homeId);
+      if (!mounted ||
+          homeId != _ref.read(currentHomeIdProvider) ||
+          userId != _ref.read(authControllerProvider).session?.userId) {
+        return;
+      }
+      // Production SOS incidents arrive from the backend.
+      state = state.copyWith(
+        aiStatus: status,
+        aiStatusScope: (homeId, userId),
+        clearAiStatus: status == null,
       );
-      triggerAlert(detected);
+      if (status != null &&
+          status.alert &&
+          state.incident == null &&
+          _ref.read(appEnvironmentProvider).localFallCameraBaseUrl != null) {
+        triggerAlert(
+          FallIncident(
+            id: 'ai-fall-${DateTime.now().millisecondsSinceEpoch}',
+            homeId: homeId,
+            roomName: 'Camera Phòng Khách',
+            incidentType: status.incidentType != 'NONE'
+                ? status.incidentType
+                : 'ACCIDENTAL_FALL',
+            confidenceScore: 0.96,
+            metrics: status.metrics,
+            snapshotUrl: _repository.videoFeedUrl(homeId),
+          ),
+        );
+      }
+    } finally {
+      _aiPollInFlight = false;
     }
   }
 
@@ -175,11 +236,13 @@ class ActiveFallController extends StateNotifier<ActiveFallState> {
 
   Future<void> dismiss() async {
     _countdownTimer?.cancel();
-    final incId = state.incident?.id;
-    if (incId != null) {
-      await _repository.dismissIncident(incId);
+    final incident = state.incident;
+    if (incident != null && !incident.id.startsWith('demo-fall-')) {
+      await _repository.dismissIncident(incident.id, homeId: incident.homeId);
     } else {
-      await _repository.dismissAiLocal();
+      await _repository.dismissAiLocal(
+        homeId: incident?.homeId ?? _ref.read(currentHomeIdProvider),
+      );
     }
     if (mounted) {
       state = state.copyWith(clearIncident: true, countdown: 30);
@@ -200,11 +263,17 @@ class ActiveFallController extends StateNotifier<ActiveFallState> {
 
   Future<void> resolve({String note = 'Đã hỗ trợ cấp cứu an toàn'}) async {
     _countdownTimer?.cancel();
-    final incId = state.incident?.id;
-    if (incId != null) {
-      await _repository.resolveIncident(incId, note: note);
+    final incident = state.incident;
+    if (incident != null && !incident.id.startsWith('demo-fall-')) {
+      await _repository.resolveIncident(
+        incident.id,
+        note: note,
+        homeId: incident.homeId,
+      );
     } else {
-      await _repository.dismissAiLocal();
+      await _repository.dismissAiLocal(
+        homeId: incident?.homeId ?? _ref.read(currentHomeIdProvider),
+      );
     }
     if (mounted) {
       state = state.copyWith(clearIncident: true, countdown: 30);
@@ -229,10 +298,14 @@ class ActiveFallController extends StateNotifier<ActiveFallState> {
   }
 
   Future<void> triggerDemoFall() async {
-    final homeId = _ref.read(currentHomeIdProvider) ?? 'home-mock-1';
+    final homeId = _ref.read(currentHomeIdProvider);
+    final triggered = await _repository.triggerDemoFall(homeId: homeId);
+    if (!mounted || !triggered || homeId != _ref.read(currentHomeIdProvider)) {
+      return;
+    }
     final demo = FallIncident(
       id: 'demo-fall-${DateTime.now().millisecondsSinceEpoch}',
-      homeId: homeId,
+      homeId: homeId ?? 'home-mock-1',
       roomName: 'Camera Phòng Khách',
       incidentType: 'ACCIDENTAL_FALL',
       state: 'DETECTED',
@@ -245,12 +318,9 @@ class ActiveFallController extends StateNotifier<ActiveFallState> {
         spineAngle: 85.0,
         motionEnergy: 6.2,
       ),
-      snapshotUrl: videoFeedUrl.isNotEmpty
-          ? videoFeedUrl
-          : 'http://10.0.2.2:5000/video_feed',
+      snapshotUrl: _repository.videoFeedUrl(homeId),
     );
-    await _repository.triggerDemoFall();
-    triggerAlert(demo);
+    if (state.incident == null) triggerAlert(demo);
   }
 
   void toggleMute() {
